@@ -1,0 +1,1122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Upturnist RENTO — 4-Page Premium Brochure</title>
+  <!-- Google Fonts for premium typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  
+  <style>
+    /* Global Reset & Base Variables */
+    :root {
+      --primary-color: #2563eb; /* Royal Blue */
+      --accent-color: #1d4ed8; 
+      --bg-page: #ffffff; /* A4 White Page Background */
+      --bg-wrapper: #f3f4f6; /* Outer Wrapper Light Gray */
+      --card-bg: #f8fafc; /* Slate/Gray Card Background */
+      --border-color: #e2e8f0; /* Light border */
+      --text-dark: #0f172a; /* Dark text for headings */
+      --text-grey: #475569; /* Medium text for paragraphs */
+      
+      --pain-bg: #fef2f2;
+      --pain-border: #ef4444;
+      --pain-title: #b91c1c;
+      --pain-text: #991b1b;
+      
+      --solution-bg: #eff6ff;
+      --solution-border: #3b82f6;
+      --solution-title: #1e40af;
+      --solution-text: #1e3a8a;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg-wrapper);
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      color: var(--text-dark);
+      line-height: 1.5;
+      padding-top: 60px; /* Space for top navigation bar */
+    }
+
+    /* Top Control Navigation (Hidden during Print) */
+    .top-navbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 60px;
+      background-color: rgba(255, 255, 255, 0.95);
+      border-bottom: 1px solid var(--border-color);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0 30px;
+      z-index: 1000;
+      backdrop-filter: blur(10px);
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+    }
+
+    .navbar-brand {
+      font-family: 'Outfit', sans-serif;
+      font-weight: 800;
+      font-size: 1.4rem;
+      letter-spacing: 0.05em;
+      color: var(--text-dark);
+    }
+
+    .navbar-brand span {
+      color: var(--primary-color);
+    }
+
+    .navbar-actions {
+      display: flex;
+      gap: 15px;
+    }
+
+    .btn {
+      padding: 8px 18px;
+      border-radius: 6px;
+      font-family: 'Inter', sans-serif;
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      border: 1px solid transparent;
+      outline: none;
+    }
+
+    .btn-primary {
+      background-color: var(--primary-color);
+      color: #ffffff;
+      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.25);
+    }
+
+    .btn-primary:hover {
+      background-color: #1d4ed8;
+      transform: translateY(-1px);
+    }
+
+    .btn-secondary {
+      background-color: transparent;
+      border: 1px solid var(--border-color);
+      color: var(--text-grey);
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--text-grey);
+      color: var(--text-dark);
+    }
+
+    /* Main Brochure Mockup Container */
+    .brochure-wrapper {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 40px 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 40px;
+    }
+
+    /* A4 Page Styling */
+    .page {
+      width: 210mm;
+      height: 297mm;
+      background: var(--bg-page);
+      border: 1px solid var(--border-color);
+      box-shadow: 0 20px 40px rgba(15, 23, 42, 0.06);
+      border-radius: 12px;
+      padding: 20mm;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      page-break-after: always;
+    }
+
+    /* Page Content wrapper */
+    .page-content {
+      position: relative;
+      z-index: 10;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    /* Typography */
+    h1, h2, h3 {
+      font-family: 'Outfit', sans-serif;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .section-header {
+      font-size: 0.85rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.15em;
+      color: var(--primary-color);
+      margin-bottom: 6px;
+    }
+
+    .page-title {
+      font-size: 2.2rem;
+      font-weight: 800;
+      line-height: 1.15;
+      margin-bottom: 12px;
+      color: var(--text-dark);
+    }
+
+    .page-title span {
+      color: var(--primary-color);
+    }
+
+    .page-subtitle {
+      font-size: 1.05rem;
+      font-weight: 400;
+      color: var(--text-grey);
+      margin-bottom: 30px;
+      max-width: 90%;
+    }
+
+    p {
+      font-size: 0.85rem;
+      color: var(--text-grey);
+      margin-bottom: 15px;
+      line-height: 1.6;
+    }
+
+    strong {
+      color: var(--text-dark);
+      font-weight: 600;
+    }
+
+    /* Word-friendly Table Layouts */
+    .layout-table {
+      width: 100%;
+      border-collapse: collapse;
+      border: 0;
+    }
+
+    .layout-table td {
+      border: 0;
+      vertical-align: top;
+    }
+
+    /* Column Width Classes */
+    .col-50 {
+      width: 50%;
+    }
+
+    .col-60 {
+      width: 60%;
+    }
+
+    .col-40 {
+      width: 40%;
+    }
+
+    /* Left/Right Cell Padding */
+    .pad-right-large {
+      padding-right: 25px;
+    }
+
+    .pad-left-large {
+      padding-left: 25px;
+    }
+
+    /* Visual Content Blocks */
+    .pain-box {
+      background-color: var(--pain-bg);
+      border-left: 4px solid var(--pain-border);
+      padding: 15px;
+      border-radius: 0 8px 8px 0;
+      margin-bottom: 20px;
+    }
+
+    .pain-box h4 {
+      font-family: 'Outfit', sans-serif;
+      color: var(--pain-title);
+      font-size: 0.95rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .pain-box p {
+      margin-bottom: 0;
+      color: var(--pain-text);
+      font-size: 0.82rem;
+    }
+
+    .solution-box {
+      background-color: var(--solution-bg);
+      border-left: 4px solid var(--solution-border);
+      padding: 15px;
+      border-radius: 0 8px 8px 0;
+      margin-bottom: 15px;
+    }
+
+    .solution-box h4 {
+      font-family: 'Outfit', sans-serif;
+      color: var(--solution-title);
+      font-size: 0.95rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .solution-box p {
+      margin-bottom: 0;
+      color: var(--solution-text);
+      font-size: 0.82rem;
+    }
+
+    /* Logo Placeholder Styles */
+    .logo-placeholder-rect {
+      width: 220px;
+      height: 60px;
+      border: 2px dashed #cbd5e1;
+      background-color: #f1f5f9;
+      border-radius: 6px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      margin: 0 auto 25px;
+    }
+    
+    .logo-placeholder-rect-small {
+      width: 150px;
+      height: 40px;
+      border: 1.5px dashed #cbd5e1;
+      background-color: #f1f5f9;
+      border-radius: 4px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+    }
+    
+    .logo-placeholder-text {
+      font-size: 0.65rem;
+      font-weight: 700;
+      color: #64748b;
+      letter-spacing: 0.05em;
+    }
+    
+    .logo-placeholder-text-small {
+      font-size: 0.55rem;
+      font-weight: 700;
+      color: #64748b;
+      letter-spacing: 0.05em;
+    }
+    
+    .logo-placeholder-dimensions {
+      font-size: 0.55rem;
+      color: var(--primary-color);
+      margin-top: 2px;
+    }
+
+    /* Image Containers */
+    .brochure-image {
+      width: 100%;
+      border-radius: 8px;
+      border: 1px solid var(--border-color);
+      display: block;
+    }
+
+    .image-caption {
+      font-size: 0.75rem;
+      color: var(--text-grey);
+      text-align: center;
+      margin-top: 8px;
+      font-style: italic;
+    }
+
+    /* Stats Box Grid */
+    .stats-table {
+      width: 100%;
+      margin-top: 15px;
+      border-collapse: separate;
+      border-spacing: 10px;
+    }
+
+    .stat-card {
+      background-color: var(--card-bg);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 12px;
+      text-align: center;
+    }
+
+    .stat-val {
+      font-family: 'Outfit', sans-serif;
+      font-size: 1.4rem;
+      font-weight: 800;
+      color: var(--primary-color);
+      line-height: 1.1;
+    }
+
+    .stat-label {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-grey);
+      margin-top: 4px;
+    }
+
+    /* Benefit Checklist Grid */
+    .checklist-item {
+      margin-bottom: 12px;
+    }
+
+    .checklist-title {
+      font-weight: 700;
+      color: var(--text-dark);
+      font-size: 0.85rem;
+      display: flex;
+      align-items: center;
+    }
+
+    .checklist-title::before {
+      content: "✓";
+      color: #10b981;
+      font-weight: 800;
+      margin-right: 8px;
+      font-size: 0.95rem;
+    }
+
+    .checklist-desc {
+      font-size: 0.75rem;
+      color: var(--text-grey);
+      padding-left: 18px;
+      margin-top: 2px;
+      line-height: 1.4;
+    }
+
+    /* Page Footer / Page Numbering */
+    .page-footer {
+      border-top: 1px solid var(--border-color);
+      padding-top: 10px;
+      margin-top: 15px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.75rem;
+      color: var(--text-grey);
+    }
+
+    .page-num {
+      font-weight: 700;
+      color: var(--primary-color);
+    }
+
+    /* COVER PAGE SPECIFIC STYLING (PAGE 1) */
+    .cover-top {
+      text-align: center;
+      margin-top: 20px;
+    }
+
+    .cover-logo {
+      font-family: 'Outfit', sans-serif;
+      font-weight: 800;
+      font-size: 2.2rem;
+      letter-spacing: 0.08em;
+      color: var(--text-dark);
+      margin-bottom: 5px;
+    }
+
+    .cover-logo span {
+      color: var(--primary-color);
+    }
+
+    .cover-logo-sub {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.35em;
+      color: var(--text-grey);
+      margin-bottom: 12px;
+    }
+
+    .cover-title {
+      font-size: 3.1rem;
+      font-weight: 800;
+      line-height: 1.05;
+      letter-spacing: -0.03em;
+      color: var(--text-dark);
+      margin: 8px 0;
+    }
+
+    .cover-title span {
+      color: var(--primary-color);
+    }
+
+    .cover-desc {
+      font-size: 1.1rem;
+      color: var(--text-grey);
+      max-width: 80%;
+      margin: 0 auto 15px;
+      font-weight: 300;
+      line-height: 1.6;
+    }
+
+    .cover-image-container {
+      width: 100%;
+      margin-bottom: 20px;
+    }
+
+    .cover-image-container .brochure-image {
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      max-height: 58mm;
+      object-fit: cover;
+    }
+
+    .cover-badge-table {
+      width: 100%;
+      margin-bottom: 15px;
+    }
+
+    .cover-badge-card {
+      background-color: var(--card-bg);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 10px 15px;
+      text-align: center;
+      margin: 5px;
+    }
+
+    .cover-badge-title {
+      font-family: 'Outfit', sans-serif;
+      font-weight: 700;
+      font-size: 0.9rem;
+      color: var(--text-dark);
+    }
+
+    .cover-badge-desc {
+      font-size: 0.72rem;
+      color: var(--text-grey);
+      margin-top: 2px;
+    }
+
+    /* Cover Footer Ribbon */
+    .cover-ribbon {
+      background-color: var(--card-bg);
+      border: 1px solid var(--border-color);
+      padding: 12px;
+      text-align: center;
+      border-radius: 8px;
+      margin-top: auto;
+    }
+
+    .cover-ribbon-text {
+      font-size: 0.82rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      color: var(--text-dark);
+    }
+
+    .cover-ribbon-text span {
+      color: var(--primary-color);
+      margin: 0 10px;
+    }
+
+    /* BACK PAGE SPECIFIC STYLING (PAGE 4) */
+    .back-cta-box {
+      background-color: var(--card-bg);
+      border: 1px solid var(--border-color);
+      padding: 22px;
+      border-radius: 10px;
+      text-align: center;
+      margin-bottom: 20px;
+    }
+
+    .back-cta-box h3 {
+      font-size: 1.3rem;
+      color: var(--text-dark);
+      margin-bottom: 8px;
+    }
+
+    .back-cta-box p {
+      font-size: 0.8rem;
+      color: var(--text-grey);
+      margin-bottom: 15px;
+    }
+
+    .contact-details-table {
+      width: 100%;
+      background-color: #ffffff;
+      border-radius: 8px;
+      border: 1px solid var(--border-color);
+      padding: 15px;
+    }
+
+    .contact-row {
+      padding: 6px 0;
+      font-size: 0.8rem;
+    }
+
+    .contact-label {
+      font-weight: 700;
+      color: var(--primary-color);
+      width: 80px;
+    }
+
+    .contact-val {
+      color: var(--text-dark);
+    }
+
+    /* Clean Print Overrides */
+    @media print {
+      body {
+        background-color: #ffffff;
+        color: var(--text-dark);
+        padding: 0;
+      }
+
+      .top-navbar {
+        display: none !important;
+      }
+
+      .brochure-wrapper {
+        padding: 0;
+        gap: 0;
+      }
+
+      .page {
+        width: 210mm;
+        height: 297mm;
+        border: none !important;
+        box-shadow: none !important;
+        background: #ffffff !important;
+        color: var(--text-dark) !important;
+        padding: 20mm !important;
+        page-break-after: always !important;
+      }
+
+      strong, .checklist-title {
+        color: #000000 !important;
+      }
+
+      p, .checklist-desc, .image-caption {
+        color: #374151 !important;
+      }
+
+      .section-header {
+        color: #1d4ed8 !important;
+      }
+
+      .page-title {
+        color: #000000 !important;
+      }
+
+      .page-title span, .cover-title span {
+        color: #1d4ed8 !important;
+      }
+
+      .page-subtitle {
+        color: #4b5563 !important;
+      }
+
+      .cover-title {
+        color: #000000 !important;
+      }
+
+      .cover-logo {
+        color: #000000 !important;
+      }
+
+      .cover-logo-sub {
+        color: #4b5563 !important;
+      }
+
+      .logo-placeholder-rect, .logo-placeholder-rect-small {
+        border-color: #9ca3af !important;
+        background-color: #f3f4f6 !important;
+      }
+
+      .logo-placeholder-text, .logo-placeholder-text-small {
+        color: #4b5563 !important;
+      }
+
+      .pain-box {
+        background-color: #fef2f2 !important;
+        border-left: 4px solid #dc2626 !important;
+      }
+
+      .pain-box h4 {
+        color: #dc2626 !important;
+      }
+
+      .pain-box p {
+        color: #7f1d1d !important;
+      }
+
+      .solution-box {
+        background-color: #f0f9ff !important;
+        border-left: 4px solid #1d4ed8 !important;
+      }
+
+      .solution-box h4 {
+        color: #1e40af !important;
+      }
+
+      .solution-box p {
+        color: #1e3a8a !important;
+      }
+
+      .stat-card, .cover-badge-card {
+        background-color: #f3f4f6 !important;
+        border: 1px solid #e5e7eb !important;
+      }
+
+      .stat-val {
+        color: #1d4ed8 !important;
+      }
+
+      .stat-label, .cover-badge-desc {
+        color: #4b5563 !important;
+      }
+
+      .cover-badge-title {
+        color: #000000 !important;
+      }
+
+      .cover-ribbon {
+        background: #f3f4f6 !important;
+        border: 1px solid #e5e7eb !important;
+      }
+
+      .cover-ribbon-text {
+        color: #111827 !important;
+      }
+
+      .cover-ribbon-text span {
+        color: #1d4ed8 !important;
+      }
+
+      .back-cta-box {
+        background: #f3f4f6 !important;
+        border: 1px solid #e5e7eb !important;
+      }
+
+      .back-cta-box h3 {
+        color: #000000 !important;
+      }
+
+      .back-cta-box p {
+        color: #374151 !important;
+      }
+
+      .contact-details-table {
+        background-color: #f9fafb !important;
+        border: 1px solid #e5e7eb !important;
+      }
+
+      .contact-val {
+        color: #111827 !important;
+      }
+
+      .brochure-image {
+        box-shadow: none !important;
+        border: 1px solid #d1d5db !important;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Top Control Bar (Web navigation only) -->
+  <div class="top-navbar">
+    <div class="navbar-brand">
+      UPTURNIST <span>RENTO</span>
+    </div>
+    <div class="navbar-actions">
+      <button class="btn btn-secondary" onclick="window.print()">Print to PDF</button>
+      <button class="btn btn-primary" onclick="alert('Upturnist RENTO Brochure is ready for deployment. Press Cmd+P or Ctrl+P to save as a 4-page PDF.')">Get Started</button>
+    </div>
+  </div>
+
+  <div class="brochure-wrapper">
+
+    <!-- ================= PAGE 1: COVER PAGE ================= -->
+    <div class="page" id="page-1" style="padding: 10mm 20mm 12mm;">
+      <div class="page-content">
+        
+        <div class="cover-top">
+          <!-- Rectangular Logo Placeholder -->
+          <div class="logo-placeholder-rect">
+            <div class="logo-placeholder-text">COMPANY LOGO</div>
+            <div class="logo-placeholder-dimensions">220 x 60 px</div>
+          </div>
+          
+          <div class="cover-logo">UPTURNIST <span>RENTO</span></div>
+          <div class="cover-logo-sub">Enterprise Heavy Equipment Rental ERP</div>
+          
+          <h1 class="cover-title">
+            Smart Fleet Operations.<br>
+            <span>Unleashed Profitability.</span>
+          </h1>
+          <p class="cover-desc">
+            The only management system built specifically for heavy machinery rentals. Eliminate double-booking, automate timesheet creation, and prevent invoicing leakage.
+          </p>
+        </div>
+
+        <div class="cover-image-container">
+          <img src="assets/brochure_cover.png" alt="Heavy Equipment Rental Fleet at Sunset" class="brochure-image">
+          <div class="image-caption">RENTO is designed for operators of heavy cranes, earthmovers, transport fleets, and complex detour assets.</div>
+        </div>
+
+        <table class="cover-badge-table border-0" cellpadding="0" cellspacing="0">
+          <tr>
+            <td width="33.3%">
+              <div class="cover-badge-card">
+                <div class="cover-badge-title">100% Scheduling Lock</div>
+                <div class="cover-badge-desc">Occupied-date scheduling checks</div>
+              </div>
+            </td>
+            <td width="33.3%">
+              <div class="cover-badge-card">
+                <div class="cover-badge-title">Zero Billing Leaks</div>
+                <div class="cover-badge-desc">Auto-generated DTL validation</div>
+              </div>
+            </td>
+            <td width="33.3%">
+              <div class="cover-badge-card">
+                <div class="cover-badge-title">Instant Compliance</div>
+                <div class="cover-badge-desc">Daily license and registration reports</div>
+              </div>
+            </td>
+          </tr>
+        </table>
+
+        <!-- Cover CTA & Contact Info Ribbon -->
+        <div class="cover-ribbon">
+          <div class="cover-ribbon-text">
+            <span>CALL US:</span> +971 4 123 4567 
+            <span>|</span> <span>VISIT:</span> www.upturnist.com/rento 
+            <span>|</span> <span>EMAIL:</span> sales@upturnist.com
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+
+    <!-- ================= PAGE 2: SCHEDULING & OPERATIONS ================= -->
+    <div class="page" id="page-2">
+      <div class="page-content">
+        
+        <!-- Page Header with rectangular logo placeholder -->
+        <table class="layout-table" style="margin-bottom: 25px;" cellpadding="0" cellspacing="0">
+          <tr>
+            <td valign="middle">
+              <div class="section-header">01. Fleet & Dispatch Operations</div>
+              <h2 class="page-title" style="margin-bottom: 0; line-height: 1.15;">Ending the Nightmare of <span>Double-Bookings & Log Drifts</span></h2>
+            </td>
+            <td width="160" valign="middle" align="right">
+              <div class="logo-placeholder-rect-small">
+                <div class="logo-placeholder-text-small">COMPANY LOGO</div>
+              </div>
+            </td>
+          </tr>
+        </table>
+        <p class="page-subtitle" style="margin-top: -15px;">
+          How manual scheduling and dispatching gaps cost heavy equipment companies thousands of dollars in transport overhead and client trust.
+        </p>
+
+        <table class="layout-table" cellpadding="0" cellspacing="0">
+          <tr>
+            <!-- Left Column: Pain and Solution copy -->
+            <td class="col-50 pad-right-large">
+              
+              <div class="pain-box">
+                <h4>The Pain: The Cost of Scheduling Blindspots</h4>
+                <p>
+                  Double-booking a USD 500,000 crawler crane or sending an operator with an expired license to a remote job site isn't just embarrassing—it halts construction, triggers massive fines, and incurs heavy transport costs. Logging machine hours manually on paper leads to backdated edits, lost sheets, and endless client disputes.
+                </p>
+              </div>
+
+              <div class="solution-box">
+                <h4>The Cure: Strict Availability & Automated Time Logs</h4>
+                <p>
+                  RENTO's **Strict Availability Lock** implements occupied-date tracking, blocking resource conflicts instantly (while keeping them bookable on weekend exclusions). 
+                  The background **Scheduler Engine** automatically generates **Daily Time Logs (DTLs)** at the end of every shift in your local timezone, ensuring log accuracy without manual human data entry.
+                </p>
+              </div>
+
+              <p>
+                <strong>Per-Entity Activity Audits:</strong> Keep your dispatch team fully accountable. RENTO automatically records every allocation, modification, and vehicle swap to a dedicated, file-based audit log.
+              </p>
+
+            </td>
+
+            <!-- Right Column: Visual and Stats -->
+            <td class="col-50 pad-left-large">
+              
+              <img src="assets/brochure_operations.png" alt="Smart Excavator Operations with HUD Tracking" class="brochure-image">
+              <div class="image-caption">Real-time telemetry and availability tracking dashboard.</div>
+
+              <table class="stats-table" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td width="50%">
+                    <div class="stat-card">
+                      <div class="stat-val">0%</div>
+                      <div class="stat-label">Double Bookings</div>
+                    </div>
+                  </td>
+                  <td width="50%">
+                    <div class="stat-card">
+                      <div class="stat-val">24/7</div>
+                      <div class="stat-label">Active Audit</div>
+                    </div>
+                  </td>
+                </tr>
+                <tr>
+                  <td width="50%">
+                    <div class="stat-card">
+                      <div class="stat-val">100%</div>
+                      <div class="stat-label">Scheduler Uptime</div>
+                    </div>
+                  </td>
+                  <td width="50%">
+                    <div class="stat-card">
+                      <div class="stat-val">Local</div>
+                      <div class="stat-label">Timezone Sync</div>
+                    </div>
+                  </td>
+                </tr>
+              </table>
+
+            </td>
+          </tr>
+        </table>
+
+        <!-- Page Footer -->
+        <div class="page-footer">
+          <div>UPTURNIST RENTO — Operations Guide</div>
+          <div class="page-num">Page 2</div>
+        </div>
+
+      </div>
+    </div>
+
+
+    <!-- ================= PAGE 3: TIMESHEETS & FINANCIALS ================= -->
+    <div class="page" id="page-3">
+      <div class="page-content">
+        
+        <!-- Page Header with rectangular logo placeholder -->
+        <table class="layout-table" style="margin-bottom: 25px;" cellpadding="0" cellspacing="0">
+          <tr>
+            <td valign="middle">
+              <div class="section-header">02. Revenue & Financial Logistics</div>
+              <h2 class="page-title" style="margin-bottom: 0; line-height: 1.15;">Plugging the Leaks in your <span>Invoicing Pipeline</span></h2>
+            </td>
+            <td width="160" valign="middle" align="right">
+              <div class="logo-placeholder-rect-small">
+                <div class="logo-placeholder-text-small">COMPANY LOGO</div>
+              </div>
+            </td>
+          </tr>
+        </table>
+        <p class="page-subtitle" style="margin-top: -15px;">
+          Mixed fleets, operators, overtime multipliers, and detours: stop letting manual Excel calculations drain your monthly cash flow.
+        </p>
+
+        <table class="layout-table" cellpadding="0" cellspacing="0">
+          <tr>
+            <!-- Left Column: Visual and Callouts -->
+            <td class="col-50 pad-right-large">
+              
+              <img src="assets/brochure_billing.png" alt="Crawler Crane lifting Steel Prefab" class="brochure-image">
+              <div class="image-caption">Ensure every worked hour and material unit translates into revenue.</div>
+
+              <div class="solution-box" style="margin-top: 20px;">
+                <h4>Detour Templates & Bundle Billing</h4>
+                <p>
+                  Deploy a bundle template (e.g. 2 Excavators, 2 Operators, 10 Barriers, 2 Flagmen) with one click. Invoice your client as a single flat "Detour Bundle" item, while RENTO automatically tracks and parses individual resource costs and margins under the hood.
+                </p>
+              </div>
+
+            </td>
+
+            <!-- Right Column: Pain & Solution Copy -->
+            <td class="col-50 pad-left-large">
+              
+              <div class="pain-box">
+                <h4>The Pain: Forgotten Invoices & Overtime Leakage</h4>
+                <p>
+                  Approved paper timesheets get buried in folders or email drafts, causing weeks of invoicing delays and severe cash-flow bottlenecks. In addition, computing complex billing rules (weekend rates, holiday double-time, and daily/hourly conversions) by hand invites mathematical errors that lead to revenue leakage.
+                </p>
+              </div>
+
+              <div class="solution-box">
+                <h4>The Cure: Approved-but-Uninvoiced Status Tracking</h4>
+                <p>
+                  RENTO enforces an immutable pipeline: `Assignment ➔ DTLs ➔ Timesheet ➔ Invoice`. 
+                  Our main dashboard contains active trackers listing approved timesheets pending invoices. The timesheet grid displays filterable **Draft, Exported, Approved, and Invoiced** status badges, so your finance team will never overlook a single billable hour.
+                </p>
+              </div>
+
+              <p>
+                <strong>Outdated Log Protection:</strong> If a site manager edits a Daily Time Log after a timesheet is generated, RENTO flags the timesheet as "Outdated", preventing you from generating an invoice with stale data.
+              </p>
+
+            </td>
+          </tr>
+        </table>
+
+        <!-- Page Footer -->
+        <div class="page-footer">
+          <div>UPTURNIST RENTO — Invoicing Guide</div>
+          <div class="page-num">Page 3</div>
+        </div>
+
+      </div>
+    </div>
+
+
+    <!-- ================= PAGE 4: COMPLIANCE, CHECKLIST & CALL TO ACTION ================= -->
+    <div class="page" id="page-4">
+      <div class="page-content">
+        
+        <!-- Page Header with rectangular logo placeholder -->
+        <table class="layout-table" style="margin-bottom: 25px;" cellpadding="0" cellspacing="0">
+          <tr>
+            <td valign="middle">
+              <div class="section-header">03. Compliance & Enterprise Core</div>
+              <h2 class="page-title" style="margin-bottom: 0; line-height: 1.15;">Eliminating <span>Liability & Expiry Risks</span></h2>
+            </td>
+            <td width="160" valign="middle" align="right">
+              <div class="logo-placeholder-rect-small">
+                <div class="logo-placeholder-text-small">COMPANY LOGO</div>
+              </div>
+            </td>
+          </tr>
+        </table>
+        <p class="page-subtitle" style="margin-top: -15px;">
+          Safety, operational compliance, and administrative controls are the pillars of a successful, modern heavy equipment rental company.
+        </p>
+
+        <table class="layout-table" cellpadding="0" cellspacing="0">
+          <tr>
+            <!-- Left Column: Compliance details + Checklist -->
+            <td class="col-50 pad-right-large">
+              
+              <div class="pain-box" style="margin-bottom: 15px;">
+                <h4>The Pain: Regulatory Audits & Breakdown Halts</h4>
+                <p>
+                  Operating heavy machinery with expired registration, lapsed insurance, or an uncertified operator voids liability coverage and invites crushing governmental fines. Furthermore, when a vehicle breaks down mid-assignment, swapping assets traditionally corrupts historical billing.
+                </p>
+              </div>
+
+              <div class="solution-box" style="margin-bottom: 20px;">
+                <h4>The Cure: Document Alerters & Mid-Assignment Swap</h4>
+                <p>
+                  RENTO scans vehicle registrations, inspections, operator licenses, and visa expiries daily, sending **color-coded HTML reminders** (Red: Expired, Orange: Urgent, Grey: Upcoming) directly to your fleet manager. Our **Replace Vehicle** tool stops a broken asset, records its end date, preserves its history, and spawns a replacement block instantly.
+                </p>
+              </div>
+
+              <div class="back-cta-box">
+                <h3>Ready to Scale Your Fleet Operations?</h3>
+                <p>
+                  Deploy Upturnist RENTO today. Experience zero double-bookings, zero billing leaks, and 100% regulatory compliance.
+                </p>
+                <div style="font-family:'Outfit'; font-weight:700; font-size:1.15rem; color: var(--text-dark);">
+                  Call: +971 4 123 4567 | +1 (800) 555-RENTO
+                </div>
+              </div>
+
+            </td>
+
+            <!-- Right Column: Image and Master Checklist -->
+            <td class="col-50 pad-left-large">
+              
+              <img src="assets/brochure_compliance.png" alt="Heavy Dump Truck in Service Workshop" class="brochure-image">
+              <div class="image-caption">Proactive vehicle maintenance and compliance loggers.</div>
+
+              <div style="margin-top: 15px;">
+                <h4 style="font-family:'Outfit'; font-size: 0.95rem; margin-bottom: 10px; color: var(--primary-color);">RENTO CAPABILITIES MATRIX</h4>
+                
+                <div class="checklist-item">
+                  <div class="checklist-title">Automated Dispatch Emails</div>
+                  <div class="checklist-desc">Contracts, timesheets, and invoices deliver automatically via SMTP.</div>
+                </div>
+
+                <div class="checklist-item">
+                  <div class="checklist-title">Role-Based Security Shields</div>
+                  <div class="checklist-desc">Secure views limit system operations for dispatchers, accountants, and view-only roles.</div>
+                </div>
+
+                <div class="checklist-item">
+                  <div class="checklist-title">Integrated LPO Safeguards</div>
+                  <div class="checklist-desc">Auto-attach Purchase Orders directly to jobs to prevent client billing delays.</div>
+                </div>
+
+                <div class="checklist-item">
+                  <div class="checklist-title">Custom Document Serializers</div>
+                  <div class="checklist-desc">Align invoice and timesheet numbering sequences directly to your accounting code.</div>
+                </div>
+
+                <div class="checklist-item">
+                  <div class="checklist-title">Fleet Operational Expense Logs</div>
+                  <div class="checklist-desc">Track fuel, tolls, and repair costs per vehicle and job for deep margin reports.</div>
+                </div>
+              </div>
+
+            </td>
+          </tr>
+        </table>
+
+        <!-- Bottom contact panel -->
+        <table class="contact-details-table" cellpadding="0" cellspacing="0">
+          <tr>
+            <td width="50%">
+              <div class="contact-row">
+                <span class="contact-label">Website:</span>
+                <span class="contact-val">www.upturnist.com/rento</span>
+              </div>
+              <div class="contact-row">
+                <span class="contact-label">Email:</span>
+                <span class="contact-val">sales@upturnist.com</span>
+              </div>
+            </td>
+            <td width="50%">
+              <div class="contact-row">
+                <span class="contact-label">Address:</span>
+                <span class="contact-val">Downtown Towers, L42, Dubai, UAE</span>
+              </div>
+              <div class="contact-row">
+                <span class="contact-label">Support:</span>
+                <span class="contact-val">support@upturnist.com</span>
+              </div>
+            </td>
+          </tr>
+        </table>
+
+        <!-- Page Footer -->
+        <div class="page-footer">
+          <div>UPTURNIST RENTO — Enterprise Compliance Guide</div>
+          <div class="page-num">Page 4</div>
+        </div>
+
+      </div>
+    </div>
+
+  </div>
+</body>
+</html>

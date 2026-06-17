@@ -6,7 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Button } from "@/app/Components/ui/button";
 import { Badge } from "@/app/Components/ui/badge";
 import Link from "next/link";
-import { format } from "date-fns";
+import { format, differenceInDays } from "date-fns";
 import { FileSpreadsheet, Plus, ArrowRight } from "lucide-react";
 import { usePermissions } from "@/app/Components/auth/PermissionsProvider";
 
@@ -49,6 +49,7 @@ export function ApprovedUninvoicedTimesheets() {
                             <TableHead className="font-semibold text-slate-500 dark:text-slate-400">Customer</TableHead>
                             <TableHead className="font-semibold text-slate-500 dark:text-slate-400">Project</TableHead>
                             <TableHead className="font-semibold text-slate-500 dark:text-slate-400">Period</TableHead>
+                            <TableHead className="font-semibold text-slate-500 dark:text-slate-400">Approved Ago</TableHead>
                             <TableHead className="font-semibold text-slate-500 dark:text-slate-400 text-right">Total Hours</TableHead>
                             <TableHead className="font-semibold text-slate-500 dark:text-slate-400 text-right">Actions</TableHead>
                         </TableRow>
@@ -56,13 +57,13 @@ export function ApprovedUninvoicedTimesheets() {
                     <TableBody>
                         {isLoading ? (
                             <TableRow>
-                                <TableCell colSpan={6} className="text-center py-8 text-slate-400">
+                                <TableCell colSpan={7} className="text-center py-8 text-slate-400">
                                     Loading timesheets...
                                 </TableCell>
                             </TableRow>
                         ) : timesheets.length === 0 ? (
                             <TableRow>
-                                <TableCell colSpan={6} className="text-center py-8 text-slate-400 italic">
+                                <TableCell colSpan={7} className="text-center py-8 text-slate-400 italic">
                                     No approved timesheets are currently pending invoicing.
                                 </TableCell>
                             </TableRow>
@@ -82,6 +83,38 @@ export function ApprovedUninvoicedTimesheets() {
                                     </TableCell>
                                     <TableCell className="text-sm text-slate-600 dark:text-slate-400">
                                         {format(new Date(ts.periodStart), "dd MMM yyyy")} &rarr; {format(new Date(ts.periodEnd), "dd MMM yyyy")}
+                                    </TableCell>
+                                    <TableCell className="text-sm text-slate-600 dark:text-slate-400">
+                                        {(() => {
+                                            if (!ts.approvedAt) return <span className="text-slate-400">—</span>;
+                                            const days = differenceInDays(new Date(), new Date(ts.approvedAt));
+                                            if (days === 0) {
+                                                return (
+                                                    <Badge className="bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 border-0 hover:bg-emerald-100 dark:hover:bg-emerald-900/30">
+                                                        Today
+                                                    </Badge>
+                                                );
+                                            }
+                                            if (days >= 30) {
+                                                return (
+                                                    <Badge className="bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400 border-0 hover:bg-rose-100 dark:hover:bg-rose-900/30 font-semibold">
+                                                        {days} days ago
+                                                    </Badge>
+                                                );
+                                            }
+                                            if (days >= 14) {
+                                                return (
+                                                    <Badge className="bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 border-0 hover:bg-amber-100 dark:hover:bg-amber-900/30 font-medium">
+                                                        {days} days ago
+                                                    </Badge>
+                                                );
+                                            }
+                                            return (
+                                                <Badge className="bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-0 hover:bg-slate-100 dark:hover:bg-slate-800">
+                                                    {days === 1 ? "1 day ago" : `${days} days ago`}
+                                                </Badge>
+                                            );
+                                        })()}
                                     </TableCell>
                                     <TableCell className="text-right text-slate-700 dark:text-slate-200 font-medium">
                                         {ts.totalHours?.toFixed(1) || "0.0"} hrs
