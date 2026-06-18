@@ -43,7 +43,7 @@ const vehicleSchema = z.object({
     baseRentAmount: z.coerce.number().min(0, "Rent amount cannot be negative"),
     defaultRentCycle: z.enum(["HOURLY", "DAILY"]),
     // Operational
-    fuelType: z.enum(["DIESEL", "PETROL", "ELECTRIC", "HYBRID"]).optional().nullable(),
+    fuelType: z.string().optional().nullable(),
     capacity: z.coerce.number().optional().nullable(),
     remarks: z.string().optional().nullable(),
     documents: z.array(z.object({
@@ -75,7 +75,7 @@ export function VehicleForm({ initialData }) {
             ...initialData,
             regNo: initialData.regNo || "",
             remarks: initialData.remarks || "", // Handle null
-            fuelType: initialData.fuelType || null,
+            fuelType: initialData.fuelType ? initialData.fuelType.toUpperCase() : "NONE",
             capacity: initialData.capacity || null,
             registrationDate: initialData.registrationDate ? new Date(initialData.registrationDate) : null,
             registrationExpiry: initialData.registrationExpiry ? new Date(initialData.registrationExpiry) : null,
@@ -104,7 +104,7 @@ export function VehicleForm({ initialData }) {
             baseRentType: "HOURLY",
             baseRentAmount: 0,
             defaultRentCycle: "HOURLY",
-            fuelType: null,
+            fuelType: "NONE",
             documents: [],
         }),
     });
@@ -210,6 +210,7 @@ export function VehicleForm({ initialData }) {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     ...data,
+                    fuelType: data.fuelType === "NONE" || data.fuelType === "" ? null : data.fuelType,
                     prefixRuleId: data.prefixRuleId ? Number(data.prefixRuleId) : undefined,
                     registrationDate: data.registrationDate?.toISOString(),
                     registrationExpiry: data.registrationExpiry?.toISOString(),
@@ -571,17 +572,19 @@ export function VehicleForm({ initialData }) {
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <FormField control={form.control} name="fuelType" render={({ field }) => (<FormItem>
                                 <FormLabel>Fuel Type</FormLabel>
-                                <Select onValueChange={field.onChange} defaultValue={field.value ?? undefined}>
+                                <Select onValueChange={field.onChange} value={field.value || "NONE"}>
                                     <FormControl>
                                         <SelectTrigger>
                                             <SelectValue placeholder="Select fuel"/>
                                         </SelectTrigger>
                                     </FormControl>
                                     <SelectContent>
+                                        <SelectItem value="NONE">None / Not Selected</SelectItem>
                                         <SelectItem value="DIESEL">Diesel</SelectItem>
                                         <SelectItem value="PETROL">Petrol</SelectItem>
                                         <SelectItem value="ELECTRIC">Electric</SelectItem>
                                         <SelectItem value="HYBRID">Hybrid</SelectItem>
+                                        <SelectItem value="SOLAR">Solar</SelectItem>
                                     </SelectContent>
                                 </Select>
                                 <FormMessage />

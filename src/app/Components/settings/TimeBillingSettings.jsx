@@ -51,8 +51,9 @@ export function TimeBillingSettings({ onDirtyStateChange }) {
     // Missing Logs State
     const [missingLogsOpen, setMissingLogsOpen] = useState(false);
     const [assignments, setAssignments] = useState([]);
-    const [selectedAssignmentId, setSelectedAssignmentId] = useState("");
+    const [selectedAssignmentIds, setSelectedAssignmentIds] = useState([]);
     const [generatingMissing, setGeneratingMissing] = useState(false);
+    const [searchQuery, setSearchQuery] = useState("");
 
     // Fetch assignments when dialog opens
     useEffect(() => {
@@ -71,9 +72,15 @@ export function TimeBillingSettings({ onDirtyStateChange }) {
         }
     }, [missingLogsOpen, assignments.length]);
 
+    const filteredAssignments = assignments.filter(a => {
+        const code = a.assignmentCode || "";
+        const client = a.isInternal ? "Internal Operations" : (a.customer?.companyName || "");
+        return code.toLowerCase().includes(searchQuery.toLowerCase()) || client.toLowerCase().includes(searchQuery.toLowerCase());
+    });
+
     const handleMissingLogsSubmit = async () => {
-        if (!selectedAssignmentId) {
-            toast.error("Please select an assignment");
+        if (selectedAssignmentIds.length === 0) {
+            toast.error("Please select at least one assignment");
             return;
         }
         setGeneratingMissing(true);
@@ -82,14 +89,15 @@ export function TimeBillingSettings({ onDirtyStateChange }) {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                    assignmentId: parseInt(selectedAssignmentId)
+                    assignmentIds: selectedAssignmentIds.map(id => parseInt(id))
                 })
             });
             const data = await res.json();
             if (res.ok) {
                 toast.success(data.message || `Generated ${data.createdCount} logs.`);
                 setMissingLogsOpen(false);
-                setSelectedAssignmentId("");
+                setSelectedAssignmentIds([]);
+                setSearchQuery("");
             } else {
                 toast.error(data.message || "Failed to generate missing logs");
             }
@@ -99,8 +107,6 @@ export function TimeBillingSettings({ onDirtyStateChange }) {
             setGeneratingMissing(false);
         }
     };
-
-    const selectedAssignment = assignments.find(a => a.id.toString() === selectedAssignmentId);
     const onSubmit = async (data) => {
         try {
             // Convert strings to numbers for numeric fields
@@ -178,22 +184,68 @@ export function TimeBillingSettings({ onDirtyStateChange }) {
                             </DialogHeader>
                             <div className="space-y-4 py-4">
                                 <div className="space-y-2">
-                                    <Label>Assignment</Label>
-                                    <Select value={selectedAssignmentId} onValueChange={setSelectedAssignmentId}>
-                                        <SelectTrigger><SelectValue placeholder="Select Assignment" /></SelectTrigger>
-                                        <SelectContent>
-                                            {assignments.map(a => (
-                                                <SelectItem key={a.id} value={a.id.toString()}>
-                                                    {a.assignmentCode} - {a.customer?.companyName}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
+                                    <div className="flex items-center justify-between">
+                                        <Label className="text-sm font-semibold">Select Assignments</Label>
+                                        <span className="text-xs text-muted-foreground">{selectedAssignmentIds.length} selected</span>
+                                    </div>
+                                    <div className="flex items-center gap-4 mb-2">
+                                        <input
+                                            type="text"
+                                            placeholder="Search assignments..."
+                                            value={searchQuery}
+                                            onChange={(e) => setSearchQuery(e.target.value)}
+                                            className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                const filteredIds = filteredAssignments.map(a => a.id.toString());
+                                                const allFilteredSelected = filteredIds.every(id => selectedAssignmentIds.includes(id));
+                                                if (allFilteredSelected) {
+                                                    setSelectedAssignmentIds(selectedAssignmentIds.filter(id => !filteredIds.includes(id)));
+                                                } else {
+                                                    setSelectedAssignmentIds(Array.from(new Set([...selectedAssignmentIds, ...filteredIds])));
+                                                }
+                                            }}
+                                            className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline font-semibold whitespace-nowrap"
+                                        >
+                                            {filteredAssignments.map(a => a.id.toString()).every(id => selectedAssignmentIds.includes(id)) ? "Deselect All" : "Select All"}
+                                        </button>
+                                    </div>
+                                    <div className="border border-slate-200 dark:border-slate-800 rounded-lg p-2.5 max-h-[220px] overflow-y-auto space-y-1 bg-white/50 dark:bg-slate-900/50">
+                                        {filteredAssignments.length === 0 && (
+                                            <p className="text-xs text-muted-foreground text-center py-4">No active or completed assignments found.</p>
+                                        )}
+                                        {filteredAssignments.map(a => {
+                                            const isChecked = selectedAssignmentIds.includes(a.id.toString());
+                                            return (
+                                                <label key={a.id} className="flex items-center gap-2.5 px-2.5 py-2 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer text-xs font-medium text-slate-700 dark:text-slate-300 transition-colors">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={isChecked}
+                                                        onChange={() => {
+                                                            if (isChecked) {
+                                                                setSelectedAssignmentIds(selectedAssignmentIds.filter(id => id !== a.id.toString()));
+                                                            } else {
+                                                                setSelectedAssignmentIds([...selectedAssignmentIds, a.id.toString()]);
+                                                            }
+                                                        }}
+                                                        className="rounded border-slate-300 dark:border-slate-700 text-indigo-600 dark:text-indigo-400 focus:ring-indigo-500"
+                                                    />
+                                                    <span className="truncate">{a.assignmentCode} — {a.isInternal ? "Internal Operations" : (a.customer?.companyName || "Client Project")}</span>
+                                                </label>
+                                            );
+                                        })}
+                                    </div>
                                 </div>
                             </div>
                             <DialogFooter>
-                                <Button variant="outline" onClick={() => setMissingLogsOpen(false)}>Cancel</Button>
-                                <Button onClick={handleMissingLogsSubmit} disabled={generatingMissing || !selectedAssignmentId}>
+                                <Button variant="outline" onClick={() => {
+                                    setMissingLogsOpen(false);
+                                    setSelectedAssignmentIds([]);
+                                    setSearchQuery("");
+                                }}>Cancel</Button>
+                                <Button onClick={handleMissingLogsSubmit} disabled={generatingMissing || selectedAssignmentIds.length === 0}>
                                     {generatingMissing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : "Generate"}
                                 </Button>
                             </DialogFooter>

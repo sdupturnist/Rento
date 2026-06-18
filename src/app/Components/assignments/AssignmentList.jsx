@@ -19,23 +19,43 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 export function AssignmentList({ onEdit, canEdit = true, canDelete = true }) {
     const queryClient = useQueryClient();
     const [searchTerm, setSearchTerm] = useState("");
+    const [debouncedSearch, setDebouncedSearch] = useState(searchTerm);
     const [statusFilter, setStatusFilter] = useState("ALL");
     const [deleteId, setDeleteId] = useState(null);
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(10);
 
-    const { data: assignments = [], isLoading: loading } = useQuery({
-        queryKey: ["assignments", statusFilter],
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            setDebouncedSearch(searchTerm);
+            setPage(1); // Reset page to 1 when search term changes
+        }, 500);
+        return () => clearTimeout(timer);
+    }, [searchTerm]);
+
+    const handleStatusChange = (val) => {
+        setStatusFilter(val);
+        setPage(1); // Reset page to 1 when status filter changes
+    };
+
+    const { data, isLoading: loading } = useQuery({
+        queryKey: ["assignments", statusFilter, page, pageSize, debouncedSearch],
         queryFn: async () => {
             const params = new URLSearchParams();
             if (statusFilter !== "ALL") params.append("status", statusFilter);
+            params.append("page", page.toString());
+            params.append("perPage", pageSize.toString());
+            if (debouncedSearch.trim() !== "") params.append("search", debouncedSearch.trim());
+            
             const res = await fetch(`/api/assignments?${params.toString()}`);
             if (!res.ok) throw new Error("Failed to fetch assignments");
-            const data = await res.json();
-            return data.assignments || [];
+            return await res.json();
         },
         staleTime: 30 * 1000,
     });
+
+    const assignmentsList = data?.assignments || [];
+    const total = data?.total || 0;
 
     const { mutate: deleteAssignment, isLoading: isDeleting } = useMutation({
         mutationFn: async (id) => {
@@ -64,17 +84,7 @@ export function AssignmentList({ onEdit, canEdit = true, canDelete = true }) {
         if (!deleteId) return;
         deleteAssignment(deleteId);
     };
-    const filteredAssignments = assignments.filter((assignment) => {
-        const searchLower = searchTerm.toLowerCase();
-        const customerName = assignment.customer?.companyName ?? "Internal";
-        return (customerName.toLowerCase().includes(searchLower) ||
-            assignment.project?.name?.toLowerCase().includes(searchLower) ||
-            assignment.assignmentCode?.toLowerCase().includes(searchLower) ||
-            assignment.id.toString().includes(searchLower));
-    });
-    const total = filteredAssignments.length;
-    const start = (page - 1) * pageSize;
-    const paginated = filteredAssignments.slice(start, start + pageSize);
+    const paginated = assignmentsList;
     return (<Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
         <CardHeader>
             <CardTitle>All Assignments</CardTitle>
@@ -88,7 +98,7 @@ export function AssignmentList({ onEdit, canEdit = true, canDelete = true }) {
                     <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
                     <Input placeholder="Search by customer, project, or ID..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="pl-9 bg-white/50 dark:bg-slate-900/50 border-slate-200/50 dark:border-slate-800/50 focus:bg-white dark:focus:bg-slate-900 rounded-xl transition-all" />
                 </div>
-                <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <Select value={statusFilter} onValueChange={handleStatusChange}>
                     <SelectTrigger className="w-[180px]">
                         <SelectValue placeholder="Filter by status" />
                     </SelectTrigger>
@@ -117,7 +127,7 @@ export function AssignmentList({ onEdit, canEdit = true, canDelete = true }) {
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {loading ? (<TableRow><TableCell colSpan={9} className="h-24 text-center">Loading...</TableCell></TableRow>) : filteredAssignments.length === 0 ? (<TableRow><TableCell colSpan={9} className="h-24 text-center">No assignments found.</TableCell></TableRow>) : (paginated.map((assignment) => (<TableRow key={assignment.id} className="group hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60 transition-colors">
+                        {loading ? (<TableRow><TableCell colSpan={9} className="h-24 text-center">Loading...</TableCell></TableRow>) : paginated.length === 0 ? (<TableRow><TableCell colSpan={9} className="h-24 text-center">No assignments found.</TableCell></TableRow>) : (paginated.map((assignment) => (<TableRow key={assignment.id} className="group hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60 transition-colors">
                             <TableCell>
                                 <span className="font-mono text-xs bg-muted px-2 py-1 rounded-md">
                                     {assignment.assignmentCode || "-"}

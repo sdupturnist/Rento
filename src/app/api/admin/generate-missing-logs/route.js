@@ -13,8 +13,17 @@ export async function POST(request) {
     if (!canEdit) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
     try {
-        const { assignmentId } = await request.json();
-        if (!assignmentId) return NextResponse.json({ message: "Missing assignmentId" }, { status: 400 });
+        const body = await request.json();
+        let ids = [];
+        if (body.assignmentIds && Array.isArray(body.assignmentIds)) {
+            ids = body.assignmentIds.map(id => parseInt(id));
+        } else if (body.assignmentId) {
+            ids = [parseInt(body.assignmentId)];
+        }
+
+        if (ids.length === 0) {
+            return NextResponse.json({ message: "Missing assignmentId or assignmentIds" }, { status: 400 });
+        }
 
         const [companyRows] = await dbTenant("SELECT * FROM `company_settings` LIMIT 1");
         const companySettings = companyRows?.[0] || {};
@@ -26,19 +35,22 @@ export async function POST(request) {
         const overtimeStartsAfter = Number(companySettings.overtimeStartsAfter ?? globalFullDayHours);
         const weekendDays = companySettings.weekendDays || [];
 
-        const [aRows] = await dbTenant("SELECT * FROM `assignments` WHERE id = ?", [parseInt(assignmentId)]);
-        const assignment = aRows?.[0];
-        if (!assignment) return NextResponse.json({ message: "Assignment not found" }, { status: 404 });
-
-        const [blocks] = await dbTenant("SELECT * FROM `assignment_blocks` WHERE assignmentId = ?", [parseInt(assignmentId)]);
-        if (!blocks || blocks.length === 0) return NextResponse.json({ message: "No deployment blocks found for this assignment." }, { status: 400 });
-
         let totalCreated = 0;
         let totalSkipped = 0;
+        let processedCount = 0;
 
         await withTenantTransaction(async (tx) => {
-            let fullDayLimit = globalFullDayHours;
-            let otLimit = overtimeStartsAfter;
+            for (const id of ids) {
+                const [aRows] = await tx.execute("SELECT * FROM `assignments` WHERE id = ?", [id]);
+                const assignment = aRows?.[0];
+                if (!assignment) continue;
+
+                const [blocks] = await tx.execute("SELECT * FROM `assignment_blocks` WHERE assignmentId = ?", [id]);
+                if (!blocks || blocks.length === 0) continue;
+
+                processedCount++;
+                let fullDayLimit = globalFullDayHours;
+                let otLimit = overtimeStartsAfter;
 
             if (assignment.projectId) {
                 const [projRows] = await tx.execute(
@@ -187,11 +199,16 @@ export async function POST(request) {
                     currentIterDate = addDays(currentIterDate, 1);
                 }
             }
+            }
         });
 
-        await logActivity("ADMIN", 0, "GENERATE_MISSING_LOGS", `Missing logs generated for assignment ${assignmentId}: ${totalCreated} created, ${totalSkipped} skipped`);
+        if (processedCount === 0) {
+            return NextResponse.json({ message: "No valid assignments with deployment blocks were found to process." }, { status: 400 });
+        }
+
+        await logActivity("ADMIN", 0, "GENERATE_MISSING_LOGS", `Missing logs generated for assignments [${ids.join(",")}]: ${totalCreated} created, ${totalSkipped} skipped`);
         return NextResponse.json({
-            message: `Successfully generated ${totalCreated} missing logs across all blocks (Skipped ${totalSkipped} existing or excluded logs).`,
+            message: `Successfully generated ${totalCreated} missing logs across ${processedCount} assignments (Skipped ${totalSkipped} existing or excluded logs).`,
             createdCount: totalCreated,
             skippedCount: totalSkipped
         }, { status: 200 });

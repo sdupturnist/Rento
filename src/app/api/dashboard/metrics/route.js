@@ -119,11 +119,11 @@ export async function GET() {
 
             // Assignments by project (for project graph)
             dbTenant(
-                `SELECT a.projectId, COUNT(*) as cnt, p.name as projectName
+                `SELECT a.projectId, a.isInternal, COUNT(*) as cnt, p.name as projectName
                  FROM \`assignments\` a
                  LEFT JOIN \`projects\` p ON p.id = a.projectId
                  WHERE a.status = 'ACTIVE' AND a.startDate <= ? AND a.endDate >= ?
-                 GROUP BY a.projectId, p.name
+                 GROUP BY a.projectId, a.isInternal, p.name
                  ORDER BY cnt DESC
                  LIMIT 10`,
                  [fmt(thirtyDaysFromNow), fmt(startOfDay)]
@@ -158,27 +158,33 @@ export async function GET() {
         }).filter((v) => v && v.daysAssigned > 0).sort((a, b) => b.daysAssigned - a.daysAssigned).slice(0, 10);
 
         const assignmentsByProject = (assignmentsByProjectRaw || []).map((a) => ({
-            projectName: a.projectName || "Unknown",
+            projectName: a.isInternal ? "Internal Operations" : (a.projectName || "Unknown"),
             count: Number(a.cnt),
         }));
 
         const snapshotData = uniqueVehicles
-            .filter((v) => v.blockId)
             .map((v) => {
+                const start = v.startDate ? new Date(v.startDate) : null;
                 const end = v.endDate ? new Date(v.endDate) : null;
-                const daysRemaining = end ? Math.ceil((end.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)) : undefined;
+                
+                // Vehicle is currently assigned if the block covers today
+                const isCurrentlyAssigned = v.blockId && start && end && start <= today && end >= startOfDay;
+                
+                const daysRemaining = isCurrentlyAssigned && end 
+                    ? Math.ceil((end.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)) 
+                    : undefined;
                 return {
                     id: v.id,
                     vehicleCode: v.vehicleCode,
                     type: v.vehicleTypeName || "-",
                     status: v.status,
-                    assignment: {
+                    assignment: isCurrentlyAssigned ? {
                         customerName: v.customerName,
                         projectName: v.projectName || "-",
                         startDate: v.startDate,
                         endDate: v.endDate,
                         isInternal: v.isInternal ?? 0,
-                    },
+                    } : null,
                     daysRemaining,
                 };
             });
