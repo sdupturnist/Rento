@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { dbTenant } from "@/app/lib/db";
+import { dbTenant, dbQuery } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
 import { getExpiryItemsForTenant } from "@/app/lib/services/expiry-service";
 

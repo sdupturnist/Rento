@@ -22,7 +22,7 @@ function getUrgency(daysLeft) {
 function parseHorizons(raw, fallback) {
     try {
         const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
-        if (Array.isArray(parsed) && parsed.length > 0) return Math.max(...parsed, fallback);
+        if (Array.isArray(parsed) && parsed.length > 0) return Math.max(...parsed);
     } catch { }
     return fallback;
 }

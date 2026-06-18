@@ -23,8 +23,16 @@ export function getUrgency(daysRemaining, thresholds) {
  */
 export async function getExpiryItemsForTenant(dbQuery, settings) {
     // Ensure thresholds are numbers
-    const vehicleThresholds = Array.isArray(settings.vehicleExpiryThresholds) ? settings.vehicleExpiryThresholds.map(Number) : [7, 14, 30];
-    const operatorThresholds = Array.isArray(settings.operatorExpiryThresholds) ? settings.operatorExpiryThresholds.map(Number) : [7, 14, 30];
+    let rawVeh = settings.vehicleExpiryThresholds;
+    if (typeof rawVeh === "string") {
+        try { rawVeh = JSON.parse(rawVeh); } catch {}
+    }
+    let rawOp = settings.operatorExpiryThresholds;
+    if (typeof rawOp === "string") {
+        try { rawOp = JSON.parse(rawOp); } catch {}
+    }
+    const vehicleThresholds = Array.isArray(rawVeh) ? rawVeh.map(Number) : [7, 14, 30];
+    const operatorThresholds = Array.isArray(rawOp) ? rawOp.map(Number) : [7, 14, 30];
     const maxVehicleThreshold = vehicleThresholds.length > 0 ? Math.max(...vehicleThresholds) : 0;
     const maxOperatorThreshold = operatorThresholds.length > 0 ? Math.max(...operatorThresholds) : 0;
 
