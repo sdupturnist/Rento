@@ -94,6 +94,7 @@ export async function GET(request) {
     const customerId = searchParams.get("customerId");
     const projectId = searchParams.get("projectId");
     const isInternal = searchParams.get("isInternal");
+    const hasDTL = searchParams.get("hasDTL");
 
     let whereClause = "WHERE 1=1";
     const params = [];
@@ -113,6 +114,9 @@ export async function GET(request) {
     if (isInternal !== null && isInternal !== undefined && isInternal !== "") {
         whereClause += " AND a.isInternal = ?";
         params.push(isInternal === "true" ? 1 : 0);
+    }
+    if (hasDTL === "true") {
+        whereClause += " AND EXISTS (SELECT 1 FROM `daily_time_logs` dtl WHERE dtl.assignmentId = a.id)";
     }
     if (search) {
         whereClause += " AND (a.assignmentCode LIKE ? OR c.companyName LIKE ? OR p.name LIKE ?)";

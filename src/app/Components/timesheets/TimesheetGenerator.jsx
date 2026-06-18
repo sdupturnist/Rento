@@ -77,13 +77,13 @@ export function TimesheetGenerator({ currentUserRole }) {
         queryKey: ["assignments-for-timesheet", projectId, isInternal],
         queryFn: async () => {
             if (isInternal) {
-                const res = await fetch("/api/assignments?isInternal=true&perPage=100");
+                const res = await fetch("/api/assignments?isInternal=true&perPage=100&hasDTL=true");
                 if (!res.ok) throw new Error("Failed to fetch internal assignments");
                 const data = await res.json();
                 return (data.assignments || []).filter(a => a.status === "ACTIVE" || a.status === "COMPLETED");
             }
             if (!projectId || projectId === "0") return [];
-            const res = await fetch(`/api/assignments?projectId=${projectId}&perPage=100`);
+            const res = await fetch(`/api/assignments?projectId=${projectId}&perPage=100&hasDTL=true`);
             if (!res.ok) throw new Error("Failed to fetch project assignments");
             const data = await res.json();
             return (data.assignments || []).filter(a => a.status === "ACTIVE" || a.status === "COMPLETED");
@@ -328,7 +328,7 @@ export function TimesheetGenerator({ currentUserRole }) {
                             {assignmentsLoading ? (
                                 <div className="text-xs text-muted-foreground py-2">Loading assignments...</div>
                             ) : assignments.length === 0 ? (
-                                <div className="text-xs text-red-500 py-2">No active/completed assignments found.</div>
+                                <div className="text-xs text-red-500 py-2">No assignments with time logs found for the selected project.</div>
                             ) : (
                                 <div className="border border-input rounded-md p-3 max-h-40 overflow-y-auto space-y-2 bg-background">
                                     {assignments.map((a) => {
