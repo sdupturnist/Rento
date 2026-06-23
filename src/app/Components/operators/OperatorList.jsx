@@ -147,7 +147,7 @@ export function OperatorList({ currencySymbol = "$" }) {
                                     {truncateString(op.name, 20)}
                                 </Link>
                             </TableCell>
-                            <TableCell>{op.phoneNumber || "-"}</TableCell>
+                            <TableCell>{op.phoneNumber ? `${op.phoneCountryCode ? (op.phoneCountryCode.startsWith('+') ? '' : '+') + op.phoneCountryCode + ' ' : ''}${op.phoneNumber}` : "-"}</TableCell>
                             <TableCell title={op.licenseType?.name}>{truncateString(op.licenseType?.name, 20) || "N/A"}</TableCell>
                             <TableCell><CurrencySymbol symbol={currencySymbol} /> {Number(op.hourlyRate).toFixed(2)}</TableCell>
                             <TableCell>

@@ -162,3 +162,39 @@ export async function readLogPage({
 
     return { entries, nextCursor, scanned };
 }
+
+/**
+ * Count the total matching entries across the requested date range/lookback window.
+ *
+ * @param {object} opts
+ * @param {string} opts.directory     - Absolute directory containing <iso>.jsonl files.
+ * @param {object} [opts.filters]     - Filters.
+ * @param {number} [opts.lookbackDays] - Lookback window.
+ *
+ * @returns {Promise<number>} - The total count of matching entries.
+ */
+export async function countLogEntries({
+    directory,
+    filters = {},
+    lookbackDays = DEFAULT_LOOKBACK_DAYS,
+}) {
+    const today = new Date();
+    const toIso = filters.to ? String(filters.to).slice(0, 10) : dayIso(today);
+    const defaultFrom = new Date(today.getTime() - (lookbackDays - 1) * 86400000);
+    const fromIso = filters.from ? String(filters.from).slice(0, 10) : dayIso(defaultFrom);
+
+    const days = listDayFiles(directory, fromIso, toIso);
+    let total = 0;
+
+    for (const day of days) {
+        const lines = await readDayLinesReversed(day.file);
+        for (let i = 0; i < lines.length; i += 1) {
+            const entry = parseLineSafe(lines[i]);
+            if (!entry) continue;
+            if (!matchesFilters(entry, filters)) continue;
+            total += 1;
+        }
+    }
+
+    return total;
+}

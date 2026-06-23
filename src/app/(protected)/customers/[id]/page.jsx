@@ -49,16 +49,18 @@ export default async function CustomerPage(props) {
     };
     if (!customer)
         notFound();
-    return (<OverviewPage title={<div className="flex items-center gap-3">
-                    <Button variant="outline" size="icon" asChild>
+    return (<OverviewPage title={<div className="flex items-start gap-3">
+                    <Button variant="outline" size="icon" asChild className="shrink-0 mt-0.5">
                         <Link href="/customers">
                             <ArrowLeft className="h-4 w-4"/>
                         </Link>
                     </Button>
-                    <span>{customer.companyName}</span>
-                    <Badge variant={customer.status === "ACTIVE" ? "default" : "destructive"} className={customer.status === "ACTIVE" ? "bg-green-600 hover:bg-green-700" : ""}>
-                        {customer.status}
-                    </Badge>
+                    <span className="min-w-0 flex-1 break-words">
+                        {customer.companyName}
+                        <Badge variant={customer.status === "ACTIVE" ? "default" : "destructive"} className={`ml-2 inline-flex items-center align-middle whitespace-nowrap ${customer.status === "ACTIVE" ? "bg-green-600 hover:bg-green-700" : ""}`}>
+                            {customer.status}
+                        </Badge>
+                    </span>
                 </div>} description={`${customer.customerCode} • Joined ${format(new Date(customer.createdAt), "MMM d, yyyy")}`} actions={<>
                     {canEdit && <CustomerStatusActions customerId={customer.id} currentStatus={customer.status}/>}
                     {canEdit && (
@@ -95,7 +97,7 @@ export default async function CustomerPage(props) {
                             <InfoGrid cols={2}>
                                 <InfoField label="Address" value={customer.address || "N/A"}/>
                                 <InfoField label="Email" value={customer.email || "N/A"}/>
-                                <InfoField label="Phone" value={customer.phone || "N/A"}/>
+                                <InfoField label="Phone" value={customer.phone ? `${customer.phoneCountryCode ? (customer.phoneCountryCode.startsWith('+') ? '' : '+') + customer.phoneCountryCode + ' ' : ''}${customer.phone}` : "N/A"}/>
                                 <InfoField label="Website" value={customer.website || "N/A"}/>
                             </InfoGrid>
                         </OverviewSection>
@@ -133,7 +135,7 @@ export default async function CustomerPage(props) {
                                                 </TableCell>
                                                 <TableCell>{contact.designation || "-"}</TableCell>
                                                 <TableCell>{contact.email || "-"}</TableCell>
-                                                <TableCell>{contact.phone || "-"}</TableCell>
+                                                <TableCell>{contact.phone ? `${contact.phoneCountryCode ? (contact.phoneCountryCode.startsWith('+') ? '' : '+') + contact.phoneCountryCode + ' ' : ''}${contact.phone}` : "-"}</TableCell>
                                                 <TableCell>
                                                     {contact.isPrimary && (<Badge variant="outline" className="border-green-500 text-green-600 bg-green-50">
                                                             Primary

@@ -53,17 +53,19 @@ export default async function DetourServiceDetailsPage(props) {
     return (
         <OverviewPage
             title={
-                <div className="flex items-center gap-3">
-                    <Button variant="outline" size="icon" asChild>
+                <div className="flex items-start gap-3">
+                    <Button variant="outline" size="icon" asChild className="shrink-0 mt-0.5">
                         <Link href="/detour-services"><ArrowLeft className="h-4 w-4" /></Link>
                     </Button>
-                    <span>{template.name}</span>
-                    <Badge
-                        variant={template.status === "ACTIVE" ? "default" : "destructive"}
-                        className={template.status === "ACTIVE" ? "bg-green-600 hover:bg-green-700" : ""}
-                    >
-                        {template.status}
-                    </Badge>
+                    <span className="min-w-0 flex-1 break-words">
+                        {template.name}
+                        <Badge
+                            variant={template.status === "ACTIVE" ? "default" : "destructive"}
+                            className={`ml-2 inline-flex items-center align-middle whitespace-nowrap ${template.status === "ACTIVE" ? "bg-green-600 hover:bg-green-700" : ""}`}
+                        >
+                            {template.status}
+                        </Badge>
+                    </span>
                 </div>
             }
             description={template.templateCode || `DST-${template.id}`}

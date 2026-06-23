@@ -109,22 +109,26 @@ export default async function AssignmentViewPage({ params }) {
         blocks: blocksWithAttachments,
         attachments: attachments || [],
     };
-    return (<OverviewPage title={<div className="flex items-center gap-3">
-        <Button variant="outline" size="icon" asChild>
+    return (<OverviewPage title={<div className="flex items-start gap-3">
+        <Button variant="outline" size="icon" asChild className="shrink-0 mt-0.5">
             <Link href="/assignments">
                 <ArrowLeft className="h-4 w-4" />
             </Link>
         </Button>
-        <span>{`${assignment.customer?.companyName ?? "Internal"}${assignment.project ? ` · ${assignment.project.name}` : ""}`}</span>
-        <Badge className={assignment.status === "ACTIVE"
-            ? "bg-green-600 hover:bg-green-700"
-            : assignment.status === "COMPLETED"
-                ? "bg-blue-600 hover:bg-blue-700 text-white"
-                : assignment.status === "DRAFT"
-                    ? "bg-slate-400"
-                    : "bg-gray-500"}>
-            {assignment.status}
-        </Badge>
+        <span className="min-w-0 flex-1 break-words">
+            {`${assignment.customer?.companyName ?? "Internal"}${assignment.project ? ` · ${assignment.project.name}` : ""}`}
+            <Badge className={`ml-2 inline-flex items-center align-middle whitespace-nowrap ${
+                assignment.status === "ACTIVE"
+                    ? "bg-green-600 hover:bg-green-700"
+                    : assignment.status === "COMPLETED"
+                        ? "bg-blue-600 hover:bg-blue-700 text-white"
+                        : assignment.status === "DRAFT"
+                            ? "bg-slate-400"
+                            : "bg-gray-500"
+            }`}>
+                {assignment.status}
+            </Badge>
+        </span>
     </div>} description={assignment.assignmentCode || `ASG-${assignment.id}`} actions={<>
         <AssignmentSendButton assignmentId={assignment.id} />
         {canEdit && <AssignmentStatusActions assignmentId={assignment.id} currentStatus={assignment.status} />}

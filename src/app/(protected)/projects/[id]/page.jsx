@@ -41,24 +41,26 @@ export default async function ViewProjectPage(props) {
         ...pRows[0],
         customer: pRows[0].customerId ? { id: pRows[0].customerId, companyName: pRows[0].customer_companyName } : null
     };
-    return (<OverviewPage title={<div className="flex items-center gap-3">
-                    <Button variant="outline" size="icon" asChild>
+    return (<OverviewPage title={<div className="flex items-start gap-3">
+                    <Button variant="outline" size="icon" asChild className="shrink-0 mt-0.5">
                         <Link href="/projects">
                             <ArrowLeft className="h-4 w-4"/>
                         </Link>
                     </Button>
-                    <span>{project.name}</span>
-                    <Badge variant={project.status === "ACTIVE"
-                ? "default"
-                : project.status === "COMPLETED"
-                    ? "secondary"
-                    : "destructive"} className={project.status === "ACTIVE"
-                ? "bg-green-600 hover:bg-green-700"
-                : project.status === "COMPLETED"
-                    ? "bg-blue-600 hover:bg-blue-700 text-white"
-                    : "bg-red-600 hover:bg-red-700"}>
-                        {project.status}
-                    </Badge>
+                    <span className="min-w-0 flex-1 break-words">
+                        {project.name}
+                        <Badge variant={project.status === "ACTIVE"
+                    ? "default"
+                    : project.status === "COMPLETED"
+                        ? "secondary"
+                        : "destructive"} className={`ml-2 inline-flex items-center align-middle whitespace-nowrap ${project.status === "ACTIVE"
+                    ? "bg-green-600 hover:bg-green-700"
+                    : project.status === "COMPLETED"
+                        ? "bg-blue-600 hover:bg-blue-700 text-white"
+                        : "bg-red-600 hover:bg-red-700"}`}>
+                            {project.status}
+                        </Badge>
+                    </span>
                 </div>} description={`${project.projectCode || "-"} • ${project.customer?.companyName || ""}`} actions={<>
                     {canEdit && <ProjectStatusActions projectId={project.id} currentStatus={project.status}/>}
                     {canEdit && (
@@ -118,25 +120,6 @@ export default async function ViewProjectPage(props) {
                             </InfoGrid>
                         </OverviewSection>
 
-                        {(project.lpoNumber || project.lpoAttachmentPath) && (
-                            <OverviewSection title="LPO Reference" className="md:col-span-2">
-                                <InfoGrid cols={2}>
-                                    <InfoField label="LPO Number" value={project.lpoNumber || "—"}/>
-                                    <InfoField label="LPO Document" value={
-                                        project.lpoAttachmentPath ? (
-                                            <a href={project.lpoAttachmentPath} target="_blank" rel="noopener noreferrer"
-                                               className="inline-flex items-center gap-2 text-sm border rounded-md px-3 py-1.5 hover:bg-muted/50 transition-colors">
-                                                <Paperclip className="h-4 w-4 text-muted-foreground" />
-                                                <span className="text-primary font-medium">
-                                                    {project.lpoAttachmentName || project.lpoAttachmentPath.split("/").pop()}
-                                                </span>
-                                                <ExternalLink className="h-3 w-3 text-muted-foreground" />
-                                            </a>
-                                        ) : "—"
-                                    }/>
-                                </InfoGrid>
-                            </OverviewSection>
-                        )}
                     </div>
                 </TabsContent>
 

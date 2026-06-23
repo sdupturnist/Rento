@@ -49,7 +49,7 @@ export async function GET(request) {
         )`);
     }
     if (conditions.length > 0) sql += " WHERE " + conditions.join(" AND ");
-    sql += " ORDER BY p.name ASC";
+    sql += " ORDER BY p.createdAt DESC, p.id DESC";
 
     const [projects] = await dbTenant(sql, params);
 

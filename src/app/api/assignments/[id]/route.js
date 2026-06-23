@@ -227,7 +227,12 @@ export async function PUT(request, { params }) {
                 if (block.id) {
                     const oldBlock = existingBlocksWithLogs.find(b => b.id === block.id);
                     if (oldBlock && oldBlock.hasTimeLogs) {
-                        if (block.vehicleId !== oldBlock.vehicleId || block.operatorId !== oldBlock.operatorId) {
+                        const oldVehicleId = oldBlock.vehicleId ?? null;
+                        const newVehicleId = block.vehicleId ?? null;
+                        const oldOperatorId = oldBlock.operatorId ?? null;
+                        const newOperatorId = block.operatorId ?? null;
+
+                        if (newVehicleId !== oldVehicleId || newOperatorId !== oldOperatorId) {
                             return NextResponse.json(
                                 { message: "Cannot modify vehicle or operator for a block that already has time logs. Use Replace/Change from the Assignment View page instead." },
                                 { status: 400 }

@@ -66,7 +66,7 @@ export async function GET(request) {
             )`);
         }
         if (conditions.length > 0) sql += " WHERE " + conditions.join(" AND ");
-        sql += " GROUP BY c.id ORDER BY c.companyName ASC";
+        sql += " GROUP BY c.id ORDER BY c.createdAt DESC, c.id DESC";
 
         const [customers] = await dbTenant(sql, params);
 

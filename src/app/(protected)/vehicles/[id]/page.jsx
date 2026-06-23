@@ -74,24 +74,26 @@ export default async function VehicleDetailsPage(props) {
     const vehicleDesc = [brandModel, vehicle.regNo].filter(Boolean).join(" · ") || "-";
     const hasActiveAssignment = vehicle.assignmentBlocks && vehicle.assignmentBlocks.length > 0;
 
-    return (<OverviewPage title={<div className="flex items-center gap-3">
-        <Button variant="outline" size="icon" asChild>
+    return (<OverviewPage title={<div className="flex items-start gap-3">
+        <Button variant="outline" size="icon" asChild className="shrink-0 mt-0.5">
             <Link href="/vehicles">
                 <ArrowLeft className="h-4 w-4" />
             </Link>
         </Button>
-        <span>{vehicle.vehicleCode || `VEH-${vehicle.id}`}</span>
-        <Badge variant={vehicle.status === "ACTIVE"
-            ? "default"
-            : vehicle.status === "UNDER_MAINTENANCE"
-                ? "secondary"
-                : "destructive"} className={vehicle.status === "ACTIVE"
-                    ? "bg-green-600 hover:bg-green-700"
-                    : vehicle.status === "UNDER_MAINTENANCE"
-                        ? "bg-orange-500 hover:bg-orange-600"
-                        : ""}>
-            {vehicle.status.replace(/_/g, " ")}
-        </Badge>
+        <span className="min-w-0 flex-1 break-words">
+            {vehicle.vehicleCode || `VEH-${vehicle.id}`}
+            <Badge variant={vehicle.status === "ACTIVE"
+                ? "default"
+                : vehicle.status === "UNDER_MAINTENANCE"
+                    ? "secondary"
+                    : "destructive"} className={`ml-2 inline-flex items-center align-middle whitespace-nowrap ${vehicle.status === "ACTIVE"
+                        ? "bg-green-600 hover:bg-green-700"
+                        : vehicle.status === "UNDER_MAINTENANCE"
+                            ? "bg-orange-500 hover:bg-orange-600"
+                            : ""}`}>
+                {vehicle.status.replace(/_/g, " ")}
+            </Badge>
+        </span>
     </div>} description={vehicleDesc} actions={<>
         {canEdit && <VehicleStatusActions vehicleId={vehicle.id} currentStatus={vehicle.status} hasActiveAssignment={hasActiveAssignment} />}
         {canEdit && (

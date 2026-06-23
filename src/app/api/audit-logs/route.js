@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { formatAuditLog } from "@/app/lib/audit-log-format";
-import { readLogPage } from "@/app/lib/audit-reader";
+import { readLogPage, countLogEntries } from "@/app/lib/audit-reader";
 import { tenantAuditDir } from "@/app/lib/log-paths";
 export async function GET(request) {
     const session = await getSession();
@@ -18,12 +18,17 @@ export async function GET(request) {
     const pageSize = parseInt(searchParams.get("pageSize") || "10");
     const search = searchParams.get("search") || "";
     try {
-        const pageData = await readLogPage({
-            directory: tenantAuditDir(),
-            filters: search ? { search } : {},
-            limit: pageSize * page,
-        });
-        const total = pageData.entries.length;
+        const [pageData, total] = await Promise.all([
+            readLogPage({
+                directory: tenantAuditDir(),
+                filters: search ? { search } : {},
+                limit: pageSize * page,
+            }),
+            countLogEntries({
+                directory: tenantAuditDir(),
+                filters: search ? { search } : {},
+            })
+        ]);
         const sliceStart = Math.max(0, (page - 1) * pageSize);
         const logs = pageData.entries.slice(sliceStart, sliceStart + pageSize).map((entry, index) => ({
             id: `${entry.ts || "log"}:${sliceStart + index}`,

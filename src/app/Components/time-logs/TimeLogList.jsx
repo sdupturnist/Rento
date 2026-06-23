@@ -338,25 +338,45 @@ export function TimeLogList() {
                                                 <span className="text-muted-foreground italic text-xs">Internal</span>
                                             )}
                                         </TableCell>
-                                        <TableCell className="max-w-[200px]">
+                                        <TableCell className="max-w-[200px] min-w-0">
                                             {log.blockType === "VEHICLE" && log.vehicle ? (
-                                                <div className="flex flex-col">
-                                                    <span className="font-medium truncate" title={`${log.vehicle.brand?.name} ${log.vehicle.model?.name}`}>
-                                                        {truncateString(`${log.vehicle.brand?.name} ${log.vehicle.model?.name}`, 25)}
+                                                <div className="flex flex-col min-w-0">
+                                                    <span className="font-semibold truncate text-slate-900 dark:text-slate-100" title={log.vehicle.vehicleCode || "—"}>
+                                                        {log.vehicle.vehicleCode || "—"}
                                                     </span>
-                                                    <span className="text-xs text-muted-foreground">{log.vehicle.regNo}</span>
+                                                    <span className="text-xs text-muted-foreground truncate" title={`${log.vehicle.brand?.name || ""} ${log.vehicle.model?.name || ""} (${log.vehicle.regNo || ""})`}>
+                                                        {log.vehicle.brand?.name || ""} {log.vehicle.model?.name || ""} ({log.vehicle.regNo || ""})
+                                                    </span>
                                                     {log.operator && (
-                                                        <span className="text-xs text-muted-foreground block font-light">Operator: {log.operator.name}</span>
+                                                        <span className="text-[11px] text-muted-foreground truncate block font-light" title={`Operator: ${log.operator.name}`}>
+                                                            Operator: {log.operator.name}
+                                                        </span>
                                                     )}
                                                 </div>
                                             ) : log.blockType === "OPERATOR" && log.operator ? (
-                                                <span className="font-medium">{log.operator.name}</span>
+                                                <div className="flex flex-col min-w-0">
+                                                    <span className="font-medium truncate" title={log.operator.name}>
+                                                        {log.operator.name}
+                                                    </span>
+                                                </div>
                                             ) : log.blockType === "MATERIAL" && log.material ? (
-                                                <span className="font-medium">{log.material.name}</span>
+                                                <div className="flex flex-col min-w-0">
+                                                    <span className="font-medium truncate" title={log.material.name}>
+                                                        {log.material.name}
+                                                    </span>
+                                                </div>
                                             ) : log.blockType === "LABOUR" && log.labour ? (
-                                                <span className="font-medium">{log.labour.labourType}</span>
+                                                <div className="flex flex-col min-w-0">
+                                                    <span className="font-medium truncate" title={log.labour.labourType}>
+                                                        {log.labour.labourType}
+                                                    </span>
+                                                </div>
                                             ) : (
-                                                <span className="text-xs text-muted-foreground italic">{log.resourceNameSnapshot || "—"}</span>
+                                                <div className="flex flex-col min-w-0">
+                                                    <span className="text-xs text-muted-foreground italic truncate" title={log.resourceNameSnapshot || "—"}>
+                                                        {log.resourceNameSnapshot || "—"}
+                                                    </span>
+                                                </div>
                                             )}
                                         </TableCell>
                                         <TableCell className="text-center">

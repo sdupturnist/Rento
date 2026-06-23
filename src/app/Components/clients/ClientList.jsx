@@ -155,7 +155,7 @@ export function ClientList({ onEdit }) {
                                                 </Link>
                                             </TableCell>
                                             <TableCell title={client.email}>{truncateString(client.email, 20) || "-"}</TableCell>
-                                            <TableCell>{client.phone || "-"}</TableCell>
+                                            <TableCell>{client.phone ? `${client.phoneCountryCode ? (client.phoneCountryCode.startsWith('+') ? '' : '+') + client.phoneCountryCode + ' ' : ''}${client.phone}` : "-"}</TableCell>
                                             <TableCell className="text-xs text-muted-foreground">
                                                 {client.contacts.length > 0 ? client.contacts[0].name : "No contacts"}
                                                 {client.contacts.length > 1 && ` +${client.contacts.length - 1} more`}

@@ -52,9 +52,25 @@ export async function GET(request) {
     if (vehicleId) { conditions.push("dtl.vehicleId = ?"); params.push(parseInt(vehicleId)); }
     if (blockType) { conditions.push("dtl.blockType = ?"); params.push(blockType); }
     if (search) {
-        conditions.push("(a.assignmentCode LIKE ? OR c.companyName LIKE ? OR p.name LIKE ? OR v.regNo LIKE ? OR dtl.remarks LIKE ?)");
+        conditions.push(`(
+            a.assignmentCode LIKE ? OR 
+            c.companyName LIKE ? OR 
+            p.name LIKE ? OR 
+            v.regNo LIKE ? OR 
+            v.vehicleCode LIKE ? OR 
+            vb.name LIKE ? OR 
+            vm.name LIKE ? OR 
+            o.name LIKE ? OR 
+            o.operatorCode LIKE ? OR 
+            mat.name LIKE ? OR 
+            lab.labourType LIKE ? OR 
+            dtl.resourceNameSnapshot LIKE ? OR 
+            dtl.workType LIKE ? OR 
+            dtl.blockType LIKE ? OR 
+            dtl.remarks LIKE ?
+        )`);
         const s = `%${search}%`;
-        params.push(s, s, s, s, s);
+        params.push(s, s, s, s, s, s, s, s, s, s, s, s, s, s, s);
     }
 
     const where = conditions.length ? "WHERE " + conditions.join(" AND ") : "";
@@ -67,6 +83,7 @@ export async function GET(request) {
                    c.companyName as customer_companyName,
                    p.name as project_name,
                    v.regNo as vehicle_regNo,
+                   v.vehicleCode as vehicle_code,
                    vb.name as vehicle_brand,
                    vm.name as vehicle_model,
                    vt.name as vehicle_type,
@@ -95,6 +112,12 @@ export async function GET(request) {
             LEFT JOIN \`customers\` c ON c.id = dtl.customerId
             LEFT JOIN \`projects\` p ON p.id = dtl.projectId
             LEFT JOIN \`vehicles\` v ON v.id = dtl.vehicleId
+            LEFT JOIN \`vehicle_brands\` vb ON vb.id = v.brandId
+            LEFT JOIN \`vehicle_models\` vm ON vm.id = v.modelId
+            LEFT JOIN \`vehicle_types\` vt ON vt.id = v.typeId
+            LEFT JOIN \`operators\` o ON o.id = dtl.operatorId
+            LEFT JOIN \`materials\` mat ON mat.id = dtl.materialId
+            LEFT JOIN \`labours\` lab ON lab.id = dtl.labourTypeId
             ${where}
         `, params);
 
@@ -105,6 +128,7 @@ export async function GET(request) {
             project: row.project_name ? { name: row.project_name } : null,
             vehicle: row.vehicle_regNo ? {
                 regNo: row.vehicle_regNo,
+                vehicleCode: row.vehicle_code,
                 brand: { name: row.vehicle_brand },
                 model: { name: row.vehicle_model },
                 vehicleType: { name: row.vehicle_type },

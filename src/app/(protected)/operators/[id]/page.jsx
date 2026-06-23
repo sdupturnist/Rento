@@ -61,16 +61,18 @@ export default async function OperatorDetailsPage(props) {
     const settings = (await dbTenant("SELECT * FROM `company_settings` LIMIT 1"))[0][0];
     const currencySymbol = settings?.currencySymbol || "AED";
 
-    return (<OverviewPage title={<div className="flex items-center gap-3">
-        <Button variant="outline" size="icon" asChild>
+    return (<OverviewPage title={<div className="flex items-start gap-3">
+        <Button variant="outline" size="icon" asChild className="shrink-0 mt-0.5">
             <Link href="/operators">
                 <ArrowLeft className="h-4 w-4" />
             </Link>
         </Button>
-        <span>{operator.name}</span>
-        <Badge variant={operator.status === "ACTIVE" ? "default" : "destructive"} className={operator.status === "ACTIVE" ? "bg-green-600 hover:bg-green-700" : ""}>
-            {operator.status}
-        </Badge>
+        <span className="min-w-0 flex-1 break-words">
+            {operator.name}
+            <Badge variant={operator.status === "ACTIVE" ? "default" : "destructive"} className={`ml-2 inline-flex items-center align-middle whitespace-nowrap ${operator.status === "ACTIVE" ? "bg-green-600 hover:bg-green-700" : ""}`}>
+                {operator.status}
+            </Badge>
+        </span>
     </div>} description={operator.operatorCode || `OPR-${operator.id}`} actions={<>
         {canEdit && <OperatorStatusActions operatorId={operator.id} currentStatus={operator.status} />}
         {canEdit && (
@@ -99,7 +101,7 @@ export default async function OperatorDetailsPage(props) {
                         <InfoGrid>
                             <InfoField label="Name" value={operator.name} />
                             <InfoField label="Email" value={operator.email || "-"} />
-                            <InfoField label="Phone" value={operator.phoneNumber || "-"} />
+                            <InfoField label="Phone" value={operator.phoneNumber ? `${operator.phoneCountryCode ? (operator.phoneCountryCode.startsWith('+') ? '' : '+') + operator.phoneCountryCode + ' ' : ''}${operator.phoneNumber}` : "-"} />
                             <InfoField label="Experience" value={operator.experienceYears ? `${operator.experienceYears} years` : "-"} />
                         </InfoGrid>
                     </OverviewSection>

@@ -123,7 +123,7 @@ export function FormattedDatePicker({ value, onChange, disabled = false, placeho
                             </Button>
                         </PopoverTrigger>
                         <PopoverContent className="w-auto p-0" align="end" side="bottom" avoidCollisions={false}>
-                            <Calendar mode="single" selected={dateValue || undefined} onSelect={(date) => {
+                            <Calendar mode="single" selected={dateValue || undefined} defaultMonth={dateValue || undefined} onSelect={(date) => {
             if (date) {
                 const adjustedDate = new Date(date);
                 adjustedDate.setHours(12, 0, 0, 0);

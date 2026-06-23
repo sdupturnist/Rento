@@ -41,17 +41,19 @@ export default async function LabourDetailsPage(props) {
     return (
         <OverviewPage
             title={
-                <div className="flex items-center gap-3">
-                    <Button variant="outline" size="icon" asChild>
+                <div className="flex items-start gap-3">
+                    <Button variant="outline" size="icon" asChild className="shrink-0 mt-0.5">
                         <Link href="/labours"><ArrowLeft className="h-4 w-4" /></Link>
                     </Button>
-                    <span>{labour.labourType}</span>
-                    <Badge
-                        variant={labour.status === "ACTIVE" ? "default" : "destructive"}
-                        className={labour.status === "ACTIVE" ? "bg-green-600 hover:bg-green-700" : ""}
-                    >
-                        {labour.status}
-                    </Badge>
+                    <span className="min-w-0 flex-1 break-words">
+                        {labour.labourType}
+                        <Badge
+                            variant={labour.status === "ACTIVE" ? "default" : "destructive"}
+                            className={`ml-2 inline-flex items-center align-middle whitespace-nowrap ${labour.status === "ACTIVE" ? "bg-green-600 hover:bg-green-700" : ""}`}
+                        >
+                            {labour.status}
+                        </Badge>
+                    </span>
                 </div>
             }
             description={labour.labourCode || `LAB-${labour.id}`}
