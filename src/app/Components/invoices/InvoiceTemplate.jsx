@@ -10,7 +10,7 @@ function fmt(amount, currency) {
 export function InvoiceTemplate({ invoice, settings, companySettings, branding }) {
     const totalAmount = Number(invoice.totalAmount);
     const pdfLogoUrl = companySettings?.pdfLogoUrl || branding?.logoUrl || "";
-    const pdfThemeColor = companySettings?.pdfThemeColor || "#2980B9";
+    const tableHeaderBg = "#37414f"; // same dark slate as PDF [55, 65, 81]
     return (<div className="bg-white text-black p-8 max-w-4xl mx-auto shadow-none print:shadow-none" id="invoice-template">
         {/* Header */}
         <div className="flex justify-between items-start mb-8">
@@ -29,7 +29,7 @@ export function InvoiceTemplate({ invoice, settings, companySettings, branding }
             </div>
 
             <div className="text-right">
-                <h1 className="text-4xl font-light mb-4" style={{ color: pdfThemeColor }}>
+                <h1 className="text-4xl font-normal mb-4 text-black tracking-tight">
                     {invoice.vatEnabled ? "TAX INVOICE" : "INVOICE"}
                 </h1>
                 <div className="text-sm space-y-2">
@@ -88,7 +88,7 @@ export function InvoiceTemplate({ invoice, settings, companySettings, branding }
         <div className="mb-8">
             <table className="w-full text-sm">
                 <thead>
-                    <tr className="border-b-2 text-white" style={{ backgroundColor: pdfThemeColor, borderColor: pdfThemeColor }}>
+                    <tr className="border-b-2 text-white" style={{ backgroundColor: tableHeaderBg, borderColor: tableHeaderBg }}>
                         <th className="py-2 text-left w-[60%] pl-4">Description</th>
                         <th className="py-2 text-center w-[15%]">Day</th>
                         <th className="py-2 text-right w-[25%] pr-4">Amount</th>

@@ -329,11 +329,12 @@ export async function generateTimesheetPDF(timesheet, viewModeOverride = null) {
         doc.addImage(logoDataUrl, "PNG", 14, headerTop - 2, lw, lh);
         logoRenderedH = lh;
     }
-    // Large "TIMESHEET" title — always black, no theme color in PDFs
+    // Large "TIMESHEET" title — always black, same font as TAX INVOICE in pdfGenerator
     doc.setFontSize(22);
-    doc.setFont("helvetica", "bold");
+    doc.setFont("helvetica", "normal");
     doc.setTextColor(0, 0, 0);
     doc.text("TIMESHEET", 196, 20, { align: "right" });
+    doc.setFont("helvetica", "normal");
     // Sub-details right-aligned below the title
     doc.setFontSize(9);
     doc.setFont("helvetica", "normal");
@@ -503,11 +504,12 @@ export async function generateTimesheetPDFBuffer(timesheet) {
         doc.addImage(logoDataUrl, "PNG", 14, headerTop - 2, lw, lh);
         logoRenderedH = lh;
     }
-    // Large "TIMESHEET" title — always black, no theme color in PDFs
+    // Large "TIMESHEET" title — always black, same font as TAX INVOICE in pdfGenerator
     doc.setFontSize(22);
     doc.setFont("helvetica", "bold");
     doc.setTextColor(0, 0, 0);
     doc.text("TIMESHEET", 196, 20, { align: "right" });
+    doc.setFont("helvetica", "normal");
     // Sub-details right-aligned below the title
     doc.setFontSize(9);
     doc.setFont("helvetica", "normal");

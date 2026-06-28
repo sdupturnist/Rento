@@ -214,10 +214,10 @@ function buildInvoicePDF(doc, invoice, companySettings, branding, logoData) {
 
     const invoiceTitle = invoice.vatEnabled ? "TAX INVOICE" : "INVOICE";
     doc.setFontSize(22);
-    doc.setFont(undefined, "bold");
+    doc.setFont("helvetica", "normal");
     doc.setTextColor(0, 0, 0);
     doc.text(invoiceTitle, 196, 20, { align: "right" });
-    doc.setFont(undefined, "normal");
+    doc.setFont("helvetica", "normal");
     doc.setFontSize(9);
     doc.text(`Invoice #:  ${invoice.invoiceNumber}`, 196, 28, { align: "right" });
     doc.text(`Date:  ${formatPDFDate(invoice.date, "dd MMM yyyy")}`, 196, 33, { align: "right" });
@@ -298,10 +298,14 @@ function buildInvoicePDF(doc, invoice, companySettings, branding, logoData) {
     doc.line(14, y, 196, y);
     y += 8;
 
-    const tableColumn = ["Description", "Days", "Amount"];
+    const tableColumn = [
+        { content: "Description", styles: { halign: "left" } },
+        { content: "Days", styles: { halign: "center" } },
+        { content: "Amount", styles: { halign: "right" } }
+    ];
     const tableRows = (invoice.items || []).map((item) => [
         item.description || "-",
-        Number(item.days || 0).toFixed(0),
+        Number(item.days || 0) > 0 ? Number(item.days).toFixed(0) : "-",
         `${currencyPrefix}${Number(item.total || 0).toFixed(2)}`,
     ]);
 
@@ -313,8 +317,8 @@ function buildInvoicePDF(doc, invoice, companySettings, branding, logoData) {
         bodyStyles: { fontSize: 8 },
         columnStyles: {
             0: { cellWidth: "auto" },
-            1: { halign: "center", cellWidth: 35 },
-            2: { halign: "right", cellWidth: 45, fontStyle: "bold" },
+            1: { halign: "center", cellWidth: 25 },
+            2: { halign: "right", cellWidth: 50, fontStyle: "bold" },
         },
         margin: { left: 14, right: 14 },
     });
