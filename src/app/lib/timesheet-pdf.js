@@ -329,11 +329,11 @@ export async function generateTimesheetPDF(timesheet, viewModeOverride = null) {
         doc.addImage(logoDataUrl, "PNG", 14, headerTop - 2, lw, lh);
         logoRenderedH = lh;
     }
-    // Large "TIMESHEET" title — matching invoice "TAX INVOICE" style exactly
+    // Large "TIMESHEET" title — always black, no theme color in PDFs
     doc.setFontSize(22);
-    doc.setTextColor(pdfThemeColor[0], pdfThemeColor[1], pdfThemeColor[2]);
-    doc.text("TIMESHEET", 196, 20, { align: "right" });
+    doc.setFont("helvetica", "bold");
     doc.setTextColor(0, 0, 0);
+    doc.text("TIMESHEET", 196, 20, { align: "right" });
     // Sub-details right-aligned below the title
     doc.setFontSize(9);
     doc.setFont("helvetica", "normal");
@@ -466,7 +466,7 @@ export async function generateTimesheetPDF(timesheet, viewModeOverride = null) {
         head: tableHeaders,
         body: tableRows,
         theme: 'striped',
-        headStyles: { fillColor: pdfThemeColor },
+        headStyles: { fillColor: [55, 65, 81], textColor: [255, 255, 255] },
         styles: { fontSize: 9 },
         columnStyles: { 0: { cellWidth: 28 } }
     });
@@ -503,11 +503,11 @@ export async function generateTimesheetPDFBuffer(timesheet) {
         doc.addImage(logoDataUrl, "PNG", 14, headerTop - 2, lw, lh);
         logoRenderedH = lh;
     }
-    // Large "TIMESHEET" title — matching invoice "TAX INVOICE" style exactly
+    // Large "TIMESHEET" title — always black, no theme color in PDFs
     doc.setFontSize(22);
-    doc.setTextColor(pdfThemeColor[0], pdfThemeColor[1], pdfThemeColor[2]);
-    doc.text("TIMESHEET", 196, 20, { align: "right" });
+    doc.setFont("helvetica", "bold");
     doc.setTextColor(0, 0, 0);
+    doc.text("TIMESHEET", 196, 20, { align: "right" });
     // Sub-details right-aligned below the title
     doc.setFontSize(9);
     doc.setFont("helvetica", "normal");
@@ -638,7 +638,7 @@ export async function generateTimesheetPDFBuffer(timesheet) {
         head: tableHeaders,
         body: tableRows,
         theme: 'striped',
-        headStyles: { fillColor: pdfThemeColor },
+        headStyles: { fillColor: [55, 65, 81], textColor: [255, 255, 255] },
         styles: { fontSize: 9 },
         columnStyles: { 0: { cellWidth: 28 } }
     });

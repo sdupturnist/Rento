@@ -214,9 +214,10 @@ function buildInvoicePDF(doc, invoice, companySettings, branding, logoData) {
 
     const invoiceTitle = invoice.vatEnabled ? "TAX INVOICE" : "INVOICE";
     doc.setFontSize(22);
-    doc.setTextColor(themeColor[0], themeColor[1], themeColor[2]);
-    doc.text(invoiceTitle, 196, 20, { align: "right" });
+    doc.setFont(undefined, "bold");
     doc.setTextColor(0, 0, 0);
+    doc.text(invoiceTitle, 196, 20, { align: "right" });
+    doc.setFont(undefined, "normal");
     doc.setFontSize(9);
     doc.text(`Invoice #:  ${invoice.invoiceNumber}`, 196, 28, { align: "right" });
     doc.text(`Date:  ${formatPDFDate(invoice.date, "dd MMM yyyy")}`, 196, 33, { align: "right" });
@@ -308,7 +309,7 @@ function buildInvoicePDF(doc, invoice, companySettings, branding, logoData) {
         head: [tableColumn],
         body: tableRows,
         startY: y,
-        headStyles: { fillColor: themeColor, textColor: [255, 255, 255], fontSize: 8 },
+        headStyles: { fillColor: [55, 65, 81], textColor: [255, 255, 255], fontSize: 8 },
         bodyStyles: { fontSize: 8 },
         columnStyles: {
             0: { cellWidth: "auto" },
