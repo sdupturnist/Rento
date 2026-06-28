@@ -4,6 +4,8 @@ import { verifySession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 
+import { ensureInvoiceColumns } from "@/app/lib/invoice-schema";
+
 export async function GET(request, { params }) {
     const { id: paramId } = await params;
     const invoiceId = parseInt(paramId);
@@ -16,9 +18,12 @@ export async function GET(request, { params }) {
         return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
     }
     try {
+        await ensureInvoiceColumns(request);
         const [rows] = await dbTenant(`
             SELECT i.*, 
                    c.companyName as customer_companyName, c.email as customer_email,
+                   c.address as customer_address, c.phone as customer_phone, c.phoneCountryCode as customer_phoneCountryCode,
+                   c.trn as customer_trn,
                    p.name as project_name,
                    t.timesheetCode as timesheet_timesheetCode
             FROM \`invoices\` i
@@ -34,10 +39,21 @@ export async function GET(request, { params }) {
 
         const invoice = rows[0];
         const [items] = await dbTenant(`SELECT * FROM \`invoice_items\` WHERE invoiceId = ?`, [invoiceId]);
+        const [detourCheck] = await dbTenant("SELECT COUNT(*) as count FROM `timesheet_lines` WHERE timesheetId = ? AND detourBlockId IS NOT NULL", [invoice.timesheetId]);
+        const hasDetourBlocks = detourCheck?.[0]?.count > 0;
         
         return NextResponse.json({
             ...invoice,
-            customer: invoice.customerId ? { id: invoice.customerId, companyName: invoice.customer_companyName, email: invoice.customer_email } : null,
+            hasDetourBlocks,
+            customer: invoice.customerId ? {
+                id: invoice.customerId,
+                companyName: invoice.customer_companyName,
+                email: invoice.customer_email,
+                address: invoice.customer_address,
+                phone: invoice.customer_phone,
+                phoneCountryCode: invoice.customer_phoneCountryCode,
+                trn: invoice.customer_trn
+            } : null,
             project: invoice.projectId ? { id: invoice.projectId, name: invoice.project_name } : null,
             timesheet: invoice.timesheetId ? { id: invoice.timesheetId, timesheetCode: invoice.timesheet_timesheetCode } : null,
             items: items || []
@@ -196,12 +212,14 @@ export async function PUT(request, { params }) {
     }
 
     try {
+        await ensureInvoiceColumns(request);
         const body = await request.json().catch(() => ({}));
         const {
             date, dueDate, notes,
             lpoNumber, lpoAttachmentPath, lpoAttachmentName,
             attachmentPath, attachmentName, isSignedTimesheet, signatureDate,
             adjustmentAmount, adjustmentNote,
+            terms,
             items
         } = body;
 
@@ -274,6 +292,7 @@ export async function PUT(request, { params }) {
                     attachmentName = ?,
                     isSignedTimesheet = ?,
                     signatureDate = ?,
+                    terms = ?,
                     updatedAt = NOW()
                 WHERE id = ?
             `, [
@@ -295,6 +314,7 @@ export async function PUT(request, { params }) {
                 attachmentName !== undefined ? (attachmentName || null) : (invoice.attachmentName || null),
                 isSignedTimesheet !== undefined ? (isSignedTimesheet ? 1 : 0) : (invoice.isSignedTimesheet ?? 0),
                 signatureDate ? new Date(signatureDate) : (invoice.signatureDate ? new Date(invoice.signatureDate) : null),
+                terms !== undefined ? terms : invoice.terms,
                 id
             ]);
 

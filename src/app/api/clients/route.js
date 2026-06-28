@@ -5,7 +5,7 @@ import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { reserveSequentialCode } from "@/app/lib/sequential-code";
-import { revalidatePath } from "next/cache";
+import { ensureCustomerColumns } from "@/app/lib/customer-schema";
 
 const contactSchema = z.object({
     name: z.string().min(1),
@@ -27,6 +27,7 @@ const createCustomerSchema = z.object({
     website: z.string().optional(),
     phone: z.string().optional(),
     phoneCountryCode: z.string().optional(),
+    trn: z.string().optional().nullable(),
     status: z.enum(["ACTIVE", "INACTIVE"]).default("ACTIVE"),
     contacts: z.array(contactSchema).optional(),
     documents: z.array(documentSchema).optional(),
@@ -41,10 +42,12 @@ export async function GET(request) {
         if (!allowed)
             return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
+        await ensureCustomerColumns(request);
+
         const { searchParams } = new URL(request.url);
         const status = searchParams.get("status");
         const hasActiveAssignments = searchParams.get("hasActiveAssignments") === "true";
-
+ 
         let sql = `
             SELECT c.*,
                    COUNT(DISTINCT p.id) as projectCount
@@ -53,7 +56,7 @@ export async function GET(request) {
         `;
         const params = [];
         const conditions = [];
-
+ 
         if (status) {
             conditions.push("c.status = ?");
             params.push(status);
@@ -67,9 +70,9 @@ export async function GET(request) {
         }
         if (conditions.length > 0) sql += " WHERE " + conditions.join(" AND ");
         sql += " GROUP BY c.id ORDER BY c.createdAt DESC, c.id DESC";
-
+ 
         const [customers] = await dbTenant(sql, params);
-
+ 
         const customerIds = (customers || []).map((c) => c.id);
         const contactsByCustomer = {};
         if (customerIds.length > 0) {
@@ -80,20 +83,20 @@ export async function GET(request) {
                 contactsByCustomer[contact.customerId].push(contact);
             }
         }
-
+ 
         const enriched = (customers || []).map((cust) => ({
             ...cust,
             contacts: contactsByCustomer[cust.id] || [],
             _count: { projects: Number(cust.projectCount) },
         }));
-
+ 
         return NextResponse.json(enriched);
     } catch (error) {
         console.error("Error fetching customers:", error);
         return NextResponse.json({ message: "Error fetching customers" }, { status: 500 });
     }
 }
-
+ 
 export async function POST(request) {
     const session = await getSession();
     if (!session)
@@ -101,12 +104,13 @@ export async function POST(request) {
     const allowed = await verifySessionPermission(session, "Customers", "Edit");
     if (!allowed)
         return NextResponse.json({ message: "Forbidden" }, { status: 403 });
-
+ 
+    await ensureCustomerColumns(request);
 
     try {
         const body = await request.json();
         const data = createCustomerSchema.parse(body);
-
+ 
         const customerId = await withTenantTransaction(async (tx) => {
             const { code } = await reserveSequentialCode(tx, {
                 tableName: "customer_code_rules",
@@ -116,12 +120,12 @@ export async function POST(request) {
                 entityTableName: "customers",
                 entityCodeField: "customerCode",
             });
-
+ 
             const [result] = await tx.execute(
-                `INSERT INTO \`customers\` (customerCode, companyName, address, email, website, phone, phoneCountryCode, status, createdAt, updatedAt)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())`,
+                `INSERT INTO \`customers\` (customerCode, companyName, address, email, website, phone, phoneCountryCode, trn, status, createdAt, updatedAt)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())`,
                 [code, data.companyName, data.address || null, data.email || null,
-                 data.website || null, data.phone || null, data.phoneCountryCode || '+971', data.status]
+                 data.website || null, data.phone || null, data.phoneCountryCode || '+971', data.trn || null, data.status]
             );
             const newId = result.insertId;
 

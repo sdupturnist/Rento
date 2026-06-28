@@ -99,6 +99,7 @@ export default async function CustomerPage(props) {
                                 <InfoField label="Email" value={customer.email || "N/A"}/>
                                 <InfoField label="Phone" value={customer.phone ? `${customer.phoneCountryCode ? (customer.phoneCountryCode.startsWith('+') ? '' : '+') + customer.phoneCountryCode + ' ' : ''}${customer.phone}` : "N/A"}/>
                                 <InfoField label="Website" value={customer.website || "N/A"}/>
+                                <InfoField label="TRN Number" value={customer.trn || "N/A"}/>
                             </InfoGrid>
                         </OverviewSection>
                     </SectionGrid>

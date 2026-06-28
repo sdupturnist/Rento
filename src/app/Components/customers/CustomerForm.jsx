@@ -38,6 +38,7 @@ const customerSchema = z.object({
     website: z.string().optional(),
     phone: z.string().optional(),
     phoneCountryCode: z.string().default("+971"),
+    trn: z.string().optional(),
     status: z.enum(["ACTIVE", "INACTIVE"]),
     contacts: z.preprocess(emptyToUndefined, z.array(z.object({
         name: z.string().min(1, "Name required"),
@@ -104,6 +105,7 @@ export function CustomerForm({ initialData }) {
             website: initialData?.website || "",
             phone: initialData?.phone || "",
             phoneCountryCode: initialData?.phoneCountryCode || "+971",
+            trn: initialData?.trn || "",
             status: initialData?.status || "ACTIVE",
             contacts: initialData?.contacts?.map((c) => ({
                 name: c.name,
@@ -246,7 +248,7 @@ export function CustomerForm({ initialData }) {
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <FormField control={form.control} name="companyName" render={({ field }) => (<FormItem>
                                 <FormLabel>Company Name <span className="text-red-500">*</span></FormLabel>
-                                <FormControl><Input {...field} placeholder="Acme Corp"/></FormControl>
+                                <FormControl><Input {...field} placeholder="e.g. Al Naboodah Construction"/></FormControl>
                                 <FormMessage />
                             </FormItem>)}/>
 
@@ -268,7 +270,7 @@ export function CustomerForm({ initialData }) {
 
                         <FormField control={form.control} name="email" render={({ field }) => (<FormItem>
                                 <FormLabel>Email Address</FormLabel>
-                                <FormControl><Input type="email" {...field} placeholder="info@acme.com"/></FormControl>
+                                <FormControl><Input type="email" {...field} placeholder="info@alnaboodah.com"/></FormControl>
                                 <FormMessage />
                             </FormItem>)}/>
 
@@ -293,13 +295,19 @@ export function CustomerForm({ initialData }) {
 
                         <FormField control={form.control} name="website" render={({ field }) => (<FormItem>
                                 <FormLabel>Website</FormLabel>
-                                <FormControl><Input {...field} placeholder="https://acme.com"/></FormControl>
+                                <FormControl><Input {...field} placeholder="https://www.alnaboodah.com"/></FormControl>
+                                <FormMessage />
+                            </FormItem>)}/>
+
+                        <FormField control={form.control} name="trn" render={({ field }) => (<FormItem>
+                                <FormLabel>TRN Number</FormLabel>
+                                <FormControl><Input {...field} placeholder="100234567890003"/></FormControl>
                                 <FormMessage />
                             </FormItem>)}/>
 
                         <FormField control={form.control} name="address" render={({ field }) => (<FormItem className="col-span-2">
                                 <FormLabel>Address</FormLabel>
-                                <FormControl><Textarea {...field} placeholder="123 Business St, Tech City" rows={3} /></FormControl>
+                                <FormControl><Textarea {...field} placeholder="Sheikh Zayed Road, Dubai, UAE" rows={3} /></FormControl>
                                 <FormMessage />
                             </FormItem>)}/>
                     </div>
@@ -312,18 +320,18 @@ export function CustomerForm({ initialData }) {
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                     <div className="space-y-1">
                                         <FormLabel className="text-xs">Name</FormLabel>
-                                        <Input {...form.register(`contacts.${index}.name`)} placeholder="John Doe"/>
+                                        <Input {...form.register(`contacts.${index}.name`)} placeholder="Hamdan Al-Falasi"/>
                                         {form.formState.errors.contacts?.[index]?.name && (
                                             <p className="text-xs text-red-500">{form.formState.errors.contacts[index]?.name?.message}</p>
                                         )}
                                     </div>
                                     <div className="space-y-1">
                                         <FormLabel className="text-xs">Designation</FormLabel>
-                                        <Input {...form.register(`contacts.${index}.designation`)} placeholder="Manager"/>
+                                        <Input {...form.register(`contacts.${index}.designation`)} placeholder="Project Manager"/>
                                     </div>
                                     <div className="space-y-1">
                                         <FormLabel className="text-xs">Email</FormLabel>
-                                        <Input {...form.register(`contacts.${index}.email`)} placeholder="john@acme.com"/>
+                                        <Input {...form.register(`contacts.${index}.email`)} placeholder="hamdan@alnaboodah.com"/>
                                     </div>
                                     <div className="space-y-1">
                                         <FormLabel className="text-xs">Phone</FormLabel>

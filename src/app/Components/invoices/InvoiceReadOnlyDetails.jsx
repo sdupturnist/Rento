@@ -13,12 +13,13 @@ export function InvoiceReadOnlyDetails({ invoice }) {
     const hasAdjustment = Number(invoice.adjustmentAmount) !== 0 || invoice.adjustmentNote;
     const hasAttachment = invoice.attachmentPath || invoice.isSignedTimesheet;
 
-    if (!hasLpo && !hasAdjustment && !hasAttachment) {
+    if (!hasLpo && !hasAdjustment && !hasAttachment && !invoice.notes) {
         return null;
     }
 
     return (
-        <div className="grid gap-6 md:grid-cols-3">
+        <div className="space-y-6">
+            <div className="grid gap-6 md:grid-cols-3">
             {/* LPO Reference Section */}
             {hasLpo ? (
                 <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl">
@@ -143,6 +144,23 @@ export function InvoiceReadOnlyDetails({ invoice }) {
                 <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl opacity-50">
                     <CardContent className="p-6 flex items-center justify-center h-full text-slate-400 text-sm italic">
                         No signed timesheet attached.
+                    </CardContent>
+                </Card>
+            )}
+            </div>
+
+            {invoice.notes && (
+                <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl">
+                    <CardHeader className="pb-2">
+                        <CardTitle className="text-sm font-semibold flex items-center gap-2 text-slate-700 dark:text-slate-300">
+                            <Info className="h-4 w-4 text-slate-400" />
+                            Internal Notes
+                        </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        <p className="text-sm text-slate-600 dark:text-slate-400 whitespace-pre-line leading-relaxed">
+                            {invoice.notes}
+                        </p>
                     </CardContent>
                 </Card>
             )}

@@ -33,10 +33,16 @@ export async function GET(request) {
         const [timesheetRows] = await dbTenant(`
             SELECT t.*, 
                    c.companyName as customer_companyName, 
+                   c.email as customer_email,
+                   c.address as customer_address,
+                   c.phone as customer_phone,
+                   c.phoneCountryCode as customer_phoneCountryCode,
+                   c.trn as customer_trn,
                    p.name as project_name,
                    p.lpoNumber as project_lpoNumber,
                    p.lpoAttachmentPath as project_lpoAttachmentPath,
-                   p.lpoAttachmentName as project_lpoAttachmentName
+                   p.lpoAttachmentName as project_lpoAttachmentName,
+                   p.fullDayHours as project_fullDayHours
             FROM \`timesheets\` t
             LEFT JOIN \`customers\` c ON t.customerId = c.id
             LEFT JOIN \`projects\` p ON p.id = t.projectId
@@ -71,7 +77,10 @@ export async function GET(request) {
         // Fetch Company Settings
         const [settingsRows] = await dbTenant("SELECT enableVat, vatPercentage, fullDayHours FROM `company_settings` LIMIT 1");
         const companySettings = settingsRows[0];
-        const fullDayHours = Number(companySettings?.fullDayHours || 8);
+        let fullDayHours = Number(companySettings?.fullDayHours || 8);
+        if (timesheet.project_fullDayHours !== null && timesheet.project_fullDayHours !== undefined) {
+            fullDayHours = Number(timesheet.project_fullDayHours);
+        }
 
         const items = [];
         let totalInvoiceAmount = 0;
@@ -287,7 +296,7 @@ export async function POST(request) {
         const end = new Date(endDate);
 
         let query = `
-            SELECT a.*, p.name as projectName
+            SELECT a.*, p.name as projectName, p.fullDayHours as project_fullDayHours
             FROM \`assignments\` a
             LEFT JOIN \`projects\` p ON p.id = a.projectId
             WHERE a.customerId = ?
@@ -306,10 +315,15 @@ export async function POST(request) {
 
         const [settingsRows] = await dbTenant("SELECT * FROM `company_settings` LIMIT 1");
         const companySettings = settingsRows?.[0] || {};
-        const fullDayHours = Number(companySettings.fullDayHours || 8);
+        const companyFullDayHours = Number(companySettings.fullDayHours || 8);
         const overtimeMultiplier = Number(companySettings.overtimeMultiplier || 1.5);
 
         for (const assignment of (assignments || [])) {
+            const projectFullDayHours = assignment.project_fullDayHours;
+            const fullDayHours = (projectFullDayHours !== null && projectFullDayHours !== undefined)
+                ? Number(projectFullDayHours)
+                : companyFullDayHours;
+
             const [blocks] = await dbTenant(`
                 SELECT b.*, 
                        v.regNo, v.baseRentAmount, v.baseRentType,
@@ -484,14 +498,29 @@ export async function POST(request) {
         const vatAmount = (subtotal * vatPercentage) / 100;
         const grandTotal = subtotal + vatAmount;
 
+        const hasDetourBlocks = lines.some(line => line.detourBlockId !== null && line.detourBlockId !== undefined);
+
         return NextResponse.json({
             items,
+            hasDetourBlocks,
             subtotal: parseFloat(subtotal.toFixed(2)),
             vatEnabled: enableVat,
             vatPercentage: vatPercentage,
             vatAmount: parseFloat(vatAmount.toFixed(2)),
             grandTotal: parseFloat(grandTotal.toFixed(2)),
-            totalAmount: parseFloat(grandTotal.toFixed(2))
+            totalAmount: parseFloat(grandTotal.toFixed(2)),
+            lpoNumber: timesheet.lpoNumber || timesheet.project_lpoNumber || "",
+            lpoAttachmentPath: timesheet.lpoAttachmentPath || timesheet.project_lpoAttachmentPath || null,
+            lpoAttachmentName: timesheet.lpoAttachmentName || timesheet.project_lpoAttachmentName || null,
+            customer: timesheet.customerId ? {
+                id: timesheet.customerId,
+                companyName: timesheet.customer_companyName,
+                email: timesheet.customer_email,
+                address: timesheet.customer_address,
+                phone: timesheet.customer_phone,
+                phoneCountryCode: timesheet.customer_phoneCountryCode,
+                trn: timesheet.customer_trn
+            } : null
         });
     } catch (error) {
         if (error instanceof z.ZodError) return NextResponse.json({ message: "Validation error", errors: error.errors }, { status: 400 });

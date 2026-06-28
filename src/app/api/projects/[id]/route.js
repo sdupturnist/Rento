@@ -6,9 +6,11 @@ import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { checkEntityUsage, buildUsageError } from "@/app/lib/entity-usage";
 import { revalidatePath } from "next/cache";
+import { ensureProjectColumns } from "@/app/lib/project-schema";
 
 const updateProjectSchema = z.object({
     name: z.string().min(1),
+    description: z.string().optional().nullable().or(z.literal("")),
     location: z.string().optional(),
     billingCycle: z.enum(["HOURLY", "DAILY"]),
     customerId: z.coerce.number(),
@@ -27,6 +29,8 @@ export async function GET(request, { params }) {
     const canView = await verifySessionPermission(session, "Projects", "View");
     if (!canView)
         return NextResponse.json({ message: "Forbidden" }, { status: 403 });
+
+    await ensureProjectColumns(request);
 
     const id = parseInt((await params).id);
     const [rows] = await dbTenant(`
@@ -59,11 +63,11 @@ export async function PUT(request, { params }) {
         const data = updateProjectSchema.parse(body);
 
         await dbTenant(`
-            UPDATE \`projects\` SET name = ?, location = ?, billingCycle = ?, customerId = ?, status = ?,
+            UPDATE \`projects\` SET name = ?, description = ?, location = ?, billingCycle = ?, customerId = ?, status = ?,
                 lpoNumber = ?, lpoAttachmentPath = ?, lpoAttachmentName = ?, 
                 fullDayHours = ?, overtimeStartsAfter = ?, updatedAt = NOW()
             WHERE id = ?
-        `, [data.name, data.location || null, data.billingCycle, data.customerId, data.status || null,
+        `, [data.name, data.description || null, data.location || null, data.billingCycle, data.customerId, data.status || null,
             data.lpoNumber || null, data.lpoAttachmentPath || null, data.lpoAttachmentName || null,
             data.fullDayHours !== undefined ? data.fullDayHours : null,
             data.overtimeStartsAfter !== undefined ? data.overtimeStartsAfter : null, id]);
@@ -121,6 +125,7 @@ export async function PATCH(request, { params }) {
         const fields = [];
         const values = [];
         if (data.name !== undefined) { fields.push("name = ?"); values.push(data.name); }
+        if (data.description !== undefined) { fields.push("description = ?"); values.push(data.description || null); }
         if (data.location !== undefined) { fields.push("location = ?"); values.push(data.location || null); }
         if (data.billingCycle !== undefined) { fields.push("billingCycle = ?"); values.push(data.billingCycle); }
         if (data.customerId !== undefined) { fields.push("customerId = ?"); values.push(data.customerId); }

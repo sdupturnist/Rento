@@ -5,6 +5,7 @@ import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { checkEntityUsage, buildUsageError } from "@/app/lib/entity-usage";
 import { revalidatePath } from "next/cache";
+import { ensureCustomerColumns } from "@/app/lib/customer-schema";
 
 export async function GET(request, props) {
     const params = await props.params;
@@ -14,6 +15,8 @@ export async function GET(request, props) {
     const allowed = await verifySessionPermission(session, "Customers", "View");
     if (!allowed)
         return NextResponse.json({ message: "Forbidden" }, { status: 403 });
+
+    await ensureCustomerColumns(request);
 
     const id = parseInt(params.id);
     const [cRows] = await dbTenant(`SELECT * FROM \`customers\` WHERE id = ? LIMIT 1`, [id]);
@@ -41,6 +44,8 @@ export async function PUT(request, props) {
     if (!allowed)
         return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
+    await ensureCustomerColumns(request);
+
     const id = parseInt(params.id);
     const body = await request.json();
 
@@ -59,6 +64,7 @@ export async function PUT(request, props) {
             if (body.website !== undefined) { fields.push("website = ?"); values.push(body.website || null); }
             if (body.phone !== undefined) { fields.push("phone = ?"); values.push(body.phone || null); }
             if (body.phoneCountryCode !== undefined) { fields.push("phoneCountryCode = ?"); values.push(body.phoneCountryCode || '+971'); }
+            if (body.trn !== undefined) { fields.push("trn = ?"); values.push(body.trn || null); }
             if (body.status !== undefined) { fields.push("status = ?"); values.push(body.status); }
             fields.push("updatedAt = NOW()");
 
@@ -116,6 +122,8 @@ export async function DELETE(request, props) {
     const allowed = await verifySessionPermission(session, "Customers", "Delete");
     if (!allowed)
         return NextResponse.json({ message: "Forbidden" }, { status: 403 });
+
+    await ensureCustomerColumns(request);
 
     const id = parseInt(params.id);
     try {

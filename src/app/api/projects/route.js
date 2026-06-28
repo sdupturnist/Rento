@@ -6,9 +6,11 @@ import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { reserveSequentialCode } from "@/app/lib/sequential-code";
 import { revalidatePath } from "next/cache";
+import { ensureProjectColumns } from "@/app/lib/project-schema";
 
 const createProjectSchema = z.object({
     name: z.string().min(1),
+    description: z.string().optional().nullable().or(z.literal("")),
     location: z.string().optional(),
     billingCycle: z.enum(["HOURLY", "DAILY"]),
     customerId: z.coerce.number(),
@@ -26,6 +28,8 @@ export async function GET(request) {
     const canView = await verifySessionPermission(session, "Projects", "View");
     if (!canView)
         return NextResponse.json({ message: "Forbidden" }, { status: 403 });
+
+    await ensureProjectColumns(request);
 
     const { searchParams } = new URL(request.url);
     const customerId = searchParams.get("customerId");
@@ -62,6 +66,7 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
+    await ensureProjectColumns(request);
     const session = await getSession();
     if (!session)
         return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
@@ -92,9 +97,9 @@ export async function POST(request) {
             });
 
             const [result] = await tx.execute(
-                `INSERT INTO \`projects\` (projectCode, name, location, billingCycle, customerId, status, lpoNumber, lpoAttachmentPath, lpoAttachmentName, fullDayHours, overtimeStartsAfter, createdAt, updatedAt)
-                 VALUES (?, ?, ?, ?, ?, 'ACTIVE', ?, ?, ?, ?, ?, NOW(), NOW())`,
-                [code, data.name, data.location || null, data.billingCycle, data.customerId,
+                `INSERT INTO \`projects\` (projectCode, name, description, location, billingCycle, customerId, status, lpoNumber, lpoAttachmentPath, lpoAttachmentName, fullDayHours, overtimeStartsAfter, createdAt, updatedAt)
+                 VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?, ?, ?, ?, NOW(), NOW())`,
+                [code, data.name, data.description || null, data.location || null, data.billingCycle, data.customerId,
                  data.lpoNumber || null, data.lpoAttachmentPath || null, data.lpoAttachmentName || null,
                  data.fullDayHours !== undefined ? data.fullDayHours : null,
                  data.overtimeStartsAfter !== undefined ? data.overtimeStartsAfter : null]

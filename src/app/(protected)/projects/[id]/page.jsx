@@ -103,6 +103,12 @@ export default async function ViewProjectPage(props) {
                                     </Badge>}/>
                                 <InfoField label="Created" value={new Date(project.createdAt).toLocaleDateString()}/>
                             </InfoGrid>
+                            {project.description && (
+                                <div className="mt-4 pt-4 border-t border-slate-200/60 dark:border-slate-800/60">
+                                    <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-1.5">Description</p>
+                                    <p className="text-sm text-foreground whitespace-pre-wrap">{project.description}</p>
+                                </div>
+                            )}
                         </OverviewSection>
 
                         <OverviewSection title="Location & Timeline">

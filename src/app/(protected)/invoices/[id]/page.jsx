@@ -32,6 +32,8 @@ export default async function InvoiceViewPage({ params }) {
     const [invRows] = await dbTenant(`
         SELECT i.*,
                c.companyName as customer_companyName, c.id as customer_id, c.email as customer_email,
+               c.address as customer_address, c.phone as customer_phone, c.phoneCountryCode as customer_phoneCountryCode,
+               c.trn as customer_trn,
                p.name as project_name,
                t.timesheetCode
         FROM \`invoices\` i
@@ -44,9 +46,21 @@ export default async function InvoiceViewPage({ params }) {
         notFound();
     const iRow = invRows[0];
     const [items] = await dbTenant(`SELECT * FROM \`invoice_items\` WHERE invoiceId = ? ORDER BY id ASC`, [id]);
+    const [detourCheck] = await dbTenant("SELECT COUNT(*) as count FROM `timesheet_lines` WHERE timesheetId = ? AND detourBlockId IS NOT NULL", [iRow.timesheetId]);
+    const hasDetourBlocks = detourCheck?.[0]?.count > 0;
+    
     const invoice = {
         ...iRow,
-        customer: { id: iRow.customer_id, companyName: iRow.customer_companyName, email: iRow.customer_email },
+        hasDetourBlocks,
+        customer: { 
+            id: iRow.customer_id, 
+            companyName: iRow.customer_companyName, 
+            email: iRow.customer_email,
+            address: iRow.customer_address || null,
+            phone: iRow.customer_phone || null,
+            phoneCountryCode: iRow.customer_phoneCountryCode || "+971",
+            trn: iRow.customer_trn || null
+        },
         project: iRow.projectId ? { id: iRow.projectId, name: iRow.project_name } : null,
         timesheet: iRow.timesheetId ? { id: iRow.timesheetId, timesheetCode: iRow.timesheetCode } : null,
         items: items || [],
@@ -73,7 +87,7 @@ export default async function InvoiceViewPage({ params }) {
                         </Button>
                     )}
                     <InvoiceSendButton invoiceId={invoice.id}/>
-                    <InvoiceActions invoiceId={invoice.id}/>
+                    <InvoiceActions invoice={invoice} companySettings={companySettings} branding={branding}/>
                 </div>
             </div>
 

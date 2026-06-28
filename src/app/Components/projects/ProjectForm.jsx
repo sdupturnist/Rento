@@ -6,6 +6,7 @@ import * as z from "zod";
 import { Receipt, FolderKanban, FileText, Upload, Paperclip, X } from "lucide-react";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDescription, } from "@/app/Components/ui/form";
 import { Input } from "@/app/Components/ui/input";
+import { Textarea } from "@/app/Components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, } from "@/app/Components/ui/select";
 import { Button } from "@/app/Components/ui/button";
 import { toast } from "sonner";
@@ -16,6 +17,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 const projectSchema = z.object({
     name: z.string().min(1, "Project Name is required"),
+    description: z.string().optional().nullable().or(z.literal("")),
     location: z.string().optional().nullable().or(z.literal("")),
     billingCycle: z.enum(["HOURLY", "DAILY"]),
     customerId: z.string().min(1, "Client is required"),
@@ -41,12 +43,14 @@ export function ProjectForm({ initialData }) {
             ...initialData,
             customerId: String(initialData.customerId),
             status: initialData.status || "ACTIVE",
+            description: initialData.description || "",
             location: initialData.location || "",
             lpoNumber: initialData.lpoNumber || "",
             fullDayHours: initialData.fullDayHours !== null && initialData.fullDayHours !== undefined ? String(initialData.fullDayHours) : "",
             overtimeStartsAfter: initialData.overtimeStartsAfter !== null && initialData.overtimeStartsAfter !== undefined ? String(initialData.overtimeStartsAfter) : "",
         } : {
             name: "",
+            description: "",
             location: "",
             billingCycle: "HOURLY",
             customerId: "",
@@ -175,10 +179,10 @@ export function ProjectForm({ initialData }) {
                             </FormItem>
                         )} />
 
-                        <FormField control={form.control} name="name" render={({ field }) => (
+                         <FormField control={form.control} name="name" render={({ field }) => (
                             <FormItem>
                                 <FormLabel>Project Name <span className="text-red-500">*</span></FormLabel>
-                                <FormControl><Input {...field} placeholder="e.g. Downtown Expansion" /></FormControl>
+                                <FormControl><Input {...field} placeholder="e.g. Burj Khalifa Maintenance" /></FormControl>
                                 <FormMessage />
                             </FormItem>
                         )} />
@@ -186,7 +190,23 @@ export function ProjectForm({ initialData }) {
                         <FormField control={form.control} name="location" render={({ field }) => (
                             <FormItem>
                                 <FormLabel>Location</FormLabel>
-                                <FormControl><Input {...field} placeholder="Project Site Location" /></FormControl>
+                                <FormControl><Input {...field} placeholder="e.g. Downtown Dubai" /></FormControl>
+                                <FormMessage />
+                            </FormItem>
+                        )} />
+
+                        <FormField control={form.control} name="description" render={({ field }) => (
+                            <FormItem className="md:col-span-2">
+                                <FormLabel>Description</FormLabel>
+                                <FormControl>
+                                    <Textarea
+                                        {...field}
+                                        placeholder="Brief description of this project (scope, notes, etc.)"
+                                        className="resize-none"
+                                        rows={3}
+                                    />
+                                </FormControl>
+                                <FormDescription>Optional notes or scope details — helps keep project names concise.</FormDescription>
                                 <FormMessage />
                             </FormItem>
                         )} />

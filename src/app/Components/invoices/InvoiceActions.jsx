@@ -1,19 +1,32 @@
 "use client";
 import { Button } from "@/app/Components/ui/button";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, } from "@/app/Components/ui/alert-dialog";
-import { Printer, Trash2, RefreshCw, Lock } from "lucide-react";
+import { Download, Trash2, RefreshCw, Lock } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useState } from "react";
 import { PermissionGate } from "@/app/Components/auth/PermissionGate";
 import { PERMISSIONS } from "@/app/lib/permissions-constants";
-export function InvoiceActions({ invoiceId }) {
+import { generateInvoicePDF } from "@/app/lib/pdfGenerator";
+
+export function InvoiceActions({ invoice, companySettings, branding }) {
     const router = useRouter();
     const [recalculating, setRecalculating] = useState(false);
+    const [downloading, setDownloading] = useState(false);
     const [showDelete, setShowDelete] = useState(false);
     const [showRecalculate, setShowRecalculate] = useState(false);
-    const handlePrint = () => {
-        window.print();
+    const invoiceId = invoice.id;
+    const handleDownload = async () => {
+        setDownloading(true);
+        try {
+            await generateInvoicePDF(invoice, companySettings, branding);
+            toast.success("Invoice PDF downloaded successfully");
+        } catch (e) {
+            console.error(e);
+            toast.error("Failed to generate PDF");
+        } finally {
+            setDownloading(false);
+        }
     };
     const handleDelete = async () => {
         try {
@@ -65,8 +78,9 @@ export function InvoiceActions({ invoiceId }) {
         }
     };
     return (<>
-        <Button variant="outline" onClick={handlePrint} className="gap-2">
-            <Printer className="h-4 w-4" /> Print / PDF
+        <Button variant="outline" onClick={handleDownload} disabled={downloading} className="gap-2">
+            <Download className={`h-4 w-4 ${downloading ? 'animate-pulse' : ''}`} />
+            {downloading ? "Generating..." : "Download PDF"}
         </Button>
 
         <PermissionGate module="Invoices" action="Edit">

@@ -218,8 +218,11 @@ export function TimeBillingSettings({ onDirtyStateChange }) {
                                         )}
                                         {filteredAssignments.map(a => {
                                             const isChecked = selectedAssignmentIds.includes(a.id.toString());
+                                            const customerText = a.isInternal ? "Internal Operations" : (a.customer?.companyName || "Client Project");
+                                            const projectText = (!a.isInternal && a.project?.name) ? ` (${a.project.name})` : "";
+                                            const labelText = `${a.assignmentCode} — ${customerText}${projectText}`;
                                             return (
-                                                <label key={a.id} className="flex items-center gap-2.5 px-2.5 py-2 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer text-xs font-medium text-slate-700 dark:text-slate-300 transition-colors">
+                                                <label key={a.id} className="flex items-start gap-2.5 px-2.5 py-2 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer text-xs font-medium text-slate-700 dark:text-slate-300 transition-colors">
                                                     <input
                                                         type="checkbox"
                                                         checked={isChecked}
@@ -230,9 +233,9 @@ export function TimeBillingSettings({ onDirtyStateChange }) {
                                                                 setSelectedAssignmentIds([...selectedAssignmentIds, a.id.toString()]);
                                                             }
                                                         }}
-                                                        className="rounded border-slate-300 dark:border-slate-700 text-indigo-600 dark:text-indigo-400 focus:ring-indigo-500"
+                                                        className="mt-0.5 rounded border-slate-300 dark:border-slate-700 text-indigo-600 dark:text-indigo-400 focus:ring-indigo-500"
                                                     />
-                                                    <span className="truncate">{a.assignmentCode} — {a.isInternal ? "Internal Operations" : (a.customer?.companyName || "Client Project")}</span>
+                                                    <span className="whitespace-normal break-words flex-1 leading-normal">{labelText}</span>
                                                 </label>
                                             );
                                         })}

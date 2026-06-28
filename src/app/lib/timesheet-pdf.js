@@ -83,6 +83,55 @@ async function loadImageData(logoUrl) {
     }
 }
 
+/**
+ * Reads pixel dimensions from a base64 data URL (PNG or JPEG) and returns
+ * scaled {w, h} that fits within maxW × maxH preserving aspect ratio.
+ * Falls back to {w: maxW, h: maxH * 0.45} if dimensions can't be read.
+ */
+function getLogoDimensions(dataUrl, maxW, maxH) {
+    try {
+        const base64 = dataUrl.split(",")[1] || "";
+        const decode64 = (str) =>
+            typeof atob !== "undefined"
+                ? atob(str)
+                : Buffer.from(str, "base64").toString("binary");
+
+        let imgW = 0, imgH = 0;
+
+        if (dataUrl.includes("image/png")) {
+            const bin = decode64(base64.slice(0, 64));
+            imgW = ((bin.charCodeAt(16) << 24) | (bin.charCodeAt(17) << 16) |
+                    (bin.charCodeAt(18) << 8)  |  bin.charCodeAt(19)) >>> 0;
+            imgH = ((bin.charCodeAt(20) << 24) | (bin.charCodeAt(21) << 16) |
+                    (bin.charCodeAt(22) << 8)  |  bin.charCodeAt(23)) >>> 0;
+        } else if (dataUrl.includes("image/jpeg") || dataUrl.includes("image/jpg")) {
+            const bin = decode64(base64);
+            for (let i = 0; i < bin.length - 8; i++) {
+                if (bin.charCodeAt(i) === 0xFF) {
+                    const m = bin.charCodeAt(i + 1);
+                    if (m === 0xC0 || m === 0xC2) {
+                        imgH = (bin.charCodeAt(i + 5) << 8) | bin.charCodeAt(i + 6);
+                        imgW = (bin.charCodeAt(i + 7) << 8) | bin.charCodeAt(i + 8);
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (imgW > 0 && imgH > 0) {
+            const ratio = imgW / imgH;
+            let w = maxW;
+            let h = w / ratio;
+            if (h > maxH) { h = maxH; w = h * ratio; }
+            return { w: Math.round(w * 10) / 10, h: Math.round(h * 10) / 10 };
+        }
+    } catch (_) { /* fall through */ }
+
+    // Fallback: landscape assumption
+    const fallbackH = Math.min(maxH * 0.45, 20);
+    return { w: maxW, h: fallbackH };
+}
+
 function applyViewMode(lines, mode) {
     if (mode !== "GROUP_BY_RESOURCE" && mode !== "GROUP_BY_DETOUR" && mode !== "DETAILED") {
         mode = "DETAILED";
@@ -272,31 +321,39 @@ export async function generateTimesheetPDF(timesheet, viewModeOverride = null) {
     const logoDataUrl = await loadImageData(pdfLogoUrl);
     // HEADER
     const headerTop = 15;
-    const logoWidth = 55;
+    const LOGO_MAX_W = 55;
+    const LOGO_MAX_H = 25;
+    let logoRenderedH = 0;
     if (logoDataUrl) {
-        // height 0 keeps aspect ratio
-        doc.addImage(logoDataUrl, "PNG", 14, headerTop - 2, logoWidth, 0);
+        const { w: lw, h: lh } = getLogoDimensions(logoDataUrl, LOGO_MAX_W, LOGO_MAX_H);
+        doc.addImage(logoDataUrl, "PNG", 14, headerTop - 2, lw, lh);
+        logoRenderedH = lh;
     }
-    // Removed large title text as per requirement
-    doc.setFontSize(10);
+    // Large "TIMESHEET" title — matching invoice "TAX INVOICE" style exactly
+    doc.setFontSize(22);
+    doc.setTextColor(pdfThemeColor[0], pdfThemeColor[1], pdfThemeColor[2]);
+    doc.text("TIMESHEET", 196, 20, { align: "right" });
+    doc.setTextColor(0, 0, 0);
+    // Sub-details right-aligned below the title
+    doc.setFontSize(9);
     doc.setFont("helvetica", "normal");
-    const headerRightX = 200;
-    const line1 = `Generated: ${format(new Date(), "dd MMM yyyy HH:mm")}`;
-    const line2 = `Period: ${formatPDFDate(timesheet.periodStart, "dd MMM yyyy")} - ${formatPDFDate(timesheet.periodEnd, "dd MMM yyyy")}`;
-    const line3 = `Timesheet: ${timesheet.timesheetCode}`;
-    doc.text(line1, headerRightX, headerTop + 0, { align: "right" });
-    doc.text(line2, headerRightX, headerTop + 6, { align: "right" });
-    doc.text(line3, headerRightX, headerTop + 12, { align: "right" });
-    // Company block
-    let companyY = logoDataUrl ? (headerTop + 26) : (headerTop + 10);
+    const headerRightX = 196;
+    doc.text(`Timesheet #:  ${timesheet.timesheetCode}`, headerRightX, 30, { align: "right" });
+    doc.text(`Period:  ${formatPDFDate(timesheet.periodStart, "dd MMM yyyy")} – ${formatPDFDate(timesheet.periodEnd, "dd MMM yyyy")}`, headerRightX, 35, { align: "right" });
+    doc.text(`Generated:  ${format(new Date(), "dd MMM yyyy")}`, headerRightX, 40, { align: "right" });
+    // Company block starts after logo bottom (+8pt gap) or headerTop+10 if no logo
+    let companyY = logoDataUrl ? (headerTop - 2 + logoRenderedH + 8) : (headerTop + 10);
+    companyY = Math.max(companyY, headerTop + 10);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(11);
-    doc.text(company.companyName || branding.appName || "Company", 14, companyY);
+    const compNameW = doc.splitTextToSize(company.companyName || branding.appName || "Company", 100);
+    doc.text(compNameW, 14, companyY);
+    companyY += compNameW.length * 5;
     doc.setFont("helvetica", "normal");
-    companyY += 5;
     if (company.address) {
-        doc.text(company.address, 14, companyY);
-        companyY += 5;
+        const addrW = doc.splitTextToSize(company.address, 100);
+        doc.text(addrW, 14, companyY);
+        companyY += addrW.length * 5;
     }
     const cityLine = [company.city, company.state, company.country].filter(Boolean).join(", ");
     if (cityLine) {
@@ -312,7 +369,7 @@ export async function generateTimesheetPDF(timesheet, viewModeOverride = null) {
         companyY += 5;
     }
     if (company.taxNumber) {
-        doc.text(`Tax/VAT: ${company.taxNumber}`, 14, companyY);
+        doc.text(`TRN: ${company.taxNumber}`, 14, companyY);
         companyY += 5;
     }
     const headerBottom = companyY + 2;
@@ -320,25 +377,57 @@ export async function generateTimesheetPDF(timesheet, viewModeOverride = null) {
     doc.line(14, headerBottom, 196, headerBottom);
     // PARTY BLOCKS
     const partiesStartY = headerBottom + 8;
+    const colLeft = 14;
+    const colRight = 110;
+    const colLeftMaxW = 88;   // max width before right column
+    const colRightMaxW = 86;  // from col 110 to page edge 196
+
     doc.setFont("helvetica", "bold");
-    doc.text("Customer", 14, partiesStartY);
-    doc.text("Project", 110, partiesStartY);
+    doc.setFontSize(10);
+    doc.text("Customer", colLeft, partiesStartY);
+    doc.text("Project", colRight, partiesStartY);
     doc.setFont("helvetica", "normal");
-    doc.text(timesheet.customer?.companyName || "-", 14, partiesStartY + 6);
-    const customerLines = [
-        timesheet.customer?.address,
-        timesheet.customer?.email ? `Email: ${timesheet.customer.email}` : null,
-        timesheet.customer?.phone ? `Phone: ${timesheet.customer.phone}` : null,
+    doc.setFontSize(9);
+
+    // Customer name (wrapped) — supports both nested {customer: {companyName}} and flat {companyName}
+    let custY = partiesStartY + 6;
+    const resolvedCustomerName = timesheet.customer?.companyName || timesheet.companyName || "-";
+    const resolvedCustomerAddress = timesheet.customer?.address || timesheet.customerAddress || null;
+    const resolvedCustomerEmail = timesheet.customer?.email || timesheet.customerEmail || null;
+    const resolvedCustomerPhone = timesheet.customer?.phone || timesheet.customerPhone || null;
+    const resolvedProjectName = timesheet.project?.name || timesheet.projectName || "-";
+
+    const custNameLines = doc.splitTextToSize(resolvedCustomerName, colLeftMaxW);
+    doc.text(custNameLines, colLeft, custY);
+    custY += custNameLines.length * 5;
+
+    const customerInfoLines = [
+        resolvedCustomerAddress,
+        resolvedCustomerEmail ? `Email: ${resolvedCustomerEmail}` : null,
+        resolvedCustomerPhone ? `Phone: ${resolvedCustomerPhone}` : null,
     ].filter(Boolean);
-    customerLines.forEach((line, idx) => doc.text(line, 14, partiesStartY + 12 + idx * 5));
-    doc.text(timesheet.project?.name || "-", 110, partiesStartY + 6);
-    const projectLines = [
+    customerInfoLines.forEach((ln) => {
+        const wrapped = doc.splitTextToSize(ln, colLeftMaxW);
+        doc.text(wrapped, colLeft, custY);
+        custY += wrapped.length * 5;
+    });
+
+    // Project name (wrapped)
+    let projY = partiesStartY + 6;
+    const projNameLines = doc.splitTextToSize(resolvedProjectName, colRightMaxW);
+    doc.text(projNameLines, colRight, projY);
+    projY += projNameLines.length * 5;
+
+    const projectInfoLines = [
         timesheet.lpoNumber ? `LPO Ref: ${timesheet.lpoNumber}` : null
     ].filter(Boolean);
-    projectLines.forEach((line, idx) => doc.text(line, 110, partiesStartY + 12 + idx * 5));
-    const customerBlockBottom = partiesStartY + 12 + customerLines.length * 5;
-    const projectBlockBottom = partiesStartY + 12 + projectLines.length * 5;
-    const summaryStartY = Math.max(customerBlockBottom, projectBlockBottom) + 10;
+    projectInfoLines.forEach((ln) => {
+        const wrapped = doc.splitTextToSize(ln, colRightMaxW);
+        doc.text(wrapped, colRight, projY);
+        projY += wrapped.length * 5;
+    });
+
+    const summaryStartY = Math.max(custY, projY) + 10;
     // SUMMARY
     doc.setFont("helvetica", "bold");
     doc.text("Summary", 14, summaryStartY);
@@ -381,24 +470,8 @@ export async function generateTimesheetPDF(timesheet, viewModeOverride = null) {
         styles: { fontSize: 9 },
         columnStyles: { 0: { cellWidth: 28 } }
     });
-    // NOTES
-    let notesBottom = doc.lastAutoTable.finalY + 10;
-    if (timesheet.notes) {
-        const noteLines = doc.splitTextToSize(timesheet.notes, 175);
-        const notesHeight = 6 + noteLines.length * 5;
-        if (notesBottom + notesHeight > 270) {
-            doc.addPage();
-            notesBottom = 20;
-        }
-        doc.setFontSize(10);
-        doc.setFont("helvetica", "bold");
-        doc.text("Notes", 14, notesBottom);
-        doc.setFont("helvetica", "normal");
-        doc.text(noteLines, 14, notesBottom + 6);
-        notesBottom = notesBottom + notesHeight;
-    }
     // FOOTER SIGNATURES
-    const finalY = notesBottom + 14;
+    const finalY = doc.lastAutoTable.finalY + 24;
     doc.setFontSize(10);
     doc.text("Authorized Signature:", 14, finalY);
     doc.line(60, finalY, 110, finalY);
@@ -422,26 +495,39 @@ export async function generateTimesheetPDFBuffer(timesheet) {
     const logoDataUrl = await loadImageData(pdfLogoUrl);
     // HEADER
     const headerTop = 15;
-    const logoWidth = 55;
+    const LOGO_MAX_W = 55;
+    const LOGO_MAX_H = 25;
+    let logoRenderedH = 0;
     if (logoDataUrl) {
-        doc.addImage(logoDataUrl, "PNG", 14, headerTop - 2, logoWidth, 0);
+        const { w: lw, h: lh } = getLogoDimensions(logoDataUrl, LOGO_MAX_W, LOGO_MAX_H);
+        doc.addImage(logoDataUrl, "PNG", 14, headerTop - 2, lw, lh);
+        logoRenderedH = lh;
     }
-    doc.setFontSize(10);
+    // Large "TIMESHEET" title — matching invoice "TAX INVOICE" style exactly
+    doc.setFontSize(22);
+    doc.setTextColor(pdfThemeColor[0], pdfThemeColor[1], pdfThemeColor[2]);
+    doc.text("TIMESHEET", 196, 20, { align: "right" });
+    doc.setTextColor(0, 0, 0);
+    // Sub-details right-aligned below the title
+    doc.setFontSize(9);
     doc.setFont("helvetica", "normal");
-    const headerRightX = 200;
-    doc.text(`Generated: ${format(new Date(), "dd MMM yyyy HH:mm")}`, headerRightX, headerTop + 0, { align: "right" });
-    doc.text(`Period: ${formatPDFDate(timesheet.periodStart, "dd MMM yyyy")} - ${formatPDFDate(timesheet.periodEnd, "dd MMM yyyy")}`, headerRightX, headerTop + 6, { align: "right" });
-    doc.text(`Timesheet: ${timesheet.timesheetCode}`, headerRightX, headerTop + 12, { align: "right" });
-    // Company block
-    let companyY = logoDataUrl ? (headerTop + 26) : (headerTop + 10);
+    const headerRightX = 196;
+    doc.text(`Timesheet #:  ${timesheet.timesheetCode}`, headerRightX, 30, { align: "right" });
+    doc.text(`Period:  ${formatPDFDate(timesheet.periodStart, "dd MMM yyyy")} – ${formatPDFDate(timesheet.periodEnd, "dd MMM yyyy")}`, headerRightX, 35, { align: "right" });
+    doc.text(`Generated:  ${format(new Date(), "dd MMM yyyy")}`, headerRightX, 40, { align: "right" });
+    // Company block starts after logo bottom (+8pt gap) or headerTop+10 if no logo
+    let companyY = logoDataUrl ? (headerTop - 2 + logoRenderedH + 8) : (headerTop + 10);
+    companyY = Math.max(companyY, headerTop + 10);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(11);
-    doc.text(company.companyName || branding.appName || "Company", 14, companyY);
+    const compNameW2 = doc.splitTextToSize(company.companyName || branding.appName || "Company", 100);
+    doc.text(compNameW2, 14, companyY);
+    companyY += compNameW2.length * 5;
     doc.setFont("helvetica", "normal");
-    companyY += 5;
     if (company.address) {
-        doc.text(company.address, 14, companyY);
-        companyY += 5;
+        const addrW2 = doc.splitTextToSize(company.address, 100);
+        doc.text(addrW2, 14, companyY);
+        companyY += addrW2.length * 5;
     }
     const cityLine = [company.city, company.state, company.country].filter(Boolean).join(", ");
     if (cityLine) {
@@ -457,7 +543,7 @@ export async function generateTimesheetPDFBuffer(timesheet) {
         companyY += 5;
     }
     if (company.taxNumber) {
-        doc.text(`Tax/VAT: ${company.taxNumber}`, 14, companyY);
+        doc.text(`TRN: ${company.taxNumber}`, 14, companyY);
         companyY += 5;
     }
     const headerBottom = companyY + 2;
@@ -465,25 +551,57 @@ export async function generateTimesheetPDFBuffer(timesheet) {
     doc.line(14, headerBottom, 196, headerBottom);
     // PARTY BLOCKS
     const partiesStartY = headerBottom + 8;
+    const colLeft = 14;
+    const colRight = 110;
+    const colLeftMaxW = 88;
+    const colRightMaxW = 86;
+
     doc.setFont("helvetica", "bold");
-    doc.text("Customer", 14, partiesStartY);
-    doc.text("Project", 110, partiesStartY);
+    doc.setFontSize(10);
+    doc.text("Customer", colLeft, partiesStartY);
+    doc.text("Project", colRight, partiesStartY);
     doc.setFont("helvetica", "normal");
-    doc.text(timesheet.customer?.companyName || "-", 14, partiesStartY + 6);
-    const customerLines2 = [
-        timesheet.customer?.address,
-        timesheet.customer?.email ? `Email: ${timesheet.customer.email}` : null,
-        timesheet.customer?.phone ? `Phone: ${timesheet.customer.phone}` : null,
+    doc.setFontSize(9);
+
+    // Customer name (wrapped) — supports both nested {customer: {companyName}} and flat {companyName}
+    let custY = partiesStartY + 6;
+    const resolvedCustomerName2 = timesheet.customer?.companyName || timesheet.companyName || "-";
+    const resolvedCustomerAddress2 = timesheet.customer?.address || timesheet.customerAddress || null;
+    const resolvedCustomerEmail2 = timesheet.customer?.email || timesheet.customerEmail || null;
+    const resolvedCustomerPhone2 = timesheet.customer?.phone || timesheet.customerPhone || null;
+    const resolvedProjectName2 = timesheet.project?.name || timesheet.projectName || "-";
+
+    const custNameLines2 = doc.splitTextToSize(resolvedCustomerName2, colLeftMaxW);
+    doc.text(custNameLines2, colLeft, custY);
+    custY += custNameLines2.length * 5;
+
+    const customerInfoLines2 = [
+        resolvedCustomerAddress2,
+        resolvedCustomerEmail2 ? `Email: ${resolvedCustomerEmail2}` : null,
+        resolvedCustomerPhone2 ? `Phone: ${resolvedCustomerPhone2}` : null,
     ].filter(Boolean);
-    customerLines2.forEach((line, idx) => doc.text(line, 14, partiesStartY + 12 + idx * 5));
-    doc.text(timesheet.project?.name || "-", 110, partiesStartY + 6);
-    const projectLines2 = [
+    customerInfoLines2.forEach((ln) => {
+        const wrapped = doc.splitTextToSize(ln, colLeftMaxW);
+        doc.text(wrapped, colLeft, custY);
+        custY += wrapped.length * 5;
+    });
+
+    // Project name (wrapped)
+    let projY = partiesStartY + 6;
+    const projNameLines2 = doc.splitTextToSize(resolvedProjectName2, colRightMaxW);
+    doc.text(projNameLines2, colRight, projY);
+    projY += projNameLines2.length * 5;
+
+    const projectInfoLines2 = [
         timesheet.lpoNumber ? `LPO Ref: ${timesheet.lpoNumber}` : null
     ].filter(Boolean);
-    projectLines2.forEach((line, idx) => doc.text(line, 110, partiesStartY + 12 + idx * 5));
-    const customerBlockBottom = partiesStartY + 12 + customerLines2.length * 5;
-    const projectBlockBottom = partiesStartY + 12 + projectLines2.length * 5;
-    const summaryStartY = Math.max(customerBlockBottom, projectBlockBottom) + 10;
+    projectInfoLines2.forEach((ln) => {
+        const wrapped = doc.splitTextToSize(ln, colRightMaxW);
+        doc.text(wrapped, colRight, projY);
+        projY += wrapped.length * 5;
+    });
+
+    const summaryStartY = Math.max(custY, projY) + 10;
     doc.setFont("helvetica", "bold");
     doc.text("Summary", 14, summaryStartY);
     doc.setLineWidth(0.5);
@@ -524,23 +642,7 @@ export async function generateTimesheetPDFBuffer(timesheet) {
         styles: { fontSize: 9 },
         columnStyles: { 0: { cellWidth: 28 } }
     });
-    // NOTES
-    let notesBottom = doc.lastAutoTable.finalY + 10;
-    if (timesheet.notes) {
-        const noteLines = doc.splitTextToSize(timesheet.notes, 175);
-        const notesHeight = 6 + noteLines.length * 5;
-        if (notesBottom + notesHeight > 270) {
-            doc.addPage();
-            notesBottom = 20;
-        }
-        doc.setFontSize(10);
-        doc.setFont("helvetica", "bold");
-        doc.text("Notes", 14, notesBottom);
-        doc.setFont("helvetica", "normal");
-        doc.text(noteLines, 14, notesBottom + 6);
-        notesBottom = notesBottom + notesHeight;
-    }
-    const finalY = notesBottom + 14;
+    const finalY = doc.lastAutoTable.finalY + 24;
     if (finalY < 270) {
         doc.setFontSize(10);
         doc.text("Authorized Signature:", 14, finalY);

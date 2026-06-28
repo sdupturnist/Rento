@@ -33,6 +33,7 @@ const invoiceSchema = z.object({
     lpoNumber: z.string().optional().nullable().or(z.literal("")),
     adjustmentAmount: z.coerce.number().optional().default(0),
     adjustmentNote: z.string().optional().nullable().or(z.literal("")),
+    terms: z.string().optional().nullable().or(z.literal("")),
 });
 
 export function InvoiceForm({ mode = "create", initialData = null, defaultTimesheetId = null }) {
@@ -63,11 +64,13 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
     const [isSignedTimesheet, setIsSignedTimesheet] = useState(false);
     const [signatureDate, setSignatureDate] = useState(null);
 
-    // Items and loading state
     const [items, setItems] = useState(
         () => mode === "edit" && initialData ? (initialData.items || []) : []
     );
     const [isLoadingPreview, setIsLoadingPreview] = useState(false);
+    const [hasDetourBlocks, setHasDetourBlocks] = useState(
+        () => mode === "edit" && initialData ? !!initialData.hasDetourBlocks : false
+    );
 
     const form = useForm({
         resolver: zodResolver(invoiceSchema),
@@ -79,6 +82,7 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
             lpoNumber: initialData.lpoNumber || "",
             adjustmentAmount: initialData.adjustmentAmount || 0,
             adjustmentNote: initialData.adjustmentNote || "",
+            terms: initialData.terms || "",
         } : {
             timesheetId: "",
             date: new Date(),
@@ -87,6 +91,7 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
             lpoNumber: "",
             adjustmentAmount: 0,
             adjustmentNote: "",
+            terms: "",
         },
     });
 
@@ -175,6 +180,7 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
                 .then(res => res.json())
                 .then(data => {
                     setItems(data.items || []);
+                    setHasDetourBlocks(!!data.hasDetourBlocks);
                     if (data.lpoNumber) {
                         form.setValue("lpoNumber", data.lpoNumber);
                     }
@@ -315,6 +321,7 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
                 attachmentName: signedName,
                 isSignedTimesheet: isSignedTimesheet ? 1 : 0,
                 signatureDate: signatureDate ? signatureDate.toISOString() : null,
+                terms: values.terms || null,
                 items: items.map(item => ({
                     description: item.description,
                     quantity: Number(item.quantity || 0),
@@ -589,9 +596,11 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
                                             </TableBody>
                                         </Table>
                                     </div>
-                                    <div className="text-xs text-muted-foreground/70 italic mt-2">
-                                        * Important: For Detour blocks with bundle billing disabled, vehicles & operators are billed at hourly rates, whereas materials & labours are billed at daily rates.
-                                    </div>
+                                    {hasDetourBlocks && (
+                                        <div className="text-xs text-muted-foreground/70 italic mt-2">
+                                            * Important: For Detour blocks with bundle billing disabled, vehicles & operators are billed at hourly rates, whereas materials & labours are billed at daily rates.
+                                        </div>
+                                    )}
 
                                     <div className="flex flex-col items-end gap-2 pt-4 border-t mt-4">
                                         <div className="flex justify-between w-64 text-sm">
@@ -702,6 +711,21 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
                                 </div>
                                 <FormDescription>PDF or document, up to 10 MB.</FormDescription>
                             </FormItem>
+                        </div>
+                    </FormCard>
+
+                    {/* Terms & Conditions */}
+                    <FormCard title="Terms & Conditions" description="Define the terms and conditions for this invoice." icon={FileText}>
+                        <div className="space-y-4">
+                            <FormField control={form.control} name="terms" render={({ field }) => (
+                                <FormItem>
+                                    <FormLabel>Terms & Conditions</FormLabel>
+                                    <FormControl>
+                                        <Textarea placeholder="Payment terms, delivery conditions, etc..." className="resize-none font-sans" rows={3} {...field} value={field.value || ""} />
+                                    </FormControl>
+                                    <FormMessage />
+                                </FormItem>
+                            )}/>
                         </div>
                     </FormCard>
 

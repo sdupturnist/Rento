@@ -4,6 +4,7 @@ import { verifySession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { format } from "date-fns";
+import { ensureInvoiceColumns } from "@/app/lib/invoice-schema";
 
 function cleanDescription(desc) {
     if (!desc) return "";
@@ -21,9 +22,15 @@ export async function GET(request) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
     try {
+        await ensureInvoiceColumns(request);
         const [invoices] = await dbTenant(`
             SELECT i.*, 
-                   c.companyName as customer_companyName, 
+                   c.companyName as customer_companyName,
+                   c.email as customer_email,
+                   c.address as customer_address,
+                   c.phone as customer_phone,
+                   c.phoneCountryCode as customer_phoneCountryCode,
+                   c.trn as customer_trn,
                    p.name as project_name,
                    t.timesheetCode as timesheet_timesheetCode
             FROM \`invoices\` i
@@ -36,7 +43,14 @@ export async function GET(request) {
         // Format for frontend
         const formatted = invoices.map(i => ({
             ...i,
-            customer: i.customer_companyName ? { companyName: i.customer_companyName } : null,
+            customer: i.customer_companyName ? {
+                companyName: i.customer_companyName,
+                email: i.customer_email,
+                address: i.customer_address,
+                phone: i.customer_phone,
+                phoneCountryCode: i.customer_phoneCountryCode,
+                trn: i.customer_trn
+            } : null,
             project: i.project_name ? { name: i.project_name } : null,
             timesheet: i.timesheet_timesheetCode ? { timesheetCode: i.timesheet_timesheetCode } : null,
         }));
@@ -57,12 +71,14 @@ export async function POST(request) {
     }
 
     try {
+        await ensureInvoiceColumns(request);
         const body = await request.json();
         const {
             timesheetId, date, dueDate, reference, notes, applyVat,
             lpoNumber, lpoAttachmentPath, lpoAttachmentName,
             adjustmentAmount, adjustmentNote,
-            attachmentPath, attachmentName, isSignedTimesheet, signatureDate
+            attachmentPath, attachmentName, isSignedTimesheet, signatureDate,
+            terms
         } = body;
 
         if (!timesheetId) return NextResponse.json({ error: "timesheetId is required" }, { status: 400 });
@@ -71,7 +87,7 @@ export async function POST(request) {
 
         // 1. Fetch Timesheet with Relations for Aggregation
         const [timesheetRows] = await dbTenant(`
-            SELECT t.*, c.companyName as customer_companyName, p.name as project_name
+            SELECT t.*, c.companyName as customer_companyName, p.name as project_name, p.fullDayHours as project_fullDayHours
             FROM \`timesheets\` t
             LEFT JOIN \`customers\` c ON t.customerId = c.id
             LEFT JOIN \`projects\` p ON t.projectId = p.id
@@ -99,7 +115,10 @@ export async function POST(request) {
         // Fetch Company Settings
         const [settingsRows] = await dbTenant("SELECT enableVat, vatPercentage, fullDayHours FROM `company_settings` LIMIT 1");
         const companySettings = settingsRows[0];
-        const fullDayHours = Number(companySettings?.fullDayHours || 8);
+        let fullDayHours = Number(companySettings?.fullDayHours || 8);
+        if (timesheet.project_fullDayHours !== null && timesheet.project_fullDayHours !== undefined) {
+            fullDayHours = Number(timesheet.project_fullDayHours);
+        }
 
         let invoiceItemsData = [];
         let totalInvoiceAmount = 0;
@@ -339,8 +358,8 @@ export async function POST(request) {
                  lpoNumber, lpoAttachmentPath, lpoAttachmentName,
                  adjustmentAmount, adjustmentNote,
                  attachmentPath, attachmentName, isSignedTimesheet, signatureDate,
-                 createdAt, updatedAt)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+                 terms, createdAt, updatedAt)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
             `, [
                 invoiceNumber, new Date(date), dueDate ? new Date(dueDate) : null, reference || null, notes || null,
                 timesheet.customerId, timesheet.projectId, timesheetId,
@@ -351,6 +370,7 @@ export async function POST(request) {
                 lpoAttachmentName !== undefined ? (lpoAttachmentName || null) : (timesheet.lpoAttachmentName || null),
                 Number(adjustmentAmount || 0), adjustmentNote || null,
                 attachmentPath || null, attachmentName || null, isSignedTimesheet ? 1 : 0, signatureDate ? new Date(signatureDate) : null,
+                terms || null,
             ]);
 
             const newInvoiceId = invResult.insertId;
@@ -387,7 +407,11 @@ async function sendInvoiceNotification(invoiceId) {
     if (!notif?.sendInvoiceToCustomer) return;
 
     const [invRows] = await dbTenant(`
-        SELECT i.*, c.email as customerEmail, c.companyName as customerName, p.name as projectName, t.timesheetCode
+        SELECT i.*, 
+               c.email as customerEmail, c.companyName as customerName,
+               c.address as customerAddress, c.phone as customerPhone, c.phoneCountryCode as customerPhoneCountryCode,
+               c.trn as customerTrn,
+               p.name as projectName, t.timesheetCode
         FROM \`invoices\` i
         JOIN \`customers\` c ON i.customerId = c.id
         LEFT JOIN \`projects\` p ON i.projectId = p.id
@@ -406,8 +430,23 @@ async function sendInvoiceNotification(invoiceId) {
         const { generateInvoicePDFBuffer } = await import("@/app/lib/pdfGenerator");
         const [compRows] = await dbTenant("SELECT * FROM `company_settings` LIMIT 1");
         const [itemRows] = await dbTenant("SELECT * FROM `invoice_items\` WHERE invoiceId = ?", [invoiceId]);
+        const [detourCheck] = await dbTenant("SELECT COUNT(*) as count FROM `timesheet_lines` WHERE timesheetId = ? AND detourBlockId IS NOT NULL", [invoice.timesheetId]);
+        const hasDetourBlocks = detourCheck?.[0]?.count > 0;
         
-        const fullInvoice = { ...invoice, items: itemRows, customer: { companyName: invoice.customerName }, project: { name: invoice.projectName } };
+        const fullInvoice = { 
+            ...invoice, 
+            items: itemRows, 
+            hasDetourBlocks,
+            customer: { 
+                companyName: invoice.customerName,
+                email: invoice.customerEmail,
+                address: invoice.customerAddress || null,
+                phone: invoice.customerPhone || null,
+                phoneCountryCode: invoice.customerPhoneCountryCode || "+971",
+                trn: invoice.customerTrn || null
+            }, 
+            project: { name: invoice.projectName } 
+        };
         const invoiceBuffer = await generateInvoicePDFBuffer(fullInvoice, compRows[0], brandingRows[0]);
         attachments.push({ filename: `${invoice.invoiceNumber}.pdf`, content: invoiceBuffer });
 

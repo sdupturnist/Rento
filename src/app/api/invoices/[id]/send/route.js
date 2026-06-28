@@ -5,6 +5,7 @@ import { dbTenant } from "@/app/lib/db";
 import { sendMail } from "@/app/lib/email";
 import { format } from "date-fns";
 import { logActivity } from "@/app/lib/logger";
+import { ensureInvoiceColumns } from "@/app/lib/invoice-schema";
 
 export async function POST(_, { params }) {
     const session = await verifySession();
@@ -13,10 +14,13 @@ export async function POST(_, { params }) {
         return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
     }
     const id = parseInt((await params).id);
+    await ensureInvoiceColumns(request);
 
     const [rows] = await dbTenant(`
         SELECT i.*, 
                c.companyName as customer_companyName, c.email as customer_email,
+               c.address as customer_address, c.phone as customer_phone, c.phoneCountryCode as customer_phoneCountryCode,
+               c.trn as customer_trn,
                p.name as project_name
         FROM \`invoices\` i
         LEFT JOIN \`customers\` c ON c.id = i.customerId
@@ -32,8 +36,19 @@ export async function POST(_, { params }) {
         return NextResponse.json({ message: "Customer has no email" }, { status: 400 });
 
     const [items] = await dbTenant(`SELECT * FROM \`invoice_items\` WHERE invoiceId = ?`, [id]);
+    const [detourCheck] = await dbTenant("SELECT COUNT(*) as count FROM `timesheet_lines` WHERE timesheetId = ? AND detourBlockId IS NOT NULL", [invoice.timesheetId]);
+    const hasDetourBlocks = detourCheck?.[0]?.count > 0;
+
     invoice.items = items || [];
-    invoice.customer = { companyName: invoice.customer_companyName, email: invoice.customer_email };
+    invoice.hasDetourBlocks = hasDetourBlocks;
+    invoice.customer = { 
+        companyName: invoice.customer_companyName, 
+        email: invoice.customer_email,
+        address: invoice.customer_address || null,
+        phone: invoice.customer_phone || null,
+        phoneCountryCode: invoice.customer_phoneCountryCode || "+971",
+        trn: invoice.customer_trn || null
+    };
     invoice.project = { name: invoice.project_name };
 
     const [settingsRows] = await dbTenant("SELECT * FROM `company_settings` LIMIT 1");

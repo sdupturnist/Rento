@@ -102,7 +102,7 @@ export function CompanySettings({ onDirtyStateChange }) {
                                     </SelectContent>
                                 </Select>
                             )} />
-                            <Input id="phone" {...register("phone")} placeholder="501234567" className="flex-1" />
+                            <Input id="phone" {...register("phone")} className="flex-1" />
                         </div>
                     </div>
                     <div className="space-y-2">

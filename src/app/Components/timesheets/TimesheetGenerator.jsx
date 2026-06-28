@@ -245,7 +245,7 @@ export function TimesheetGenerator({ currentUserRole }) {
         <DialogTrigger asChild>
             <Button>Generate Timesheet</Button>
         </DialogTrigger>
-        <DialogContent className="sm:max-w-[425px]">
+        <DialogContent className="sm:max-w-[500px] flex flex-col max-h-[90vh]">
             {duplicateId && conflictDetails ? (
                 <>
                     <DialogHeader>
@@ -287,7 +287,7 @@ export function TimesheetGenerator({ currentUserRole }) {
                         Select criteria to aggregate Daily Time Logs.
                     </DialogDescription>
                 </DialogHeader>
-                <div className="grid gap-4 py-4">
+                <div className="grid gap-4 py-4 overflow-y-auto flex-1 pr-1">
                     <div className="flex items-center justify-between rounded-lg border p-3">
                         <div>
                             <Label className="text-sm font-medium">Internal Timesheet</Label>
@@ -408,7 +408,7 @@ export function TimesheetGenerator({ currentUserRole }) {
                         </div>
                     </div>
                 </div>
-                <DialogFooter>
+                <DialogFooter className="pt-4 border-t border-border shrink-0">
                     <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
                     <Button onClick={handleGenerate} disabled={loading}>
                         {loading ? "Generating..." : "Generate"}

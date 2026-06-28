@@ -14,7 +14,9 @@ export async function GET(request, props) {
     try {
         const id = parseInt(params.id);
         const [tsRows] = await dbTenant(`
-            SELECT t.*, c.companyName, p.name as projectName
+            SELECT t.*, 
+                   c.companyName, c.address as customer_address, c.email as customer_email, c.phone as customer_phone,
+                   p.name as projectName
             FROM \`timesheets\` t
             LEFT JOIN \`customers\` c ON c.id = t.customerId
             LEFT JOIN \`projects\` p ON p.id = t.projectId
@@ -61,6 +63,14 @@ export async function GET(request, props) {
 
         return NextResponse.json({
             ...timesheet,
+            // Build nested objects for PDF generators and UI components
+            customer: timesheet.companyName ? {
+                companyName: timesheet.companyName,
+                address: timesheet.customer_address || null,
+                email: timesheet.customer_email || null,
+                phone: timesheet.customer_phone || null,
+            } : null,
+            project: timesheet.projectName ? { name: timesheet.projectName } : null,
             totalHours,
             totalRegularHours,
             totalOvertimeHours,

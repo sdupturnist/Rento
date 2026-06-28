@@ -215,7 +215,7 @@ export function OperatorForm({ initialData }) {
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <FormField control={form.control} name="name" render={({ field }) => (<FormItem>
                                 <FormLabel>Full Name <span className="text-red-500">*</span></FormLabel>
-                                <FormControl><Input {...field} value={field.value ?? ""} placeholder="John Doe"/></FormControl>
+                                <FormControl><Input {...field} value={field.value ?? ""} placeholder="Mohammad Al-Mansoori"/></FormControl>
                                 <FormMessage />
                             </FormItem>)}/>
 

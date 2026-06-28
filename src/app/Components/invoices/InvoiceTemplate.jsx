@@ -45,6 +45,10 @@ export function InvoiceTemplate({ invoice, settings, companySettings, branding }
                         <span className="text-gray-600">Due Date:</span>
                         <span className="font-medium">{invoice.dueDate ? format(new Date(invoice.dueDate), "dd MMM yyyy") : "On Receipt"}</span>
                     </div>
+                    {invoice.lpoNumber && (<div className="flex justify-end gap-4">
+                        <span className="text-gray-600">LPO #:</span>
+                        <span className="font-bold">{invoice.lpoNumber}</span>
+                    </div>)}
                     {invoice.reference && (<div className="flex justify-end gap-4">
                         <span className="text-gray-600">Reference:</span>
                         <span className="font-medium">{invoice.reference}</span>
@@ -56,11 +60,17 @@ export function InvoiceTemplate({ invoice, settings, companySettings, branding }
 
         {/* Bill To */}
         <div className="flex justify-between mb-8 border-t border-b py-6 border-slate-200">
-            <div className="w-1/2">
+            <div className="w-1/2 space-y-1">
                 <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Bill To</h3>
                 <p className="font-bold text-lg text-slate-900">{invoice.customer.companyName}</p>
-                <p className="text-sm text-gray-600 whitespace-pre-line">{invoice.customer.address}</p>
-                {invoice.customer.email && <p className="text-sm text-gray-600 mt-1">{invoice.customer.email}</p>}
+                {invoice.customer.address && <p className="text-sm text-gray-600 whitespace-pre-line">{invoice.customer.address}</p>}
+                {invoice.customer.phone && (
+                    <p className="text-sm text-gray-600">
+                        Phone: {invoice.customer.phoneCountryCode ? (invoice.customer.phoneCountryCode.startsWith('+') ? '' : '+') + invoice.customer.phoneCountryCode + ' ' : ''}{invoice.customer.phone}
+                    </p>
+                )}
+                {invoice.customer.email && <p className="text-sm text-gray-600">{invoice.customer.email}</p>}
+                {invoice.customer.trn && <p className="text-sm text-gray-600 font-medium">TRN: {invoice.customer.trn}</p>}
             </div>
             <div className="w-1/2 flex flex-col items-end text-right">
                 <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Project Details</h3>
@@ -147,20 +157,21 @@ export function InvoiceTemplate({ invoice, settings, companySettings, branding }
             </table>
         </div>
 
-        <div className="text-xs text-slate-500 italic mt-2 mb-6">
-            * Important: For Detour blocks with bundle billing disabled, vehicles & operators are billed at hourly rates, whereas materials & labours are billed at daily rates.
-        </div>
+        {invoice.hasDetourBlocks && (
+            <div className="text-xs text-slate-500 italic mt-2 mb-6">
+                * Important: For Detour blocks with bundle billing disabled, vehicles & operators are billed at hourly rates, whereas materials & labours are billed at daily rates.
+            </div>
+        )}
 
         {/* Footer */}
         <div className="grid grid-cols-2 gap-8 text-sm mt-12 pt-8 border-t border-slate-200">
             <div>
-                <h4 className="font-bold text-slate-800 mb-2">Terms & Conditions</h4>
-                <p className="text-gray-600 mb-1">Payment is due within {settings.defaultDueDays || 30} days.</p>
-                <p className="text-gray-600">Please include invoice number on your payment.</p>
-                {invoice.notes && (<div className="mt-4">
-                    <h4 className="font-bold text-slate-800 mb-1">Notes</h4>
-                    <p className="text-gray-600 whitespace-pre-line">{invoice.notes}</p>
-                </div>)}
+                {invoice.terms && (
+                    <div className="mb-4">
+                        <h4 className="font-bold text-slate-800 mb-2">Terms & Conditions</h4>
+                        <p className="text-gray-600 whitespace-pre-line">{invoice.terms}</p>
+                    </div>
+                )}
             </div>
             <div className="text-right flex flex-col justify-end">
                 <div className="h-16 border-b border-slate-300 mb-2 w-48 ml-auto"></div>

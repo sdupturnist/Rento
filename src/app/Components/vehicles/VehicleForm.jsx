@@ -394,7 +394,7 @@ export function VehicleForm({ initialData }) {
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <FormField control={form.control} name="regNo" render={({ field }) => (<FormItem>
                                 <FormLabel>Registration Number <span className="text-red-500">*</span></FormLabel>
-                                <FormControl><Input {...field} placeholder="DXB-1234"/></FormControl>
+                                <FormControl><Input {...field} placeholder="DXB 12345"/></FormControl>
                                 <FormMessage />
                             </FormItem>)}/>
 
