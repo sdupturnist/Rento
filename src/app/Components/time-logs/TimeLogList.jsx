@@ -279,7 +279,177 @@ export function TimeLogList() {
                     </div>
                 )}
 
-                <div className="rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden">
+                {/* ── Mobile card list (< md) ── */}
+                <div className="block md:hidden space-y-3">
+                    <div className="flex items-center justify-between px-1 py-2 text-xs border-b border-slate-100 dark:border-slate-800">
+                        {canDelete && (
+                            <label className="flex items-center gap-2 font-medium text-muted-foreground cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={isAllSelected}
+                                    onChange={toggleSelectAll}
+                                    className="rounded border-slate-300 dark:border-slate-700 text-primary h-4 w-4 cursor-pointer"
+                                />
+                                {isAllSelected ? "Select None" : "Select All Page"}
+                            </label>
+                        )}
+                        <span className="text-muted-foreground">Total: {total} entries</span>
+                    </div>
+
+                    {loading ? (
+                        <div className="py-12 text-center text-muted-foreground text-sm">Loading...</div>
+                    ) : logs.length === 0 ? (
+                        <div className="py-12 text-center text-muted-foreground text-sm">No time logs found.</div>
+                    ) : logs.map((log) => {
+                        const isQtyBased = log.blockType === "MATERIAL" || log.blockType === "LABOUR";
+                        const canEditThisLog = canEdit;
+                        const isSelected = selectedIds.includes(log.id);
+
+                        return (
+                            <div
+                                key={log.id}
+                                className={`rounded-xl border p-4 space-y-3 hover:shadow-sm transition-all relative ${
+                                    isSelected
+                                        ? "border-primary/40 bg-primary/5 dark:bg-primary/10"
+                                        : "border-slate-200/60 dark:border-slate-800/60 bg-white/70 dark:bg-slate-900/70"
+                                }`}
+                            >
+                                {/* Selection Checkbox Absolute Position */}
+                                {canDelete && (
+                                    <div className="absolute top-4 left-4 z-10">
+                                        <input
+                                            type="checkbox"
+                                            checked={isSelected}
+                                            onChange={(e) => {
+                                                if (e.target.checked) {
+                                                    setSelectedIds(prev => [...prev, log.id]);
+                                                } else {
+                                                    setSelectedIds(prev => prev.filter(id => id !== log.id));
+                                                }
+                                            }}
+                                            className="rounded border-slate-300 dark:border-slate-700 text-primary focus:ring-primary h-4.5 w-4.5 cursor-pointer"
+                                        />
+                                    </div>
+                                )}
+
+                                {/* Main Block Details (padded left to prevent overlapping with checkbox if visible) */}
+                                <div className={canDelete ? "pl-7" : ""}>
+                                    {/* Date & Assignment row */}
+                                    <div className="flex items-start justify-between gap-2">
+                                        <div>
+                                            <div className="font-semibold text-slate-900 dark:text-slate-100 text-sm">
+                                                {format(new Date(log.date), "dd MMM yyyy")}
+                                            </div>
+                                            <div className="text-[11px] text-muted-foreground mt-0.5 flex items-center gap-1.5">
+                                                <span className="font-mono bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
+                                                    {log.assignment?.assignmentCode || "-"}
+                                                </span>
+                                                <Badge variant="outline" className="text-[10px] py-0 px-1 font-normal uppercase">
+                                                    {log.blockType || "VEHICLE"}
+                                                </Badge>
+                                            </div>
+                                        </div>
+                                        <div className="flex items-center gap-1">
+                                            {log.isWeekend && <Badge variant="secondary" className="text-[9px] px-1 py-0 h-4">Weekend</Badge>}
+                                            {log.isHoliday && <Badge variant="secondary" className="text-[9px] px-1 py-0 h-4 bg-blue-100 text-blue-700">Holiday</Badge>}
+                                            {log.autoGenerated ? (
+                                                <Badge variant="secondary" className="text-[9px] px-1 py-0 h-4">Auto</Badge>
+                                            ) : (
+                                                <Badge variant="outline" className="text-[9px] px-1 py-0 h-4">Manual</Badge>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    {/* Customer / Project */}
+                                    <div className="text-xs text-slate-700 dark:text-slate-300 mt-2 font-medium">
+                                        {log.customer ? log.customer.companyName : <span className="italic text-muted-foreground">Internal</span>}
+                                        {log.project && <span className="text-muted-foreground font-normal"> · {log.project.name}</span>}
+                                    </div>
+
+                                    {/* Resource display details */}
+                                    <div className="text-xs text-slate-600 dark:text-slate-400 mt-1 bg-slate-50 dark:bg-slate-800/40 p-2.5 rounded-lg border border-slate-100 dark:border-slate-800/50">
+                                        {log.blockType === "VEHICLE" && log.vehicle ? (
+                                            <div className="space-y-0.5">
+                                                <div><strong>Vehicle:</strong> {log.vehicle.vehicleCode} ({log.vehicle.regNo})</div>
+                                                {log.operator && <div className="text-[11px] text-muted-foreground">Operator: {log.operator.name}</div>}
+                                            </div>
+                                        ) : log.blockType === "OPERATOR" && log.operator ? (
+                                            <div><strong>Operator:</strong> {log.operator.name}</div>
+                                        ) : log.blockType === "MATERIAL" && log.material ? (
+                                            <div><strong>Material:</strong> {log.material.name}</div>
+                                        ) : log.blockType === "LABOUR" && log.labour ? (
+                                            <div><strong>Labour:</strong> {log.labour.labourType}</div>
+                                        ) : (
+                                            <div className="italic text-muted-foreground text-[11px]">{log.resourceNameSnapshot || "—"}</div>
+                                        )}
+                                    </div>
+
+                                    {/* Inline editable value section */}
+                                    <div className="mt-3 flex items-center justify-between p-2 rounded-lg bg-slate-100/50 dark:bg-slate-900 border border-slate-200/50 dark:border-slate-800/80">
+                                        <span className="text-xs font-semibold text-slate-500">
+                                            {isQtyBased ? "Logged Qty:" : "Logged Hours:"}
+                                        </span>
+                                        <div className="relative flex items-center h-8">
+                                            {editingId === log.id ? (
+                                                <div className="flex items-center gap-1.5">
+                                                    {isQtyBased ? (
+                                                        <Input ref={inputRef} type="number" step="1" min="0" value={editValue} onChange={(e) => setEditValue(e.target.value)} onKeyDown={(e) => handleKeyDown(e, log.id)} className="h-7 w-20 text-center px-1 text-xs bg-white dark:bg-slate-950" disabled={isSaving}/>
+                                                    ) : (
+                                                        <Input ref={inputRef} type="number" step="0.5" min="0" max="24" value={editValue} onChange={(e) => setEditValue(e.target.value)} onKeyDown={(e) => handleKeyDown(e, log.id)} className="h-7 w-20 text-center px-1 text-xs bg-white dark:bg-slate-950" disabled={isSaving}/>
+                                                    )}
+                                                    <Button size="icon" variant="ghost" className="h-7 w-7 text-green-600 hover:bg-green-50 shrink-0" onClick={() => saveEditing(log.id)} disabled={isSaving}>
+                                                        <Check className="h-4 w-4"/>
+                                                    </Button>
+                                                    <Button size="icon" variant="ghost" className="h-7 w-7 text-red-500 hover:bg-red-50 shrink-0" onClick={cancelEditing} disabled={isSaving}>
+                                                        <XCircle className="h-4 w-4"/>
+                                                    </Button>
+                                                </div>
+                                            ) : (
+                                                <div
+                                                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded cursor-pointer ${
+                                                        canEditThisLog ? "hover:bg-slate-200/80 dark:hover:bg-slate-800" : ""
+                                                    }`}
+                                                    onClick={canEditThisLog ? () => startEditing(log) : undefined}
+                                                >
+                                                    <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                                                        {isQtyBased ? (log.quantity ?? "—") : (log.workedHours || 0).toFixed(2)}
+                                                    </span>
+                                                    {canEditThisLog && <Pencil className="h-3 w-3 text-muted-foreground/50"/>}
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    {/* Action Buttons row */}
+                                    <div className="flex items-center justify-end gap-1.5 pt-2 mt-1 border-t border-slate-100 dark:border-slate-800/80">
+                                        {canView && (
+                                            <Button variant="ghost" size="sm" asChild className="h-8 text-xs px-2">
+                                                <Link href={`/time-logs/${log.id}`}>
+                                                    <Eye className="h-3.5 w-3.5 mr-1" /> Details
+                                                </Link>
+                                            </Button>
+                                        )}
+                                        {canEditThisLog && (
+                                            <Button variant="ghost" size="sm" asChild className="h-8 text-xs px-2">
+                                                <Link href={`/time-logs/${log.id}/edit`}>
+                                                    <Pencil className="h-3.5 w-3.5 mr-1" /> Edit
+                                                </Link>
+                                            </Button>
+                                        )}
+                                        {canDelete && (
+                                            <Button variant="ghost" size="sm" className="h-8 text-xs px-2 text-red-500 hover:text-red-655 hover:bg-red-50 dark:hover:bg-red-950/20" onClick={() => handleDeleteClick(log.id)}>
+                                                <Trash2 className="h-3.5 w-3.5 mr-1" /> Delete
+                                            </Button>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+
+                {/* ── Desktop table (≥ md) ── */}
+                <div className="hidden md:block rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden">
                     <Table>
                         <TableHeader className="bg-slate-50/50 dark:bg-slate-900/50 hover:bg-slate-50/70 dark:hover:bg-slate-900/70">
                             <TableRow className="hover:bg-transparent border-slate-200/60 dark:border-slate-800/60">

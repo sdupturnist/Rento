@@ -187,7 +187,7 @@ export default function AssignmentsReportPage() {
                                                     {assignment.assignmentCode || "-"}
                                                 </span>
                                             </TableCell>
-                                            <TableCell className="max-w-[200px] truncate">{assignment.customer.companyName}</TableCell>
+                                            <TableCell className="max-w-[200px] truncate">{assignment.customer?.companyName || "—"}</TableCell>
                                             <TableCell className="max-w-[200px] truncate">{assignment.project?.name || "-"}</TableCell>
                                             <TableCell>{format(new Date(assignment.startDate), "dd MMM yyyy")}</TableCell>
                                             <TableCell>{format(new Date(assignment.endDate), "dd MMM yyyy")}</TableCell>

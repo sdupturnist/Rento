@@ -11,7 +11,7 @@ export function InvoiceTemplate({ invoice, settings, companySettings, branding }
     const totalAmount = Number(invoice.totalAmount);
     const pdfLogoUrl = companySettings?.pdfLogoUrl || branding?.logoUrl || "";
     const tableHeaderBg = "#37414f"; // same dark slate as PDF [55, 65, 81]
-    return (<div className="bg-white text-black p-8 max-w-4xl mx-auto shadow-none print:shadow-none" id="invoice-template">
+    return (<div className="bg-white text-black p-8 max-w-4xl mx-auto shadow-none print:shadow-none min-w-[768px]" id="invoice-template">
         {/* Header */}
         <div className="flex justify-between items-start mb-8">
             <div className="flex flex-col">

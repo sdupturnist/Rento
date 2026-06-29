@@ -502,7 +502,7 @@ export function VehicleForm({ initialData }) {
 
                 {/* Rental Configuration */}
                 <FormCard title="Rental Configuration" description="Base rent and cycle defaults." icon={Banknote}>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                         <FormField control={form.control} name="baseRentType" render={({ field }) => (<FormItem>
                                 <FormLabel>Base Rent Type</FormLabel>
                                 <Select onValueChange={field.onChange} value={field.value}>
@@ -596,7 +596,7 @@ export function VehicleForm({ initialData }) {
                                 <FormMessage />
                             </FormItem>)}/>
 
-                        <div className="col-span-1 md:col-span-2">
+                        <div className="col-span-1 sm:col-span-2">
                             <FormField control={form.control} name="remarks" render={({ field }) => (<FormItem>
                                     <FormLabel>Remarks</FormLabel>
                                     <FormControl><Textarea {...field} value={field.value ?? ""}/></FormControl>
@@ -610,53 +610,59 @@ export function VehicleForm({ initialData }) {
                 {/* Documents */}
                 <FormCard title="Documents (Optional)" description="Upload vehicle specific documents." icon={FileText}>
                     <div className="space-y-4">
-                        {fields.map((field, index) => (<div key={field.id} className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end border p-4 rounded-lg bg-slate-50/50">
-                                <div className="md:col-span-5">
-                                    <FormLabel className="text-xs">Document Type</FormLabel>
-                                    <Select 
-                                        onValueChange={(val) => {
-                                            form.setValue(`documents.${index}.documentTypeId`, Number(val));
-                                            form.clearErrors(`documents.${index}.documentTypeId`);
-                                        }} 
-                                        value={form.watch(`documents.${index}.documentTypeId`) ? String(form.watch(`documents.${index}.documentTypeId`)) : undefined}
-                                    >
-                                        <SelectTrigger className="w-full h-9">
-                                            <SelectValue placeholder="Select type"/>
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            {docTypes.map((dt) => (<SelectItem key={dt.id} value={String(dt.id)}>{dt.name}</SelectItem>))}
-                                        </SelectContent>
-                                    </Select>
-                                    {form.formState.errors.documents?.[index]?.documentTypeId && (
-                                        <p className="text-[11px] text-red-500 mt-1">
-                                            {form.formState.errors.documents[index].documentTypeId.message}
-                                        </p>
-                                    )}
-                                </div>
-                                <div className="md:col-span-3">
-                                    <FormLabel className="text-xs">Upload File</FormLabel>
-                                    <Input type="file" onChange={(e) => handleFileUpload(e, index)} disabled={uploading} className="text-xs h-9 cursor-pointer file:cursor-pointer file:border-0 file:bg-slate-100 dark:file:bg-slate-800 file:text-xs file:font-semibold file:h-full file:mr-3 file:px-4 file:text-slate-700 dark:file:text-slate-300 hover:file:bg-slate-200 dark:hover:file:bg-slate-700 file:transition-colors p-0 overflow-hidden"/>
-                                    {form.watch(`documents.${index}.url`) && (
-                                        <p className="text-[10px] text-green-600 mt-1 truncate">
-                                            Uploaded: {form.watch(`documents.${index}.url`).split("/").pop()}
-                                        </p>
-                                    )}
-                                    {form.formState.errors.documents?.[index]?.url && (
-                                        <p className="text-[11px] text-red-500 mt-1">
-                                            {form.formState.errors.documents[index].url.message}
-                                        </p>
-                                    )}
-                                </div>
-                                <div className="md:col-span-3">
-                                    <FormLabel className="text-xs">Expiry (Optional)</FormLabel>
-                                    <FormattedDatePicker value={form.watch(`documents.${index}.expiryDate`) || undefined} onChange={(date) => form.setValue(`documents.${index}.expiryDate`, date)}/>
-                                </div>
-                                <div className="md:col-span-1 flex justify-end">
-                                    <Button type="button" variant="ghost" size="icon" onClick={() => remove(index)} className="hover:bg-red-100 hover:text-red-600 h-9 w-9">
-                                        <Trash2 className="h-4 w-4"/>
+                        {fields.map((field, index) => (
+                            <div key={field.id} className="border p-4 rounded-lg bg-slate-50/50 dark:bg-slate-900/30 space-y-4">
+                                {/* Row 1: Document type + delete button */}
+                                <div className="flex items-start gap-3">
+                                    <div className="flex-1 min-w-0">
+                                        <FormLabel className="text-xs">Document Type</FormLabel>
+                                        <Select
+                                            onValueChange={(val) => {
+                                                form.setValue(`documents.${index}.documentTypeId`, Number(val));
+                                                form.clearErrors(`documents.${index}.documentTypeId`);
+                                            }}
+                                            value={form.watch(`documents.${index}.documentTypeId`) ? String(form.watch(`documents.${index}.documentTypeId`)) : undefined}
+                                        >
+                                            <SelectTrigger className="w-full h-9">
+                                                <SelectValue placeholder="Select type" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                {docTypes.map((dt) => (<SelectItem key={dt.id} value={String(dt.id)}>{dt.name}</SelectItem>))}
+                                            </SelectContent>
+                                        </Select>
+                                        {form.formState.errors.documents?.[index]?.documentTypeId && (
+                                            <p className="text-[11px] text-red-500 mt-1">
+                                                {form.formState.errors.documents[index].documentTypeId.message}
+                                            </p>
+                                        )}
+                                    </div>
+                                    <Button type="button" variant="ghost" size="icon" onClick={() => remove(index)} className="hover:bg-red-100 hover:text-red-600 h-9 w-9 shrink-0 mt-5">
+                                        <Trash2 className="h-4 w-4" />
                                     </Button>
                                 </div>
-                            </div>))}
+                                {/* Row 2: File upload + expiry date */}
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div>
+                                        <FormLabel className="text-xs">Upload File</FormLabel>
+                                        <Input type="file" onChange={(e) => handleFileUpload(e, index)} disabled={uploading} className="text-xs h-9 cursor-pointer file:cursor-pointer file:border-0 file:bg-slate-100 dark:file:bg-slate-800 file:text-xs file:font-semibold file:h-full file:mr-3 file:px-4 file:text-slate-700 dark:file:text-slate-300 hover:file:bg-slate-200 dark:hover:file:bg-slate-700 file:transition-colors p-0 overflow-hidden" />
+                                        {form.watch(`documents.${index}.url`) && (
+                                            <p className="text-[10px] text-green-600 mt-1 truncate">
+                                                Uploaded: {form.watch(`documents.${index}.url`).split("/").pop()}
+                                            </p>
+                                        )}
+                                        {form.formState.errors.documents?.[index]?.url && (
+                                            <p className="text-[11px] text-red-500 mt-1">
+                                                {form.formState.errors.documents[index].url.message}
+                                            </p>
+                                        )}
+                                    </div>
+                                    <div>
+                                        <FormLabel className="text-xs">Expiry (Optional)</FormLabel>
+                                        <FormattedDatePicker value={form.watch(`documents.${index}.expiryDate`) || undefined} onChange={(date) => form.setValue(`documents.${index}.expiryDate`, date)} />
+                                    </div>
+                                </div>
+                            </div>
+                        ))}
 
                         <Button type="button" variant="outline" size="sm" onClick={() => append({ documentTypeId: 0, name: "", url: "", expiryDate: null })} className="mt-2">
                             <Plus className="mr-2 h-4 w-4"/> Add Document

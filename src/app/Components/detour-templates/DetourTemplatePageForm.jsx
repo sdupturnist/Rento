@@ -208,16 +208,17 @@ export function DetourTemplatePageForm({ initialData, currencySymbol = "AED" }) 
                             </p>
                         ) : (
                             <div className="space-y-3">
-                                <div className="grid grid-cols-[1fr_2fr_80px_36px] gap-2 text-xs font-medium text-muted-foreground px-1">
+                                <div className="hidden sm:grid grid-cols-[1fr_2fr_80px_36px] gap-2 text-xs font-medium text-muted-foreground px-1">
                                     <span>Type</span><span>Resource</span><span>Qty</span><span></span>
                                 </div>
                                 {fields.map((field, index) => {
                                     const resourceType = form.watch(`requirements.${index}.resourceType`);
                                     const options = getResourceOptions(resourceType);
                                     return (
-                                        <div key={field.id} className="grid grid-cols-[1fr_2fr_80px_36px] gap-2 items-center">
+                                        <div key={field.id} className="grid grid-cols-1 sm:grid-cols-[1fr_2fr_80px_36px] gap-3 sm:gap-2 items-end border sm:border-0 p-3 sm:p-0 rounded-lg bg-slate-50/50 sm:bg-transparent dark:bg-slate-900/30 dark:sm:bg-transparent">
                                             <FormField control={form.control} name={`requirements.${index}.resourceType`} render={({ field }) => (
                                                 <FormItem>
+                                                    <FormLabel className="text-xs sm:hidden">Type</FormLabel>
                                                     <Select onValueChange={(v) => {
                                                         field.onChange(v);
                                                         form.setValue(`requirements.${index}.resourceId`, 0);
@@ -233,6 +234,7 @@ export function DetourTemplatePageForm({ initialData, currencySymbol = "AED" }) 
                                             )} />
                                             <FormField control={form.control} name={`requirements.${index}.resourceId`} render={({ field }) => (
                                                 <FormItem>
+                                                    <FormLabel className="text-xs sm:hidden">Resource</FormLabel>
                                                     <Select onValueChange={(v) => field.onChange(parseInt(v))} value={field.value ? String(field.value) : ""}>
                                                         <FormControl><SelectTrigger className="h-9"><SelectValue placeholder="Select..." /></SelectTrigger></FormControl>
                                                         <SelectContent>
@@ -248,13 +250,16 @@ export function DetourTemplatePageForm({ initialData, currencySymbol = "AED" }) 
                                             )} />
                                             <FormField control={form.control} name={`requirements.${index}.quantity`} render={({ field }) => (
                                                 <FormItem>
+                                                    <FormLabel className="text-xs sm:hidden">Qty</FormLabel>
                                                     <FormControl><Input type="number" min="1" step="1" className="h-9" {...field} /></FormControl>
                                                     <FormMessage />
                                                 </FormItem>
                                             )} />
-                                            <Button type="button" variant="ghost" size="icon" className="h-9 w-9 text-red-500" onClick={() => remove(index)}>
-                                                <Trash2 className="h-4 w-4" />
-                                            </Button>
+                                            <div className="flex justify-end pt-2 sm:pt-0">
+                                                <Button type="button" variant="ghost" size="icon" className="h-9 w-9 text-red-500" onClick={() => remove(index)}>
+                                                    <Trash2 className="h-4 w-4" />
+                                                </Button>
+                                            </div>
                                         </div>
                                     );
                                 })}

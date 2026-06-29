@@ -104,29 +104,33 @@ export function ClientForm({ onSuccess, initialData }) {
                                 <Plus className="mr-2 h-4 w-4"/> Add Person
                             </Button>
                         </div>
-                        {fields.map((field, index) => (<div key={field.id} className="grid grid-cols-12 gap-2 items-end border p-2 rounded bg-slate-50">
-                                <div className="col-span-3">
-                                    <FormLabel className="text-xs">Name</FormLabel>
-                                    <Input {...form.register(`contacts.${index}.name`)} className="text-xs h-8" placeholder="Name"/>
+                        {fields.map((field, index) => (
+                            <div key={field.id} className="border p-4 rounded-lg bg-slate-50 dark:bg-slate-900/30 space-y-4">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                                    <div>
+                                        <FormLabel className="text-xs">Name</FormLabel>
+                                        <Input {...form.register(`contacts.${index}.name`)} className="h-9" placeholder="Name"/>
+                                    </div>
+                                    <div>
+                                        <FormLabel className="text-xs">Designation</FormLabel>
+                                        <Input {...form.register(`contacts.${index}.designation`)} className="h-9" placeholder="Role"/>
+                                    </div>
+                                    <div>
+                                        <FormLabel className="text-xs">Email</FormLabel>
+                                        <Input {...form.register(`contacts.${index}.email`)} className="h-9" placeholder="Email"/>
+                                    </div>
+                                    <div>
+                                        <FormLabel className="text-xs">Phone</FormLabel>
+                                        <Input {...form.register(`contacts.${index}.phone`)} className="h-9" placeholder="Phone"/>
+                                    </div>
                                 </div>
-                                <div className="col-span-3">
-                                    <FormLabel className="text-xs">Designation</FormLabel>
-                                    <Input {...form.register(`contacts.${index}.designation`)} className="text-xs h-8" placeholder="Role"/>
-                                </div>
-                                <div className="col-span-3">
-                                    <FormLabel className="text-xs">Email</FormLabel>
-                                    <Input {...form.register(`contacts.${index}.email`)} className="text-xs h-8" placeholder="Email"/>
-                                </div>
-                                <div className="col-span-2">
-                                    <FormLabel className="text-xs">Phone</FormLabel>
-                                    <Input {...form.register(`contacts.${index}.phone`)} className="text-xs h-8" placeholder="Phone"/>
-                                </div>
-                                <div className="col-span-1">
-                                    <Button type="button" variant="ghost" size="icon" onClick={() => remove(index)}>
-                                        <Trash2 className="h-4 w-4 text-red-500"/>
+                                <div className="flex justify-end pt-2 border-t border-slate-100 dark:border-slate-800">
+                                    <Button type="button" variant="ghost" size="sm" onClick={() => remove(index)} className="text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20">
+                                        <Trash2 className="h-4 w-4 mr-1"/> Remove
                                     </Button>
                                 </div>
-                            </div>))}
+                            </div>
+                        ))}
                         {fields.length === 0 && (<p className="text-sm text-muted-foreground text-center py-4">No contacts added.</p>)}
                     </TabsContent>
                 </Tabs>

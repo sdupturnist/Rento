@@ -5,14 +5,15 @@ export function OverviewPage({ title, description, actions, children, }) {
     return (<div className="flex flex-col gap-5">
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-bold tracking-tight break-words">{title}</h1>
-          {description && <p className="text-muted-foreground break-words">{description}</p>}
+          <div className="text-2xl font-bold tracking-tight break-words">{title}</div>
+          {description && <p className="text-muted-foreground break-words text-sm mt-1">{description}</p>}
         </div>
         {actions && <div className="flex flex-wrap gap-2 shrink-0">{actions}</div>}
       </div>
       {children}
     </div>);
 }
+
 export function OverviewSection({ title, description, children, className, }) {
     return (<Card className={className}>
       <CardHeader className="pb-3">

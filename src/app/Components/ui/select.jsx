@@ -99,7 +99,7 @@ function SelectTrigger({ className, size = "default", children, ...props }) {
     </SelectPrimitive.Trigger>);
 }
 
-function SelectContent({ className, children, position = "popper", align = "center", searchable, ...props }) {
+function SelectContent({ className, children, position = "popper", align = "center", side = "bottom", sideOffset = 4, searchable, ...props }) {
     const [searchQuery, setSearchQuery] = React.useState("");
     const inputRef = React.useRef(null);
     
@@ -125,8 +125,8 @@ function SelectContent({ className, children, position = "popper", align = "cent
     return (
       <SelectSearchContext.Provider value={{ searchQuery, setSearchQuery, isSearchable: showSearch }}>
         <SelectPrimitive.Portal>
-          <SelectPrimitive.Content data-slot="select-content" className={cn("bg-popover text-popover-foreground data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 relative z-50 max-h-[var(--radix-select-content-available-height)] min-w-[8rem] origin-(--radix-select-content-transform-origin) overflow-hidden rounded-md border shadow-md flex flex-col", position === "popper" &&
-                "data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1", className)} position={position} align={align} {...props}>
+          <SelectPrimitive.Content data-slot="select-content" className={cn("bg-popover text-popover-foreground data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 relative z-50 max-h-72 max-h-[var(--radix-select-content-available-height)] min-w-[8rem] max-w-[calc(100vw-2rem)] origin-(--radix-select-content-transform-origin) overflow-hidden rounded-md border shadow-md flex flex-col", position === "popper" &&
+                "data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1", className)} position={position} align={align} side={side} sideOffset={sideOffset} {...props}>
             {position !== "popper" && <SelectScrollUpButton />}
             
             {showSearch && (
@@ -152,7 +152,7 @@ function SelectContent({ className, children, position = "popper", align = "cent
             )}
 
             <SelectPrimitive.Viewport className={cn("p-1 overflow-y-auto grow min-h-0", position === "popper" &&
-                "h-fit w-full min-w-[var(--radix-select-trigger-width)] scroll-my-1")}>
+                "h-fit w-full min-w-[var(--radix-select-trigger-width)] max-w-full scroll-my-1")}>
               {children}
               
               {showSearch && searchQuery && matchingCount === 0 && (
@@ -183,7 +183,7 @@ function SelectItem({ className, children, ...props }) {
         return null;
     }
     
-    return (<SelectPrimitive.Item data-slot="select-item" className={cn("focus:bg-accent focus:text-accent-foreground [&_svg:not([class*='text-'])]:text-muted-foreground relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2", className)} {...props}>
+    return (<SelectPrimitive.Item data-slot="select-item" className={cn("focus:bg-accent focus:text-accent-foreground [&_svg:not([class*='text-'])]:text-muted-foreground relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2 whitespace-normal break-words", className)} {...props}>
       <span data-slot="select-item-indicator" className="absolute right-2 flex size-3.5 items-center justify-center">
         <SelectPrimitive.ItemIndicator>
           <CheckIcon className="size-4"/>

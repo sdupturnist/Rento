@@ -198,7 +198,7 @@ export default function InvoicesReportPage() {
                                     </TableRow>) : (invoices.map((invoice) => (<TableRow key={invoice.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60">
                                             <TableCell className="font-mono text-xs">{invoice.invoiceNumber}</TableCell>
                                             <TableCell>{format(new Date(invoice.invoiceDate), "dd MMM yyyy")}</TableCell>
-                                            <TableCell className="max-w-[200px] truncate">{invoice.customer.companyName}</TableCell>
+                                            <TableCell className="max-w-[200px] truncate">{invoice.customer?.companyName || "—"}</TableCell>
                                             <TableCell className="max-w-[150px] truncate">{invoice.project?.name || "-"}</TableCell>
                                             <TableCell className="text-right font-medium"><CurrencySymbol symbol={currencySymbol} />{invoice.subtotal.toFixed(2)}</TableCell>
                                             <TableCell className="text-right"><CurrencySymbol symbol={currencySymbol} />{invoice.vatAmount.toFixed(2)}</TableCell>

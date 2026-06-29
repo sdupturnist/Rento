@@ -89,6 +89,7 @@ export function ClientList({ onEdit }) {
     const total = filteredClients.length;
     const start = (page - 1) * pageSize;
     const paginated = filteredClients.slice(start, start + pageSize);
+
     return (<>
             <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
                 <CardHeader>
@@ -120,11 +121,89 @@ export function ClientList({ onEdit }) {
                             }}
                         >
                             <Filter className="h-4 w-4"/>
-                            Clear
+                            <span className="hidden sm:inline ml-1.5">Clear</span>
                         </Button>
                     </div>
 
-                    <div className="rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden">
+                    {/* ── Mobile card list (< md) ── */}
+                    <div className="block md:hidden space-y-3">
+                        {loading ? (
+                            <div className="py-12 text-center text-muted-foreground text-sm">Loading...</div>
+                        ) : filteredClients.length === 0 ? (
+                            <div className="py-12 text-center text-muted-foreground text-sm">No customers found.</div>
+                        ) : paginated.map((client) => (
+                            <div
+                                key={client.id}
+                                className="rounded-xl border border-slate-200/60 dark:border-slate-800/60 bg-white/70 dark:bg-slate-900/70 p-4 space-y-3 hover:shadow-sm transition-shadow"
+                            >
+                                {/* Header row */}
+                                <div className="flex items-start justify-between gap-2">
+                                    <div className="min-w-0">
+                                        <Link href={`/customers/${client.id}`} className="font-semibold text-primary hover:underline text-sm">
+                                            {client.companyName}
+                                        </Link>
+                                        <div className="text-xs text-muted-foreground mt-0.5 font-mono">
+                                            {client.customerCode || `CUST-${client.id}`}
+                                        </div>
+                                    </div>
+                                    <Badge variant={client.status === "ACTIVE" ? "default" : "destructive"} className={client.status === "ACTIVE" ? "bg-green-600 hover:bg-green-700" : ""}>
+                                        {client.status}
+                                    </Badge>
+                                </div>
+
+                                {/* Contact & details block */}
+                                <div className="space-y-1.5 text-xs text-slate-600 dark:text-slate-400">
+                                    {client.email && (
+                                        <div className="truncate">
+                                            <span className="text-muted-foreground">Email:</span> {client.email}
+                                        </div>
+                                    )}
+                                    {client.phone && (
+                                        <div>
+                                            <span className="text-muted-foreground">Phone:</span> {client.phoneCountryCode ? (client.phoneCountryCode.startsWith('+') ? '' : '+') + client.phoneCountryCode + ' ' : ''}{client.phone}
+                                        </div>
+                                    )}
+                                    <div className="flex items-center gap-4 flex-wrap pt-1">
+                                        <div>
+                                            <span className="text-muted-foreground">Primary Contact:</span> <span className="font-medium text-slate-800 dark:text-slate-200">{client.contacts?.length > 0 ? client.contacts[0].name : "None"}</span>
+                                        </div>
+                                        <div>
+                                            <span className="text-muted-foreground">Projects:</span> <Badge variant="secondary" className="h-5 px-1.5 text-[11px]">{client._count?.projects ?? 0}</Badge>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Actions row */}
+                                <div className="flex items-center justify-end gap-1 pt-1 border-t border-slate-100 dark:border-slate-800">
+                                    {canView && (
+                                        <Button variant="ghost" size="sm" asChild className="h-8 text-xs px-2.5">
+                                            <Link href={`/customers/${client.id}`}>
+                                                <Eye className="h-3.5 w-3.5 mr-1" /> View
+                                            </Link>
+                                        </Button>
+                                    )}
+                                    {canEdit && (
+                                        <Button variant="ghost" size="sm" className="h-8 text-xs px-2.5" onClick={() => onEdit(client)}>
+                                            <Edit className="h-3.5 w-3.5 mr-1" /> Edit
+                                        </Button>
+                                    )}
+                                    {canDelete && (
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            className="h-8 text-xs px-2.5 text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
+                                            onClick={() => setClientToDelete(client.id)}
+                                        >
+                                            <Trash2 className="h-3.5 w-3.5 mr-1" /> Delete
+                                        </Button>
+                                    )}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+
+                    {/* ── Desktop table (≥ md) ── */}
+                    <div className="hidden md:block rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden">
                         <Table>
                             <TableHeader className="bg-slate-50/50 dark:bg-slate-900/50 hover:bg-slate-50/70 dark:hover:bg-slate-900/70">
                                 <TableRow className="hover:bg-transparent border-slate-200/60 dark:border-slate-800/60">

@@ -33,7 +33,7 @@ export default async function DashboardLayout({ children, }) {
         {primaryColor && (
             <style dangerouslySetInnerHTML={{ __html: `:root { --primary: ${primaryColor}; --ring: ${primaryColor}; }` }} />
         )}
-        <div className="flex h-screen overflow-hidden bg-background">
+        <div className="flex h-screen overflow-hidden bg-background overflow-x-hidden">
             <Sidebar branding={brandingData} />
             <div className="flex-1 flex flex-col h-full overflow-hidden min-w-0">
                 <header className="flex h-16 items-center gap-4 px-3 md:px-6 py-4 bg-white/60 dark:bg-slate-900/60 backdrop-blur-xl border-b border-border/70 z-10">

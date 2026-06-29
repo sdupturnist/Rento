@@ -117,8 +117,14 @@
 }
 
 @layer base {
+  html {
+    overflow-x: hidden;
+    max-width: 100%;
+  }
   body {
     @apply bg-background text-foreground antialiased;
+    overflow-x: hidden;
+    max-width: 100%;
     background-image:
       radial-gradient(circle at 15% 20%, color-mix(in oklab, var(--primary) 18%, transparent), transparent 30%),
       radial-gradient(circle at 85% 10%, color-mix(in oklab, var(--accent) 16%, transparent), transparent 28%),
@@ -128,6 +134,7 @@
   }
 
 }
+
 
 @layer utilities {
   @keyframes slideUpFade {
@@ -140,6 +147,11 @@
       opacity: 1;
       transform: translateY(0);
     }
+  }
+
+  .animate-slide-up-fade {
+    animation: slideUpFade 0.5s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+    opacity: 0;
   }
 
   .animate-slide-header {

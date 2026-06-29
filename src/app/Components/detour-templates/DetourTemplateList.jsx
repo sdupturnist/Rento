@@ -102,7 +102,106 @@ export function DetourTemplateList({ currencySymbol = "AED" }) {
                         </Button>
                     </div>
 
-                    <div className="rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden">
+                    {/* ── Mobile card list (< md) ── */}
+                    <div className="block md:hidden space-y-3">
+                        {isLoading ? (
+                            <div className="py-12 text-center text-muted-foreground text-sm">Loading...</div>
+                        ) : paginated.length === 0 ? (
+                            <div className="py-12 text-center text-muted-foreground text-sm">No templates found.</div>
+                        ) : paginated.map((t) => {
+                            const isExpanded = expandedRow === t.id;
+                            return (
+                                <div
+                                    key={t.id}
+                                    className="rounded-xl border border-slate-200/60 dark:border-slate-800/60 bg-white/70 dark:bg-slate-900/70 p-4 space-y-3 hover:shadow-sm transition-all"
+                                >
+                                    {/* Header row */}
+                                    <div className="flex items-start justify-between gap-2">
+                                        <div className="min-w-0" onClick={() => setExpandedRow(isExpanded ? null : t.id)}>
+                                            <div className="font-semibold text-slate-900 dark:text-slate-100 text-sm flex items-center gap-1.5 cursor-pointer">
+                                                {t.requirements?.length > 0 && (
+                                                    isExpanded ? <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" /> : <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
+                                                )}
+                                                {t.name}
+                                            </div>
+                                            <div className="text-xs text-muted-foreground mt-0.5 font-mono pl-5">
+                                                {t.templateCode || `TMPL-${t.id}`}
+                                            </div>
+                                        </div>
+                                        <Badge variant={t.status === "ACTIVE" ? "default" : "secondary"}
+                                            className={t.status === "ACTIVE" ? "bg-green-600 hover:bg-green-700" : ""}>
+                                            {t.status}
+                                        </Badge>
+                                    </div>
+
+                                    {/* Config details */}
+                                    <div className="grid grid-cols-2 gap-2 text-xs bg-slate-50 dark:bg-slate-850 p-2.5 rounded-lg">
+                                        <div>
+                                            <span className="text-muted-foreground">Vehicles:</span> <span className="font-medium text-slate-800 dark:text-slate-200">{t.vehicleCount}</span>
+                                        </div>
+                                        <div>
+                                            <span className="text-muted-foreground">Operators:</span> <span className="font-medium text-slate-800 dark:text-slate-200">{t.operatorCount}</span>
+                                        </div>
+                                        <div className="col-span-2 pt-1 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                                            <span>Bundle Billing:</span>
+                                            {t.bundleCostEnabled ? (
+                                                <Badge size="xs" className="bg-blue-600 hover:bg-blue-700 h-5">
+                                                    Enabled (<CurrencySymbol symbol={currencySymbol} /> {Number(t.bundleCostPerDay).toFixed(2)})
+                                                </Badge>
+                                            ) : (
+                                                <Badge size="xs" variant="secondary" className="h-5">Disabled</Badge>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    {/* Expanded resource requirements */}
+                                    {isExpanded && t.requirements?.length > 0 && (
+                                        <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+                                            <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Resource Requirements</div>
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {t.requirements.map((r, i) => (
+                                                    <span key={i} className="inline-flex items-center gap-1 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-0.5 text-[11px]">
+                                                        <Badge variant="outline" className="text-[10px] py-0 px-1 border-slate-300 dark:border-slate-600">{r.resourceType}</Badge>
+                                                        {r.resourceName || `ID:${r.resourceId}`}
+                                                        <span className="text-muted-foreground">× {Number(r.quantity).toFixed(0)}</span>
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {/* Actions */}
+                                    <div className="flex items-center justify-end gap-1 pt-1 border-t border-slate-100 dark:border-slate-800">
+                                        <Button variant="ghost" size="sm" asChild className="h-8 text-xs px-2.5">
+                                            <Link href={`/detour-services/${t.id}`}>
+                                                <Eye className="h-3.5 w-3.5 mr-1" /> View
+                                            </Link>
+                                        </Button>
+                                        {canEdit && (
+                                            <Button variant="ghost" size="sm" asChild className="h-8 text-xs px-2.5">
+                                                <Link href={`/detour-services/${t.id}/edit`}>
+                                                    <Edit className="h-3.5 w-3.5 mr-1" /> Edit
+                                                </Link>
+                                            </Button>
+                                        )}
+                                        {canDelete && (
+                                            <Button
+                                                variant="ghost"
+                                                size="sm"
+                                                className="h-8 text-xs px-2.5 text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
+                                                onClick={() => setTemplateToDelete(t.id)}
+                                            >
+                                                <Trash2 className="h-3.5 w-3.5 mr-1" /> Delete
+                                            </Button>
+                                        )}
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+
+                    {/* ── Desktop table (≥ md) ── */}
+                    <div className="hidden md:block rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden">
                         <Table>
                             <TableHeader className="bg-slate-50/50 dark:bg-slate-900/50">
                                 <TableRow className="hover:bg-transparent border-slate-200/60 dark:border-slate-800/60">

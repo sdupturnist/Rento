@@ -374,27 +374,33 @@ export function CustomerForm({ initialData }) {
 
                 <FormCard title="Documents (Optional)" description="Upload related documents (Contracts, IDs, etc)." icon={FileText}>
                     <div className="space-y-4">
-                        {docFields.map((field, index) => (<div key={field.id} className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end border p-4 rounded-lg bg-slate-50/50">
-                                <div className="md:col-span-4">
-                                    <FormLabel className="text-xs">Document Name</FormLabel>
-                                    <Input {...form.register(`documents.${index}.name`)} placeholder="e.g. Trade License"/>
-                                </div>
-                                <div className="md:col-span-4">
-                                    <FormLabel className="text-xs">Upload File <span className="text-red-500">*</span></FormLabel>
-                                    <Input type="file" onChange={(e) => handleFileUpload(e, index)} disabled={uploading} className="text-xs h-9 cursor-pointer file:cursor-pointer file:border-0 file:bg-slate-100 dark:file:bg-slate-800 file:text-xs file:font-semibold file:h-full file:mr-3 file:px-4 file:text-slate-700 dark:file:text-slate-300 hover:file:bg-slate-200 dark:hover:file:bg-slate-700 file:transition-colors p-0 overflow-hidden"/>
-                                    {form.watch(`documents.${index}.url`) && <p className="text-[10px] text-green-600 mt-1 truncate">File uploaded successfully</p>}
-                                    {form.formState.errors.documents?.[index]?.url && (<p className="text-xs text-red-500 mt-1">File required</p>)}
-                                </div>
-                                <div className="md:col-span-3">
-                                    <FormLabel className="text-xs">Expiry Date (Optional)</FormLabel>
-                                    <FormattedDatePicker value={form.watch(`documents.${index}.expiryDate`) || undefined} onChange={(date) => form.setValue(`documents.${index}.expiryDate`, date)}/>
-                                </div>
-                                <div className="md:col-span-1 flex justify-end">
-                                    <Button type="button" variant="ghost" size="icon" onClick={() => removeDoc(index)} className="hover:bg-red-100 hover:text-red-600">
+                        {docFields.map((field, index) => (
+                            <div key={field.id} className="border p-4 rounded-lg bg-slate-50/50 dark:bg-slate-900/30 space-y-4">
+                                {/* Row 1: Document name + delete button */}
+                                <div className="flex items-start gap-3">
+                                    <div className="flex-1 min-w-0">
+                                        <FormLabel className="text-xs">Document Name</FormLabel>
+                                        <Input {...form.register(`documents.${index}.name`)} placeholder="e.g. Trade License"/>
+                                    </div>
+                                    <Button type="button" variant="ghost" size="icon" onClick={() => removeDoc(index)} className="hover:bg-red-100 hover:text-red-600 h-9 w-9 shrink-0 mt-5">
                                         <Trash2 className="h-4 w-4"/>
                                     </Button>
                                 </div>
-                            </div>))}
+                                {/* Row 2: File upload + expiry date */}
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div>
+                                        <FormLabel className="text-xs">Upload File <span className="text-red-500">*</span></FormLabel>
+                                        <Input type="file" onChange={(e) => handleFileUpload(e, index)} disabled={uploading} className="text-xs h-9 cursor-pointer file:cursor-pointer file:border-0 file:bg-slate-100 dark:file:bg-slate-800 file:text-xs file:font-semibold file:h-full file:mr-3 file:px-4 file:text-slate-700 dark:file:text-slate-300 hover:file:bg-slate-200 dark:hover:file:bg-slate-700 file:transition-colors p-0 overflow-hidden"/>
+                                        {form.watch(`documents.${index}.url`) && <p className="text-[10px] text-green-600 mt-1 truncate">File uploaded successfully</p>}
+                                        {form.formState.errors.documents?.[index]?.url && (<p className="text-xs text-red-500 mt-1">File required</p>)}
+                                    </div>
+                                    <div>
+                                        <FormLabel className="text-xs">Expiry Date (Optional)</FormLabel>
+                                        <FormattedDatePicker value={form.watch(`documents.${index}.expiryDate`) || undefined} onChange={(date) => form.setValue(`documents.${index}.expiryDate`, date)}/>
+                                    </div>
+                                </div>
+                            </div>
+                        ))}
 
                         <Button type="button" variant="outline" size="sm" onClick={() => appendDoc({ name: "", url: "", expiryDate: null })} className="mt-2">
                             <Plus className="mr-2 h-4 w-4"/> Add Document

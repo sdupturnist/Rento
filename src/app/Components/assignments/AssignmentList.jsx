@@ -93,13 +93,13 @@ export function AssignmentList({ onEdit, canEdit = true, canDelete = true }) {
             </CardDescription>
         </CardHeader>
         <CardContent>
-            <div className="flex items-center gap-4 mb-6">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 mb-6">
                 <div className="relative flex-1">
                     <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
                     <Input placeholder="Search by customer, project, or ID..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="pl-9 bg-white/50 dark:bg-slate-900/50 border-slate-200/50 dark:border-slate-800/50 focus:bg-white dark:focus:bg-slate-900 rounded-xl transition-all" />
                 </div>
                 <Select value={statusFilter} onValueChange={handleStatusChange}>
-                    <SelectTrigger className="w-[180px]">
+                    <SelectTrigger className="w-full sm:w-[180px]">
                         <SelectValue placeholder="Filter by status" />
                     </SelectTrigger>
                     <SelectContent>
@@ -111,7 +111,93 @@ export function AssignmentList({ onEdit, canEdit = true, canDelete = true }) {
                 </Select>
             </div>
 
-            <div className="rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden">
+            {/* ── Mobile card list (< md) ── */}
+            <div className="block md:hidden space-y-3">
+                {loading ? (
+                    <div className="py-12 text-center text-muted-foreground text-sm">Loading...</div>
+                ) : paginated.length === 0 ? (
+                    <div className="py-12 text-center text-muted-foreground text-sm">No assignments found.</div>
+                ) : paginated.map((assignment) => (
+                    <div
+                        key={assignment.id}
+                        className="rounded-xl border border-slate-200/60 dark:border-slate-800/60 bg-white/70 dark:bg-slate-900/70 p-4 space-y-3 hover:shadow-sm transition-shadow"
+                    >
+                        {/* Header row */}
+                        <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                                <div className="font-semibold text-slate-900 dark:text-slate-100 text-sm truncate">
+                                    {assignment.customer ? (
+                                        <span title={assignment.customer.companyName}>
+                                            {assignment.customer.companyName}
+                                        </span>
+                                    ) : (
+                                        <span className="text-muted-foreground italic text-xs">Internal</span>
+                                    )}
+                                </div>
+                                <div className="text-xs text-muted-foreground mt-0.5 font-mono">
+                                    {assignment.assignmentCode || `ASG-${assignment.id}`}
+                                </div>
+                            </div>
+                            <StatusBadge status={assignment.status} />
+                        </div>
+
+                        {/* Details */}
+                        <div className="space-y-1 text-xs text-slate-600 dark:text-slate-400">
+                            {assignment.project && (
+                                <div>
+                                    <span className="text-muted-foreground">Project:</span>{" "}
+                                    <Link href={`/projects/${assignment.project.id}`} className="text-primary hover:underline font-medium">
+                                        {assignment.project.name}
+                                    </Link>
+                                </div>
+                            )}
+                            <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1">
+                                <div>
+                                    <span className="text-muted-foreground">Period:</span>{" "}
+                                    <span className="font-medium text-slate-850 dark:text-slate-150">
+                                        {format(new Date(assignment.startDate), "dd MMM yyyy")} - {format(new Date(assignment.endDate), "dd MMM yyyy")}
+                                    </span>
+                                </div>
+                                <div>
+                                    <span className="text-muted-foreground">Billing:</span>{" "}
+                                    <Badge variant="outline" className="text-[10px] py-0 px-1">{assignment.billingCycle}</Badge>
+                                </div>
+                                <div>
+                                    <span className="text-muted-foreground">Vehicles:</span>{" "}
+                                    <span className="font-semibold text-slate-900 dark:text-slate-100">{assignment.totalVehicles}</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Actions row */}
+                        <div className="flex items-center justify-end gap-1 pt-1 border-t border-slate-100 dark:border-slate-800">
+                            <Button variant="ghost" size="sm" asChild className="h-8 text-xs px-2.5">
+                                <Link href={`/assignments/${assignment.id}`}>
+                                    <Eye className="h-3.5 w-3.5 mr-1" /> View
+                                </Link>
+                            </Button>
+                            {canEdit && (
+                                <Button variant="ghost" size="sm" className="h-8 text-xs px-2.5" onClick={() => onEdit(assignment)}>
+                                    <Pencil className="h-3.5 w-3.5 mr-1" /> Edit
+                                </Button>
+                            )}
+                            {canDelete && (
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-8 text-xs px-2.5 text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
+                                    onClick={() => handleDeleteClick(assignment.id)}
+                                >
+                                    <Trash2 className="h-3.5 w-3.5 mr-1" /> Delete
+                                </Button>
+                            )}
+                        </div>
+                    </div>
+                ))}
+            </div>
+
+            {/* ── Desktop table (≥ md) ── */}
+            <div className="hidden md:block rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden">
                 <Table>
                     <TableHeader className="bg-slate-50/50 dark:bg-slate-900/50 hover:bg-slate-50/70 dark:hover:bg-slate-900/70">
                         <TableRow className="hover:bg-transparent border-slate-200/60 dark:border-slate-800/60">

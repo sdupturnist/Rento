@@ -2,7 +2,7 @@
 import { truncateString } from "@/app/lib/utils";
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { Edit, Trash2, Search, Eye } from "lucide-react";
+import { Edit, Trash2, Search, Eye, MapPin } from "lucide-react";
 import { Button } from "@/app/Components/ui/button";
 import { Input } from "@/app/Components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, } from "@/app/Components/ui/card";
@@ -97,7 +97,77 @@ export function ProjectList({ onEdit }) {
                     </div>
                 </div>
 
-                <div className="rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden">
+                {/* ── Mobile card list (< md) ── */}
+                <div className="block md:hidden space-y-3">
+                    {loading ? (
+                        <div className="py-12 text-center text-muted-foreground text-sm">Loading...</div>
+                    ) : filteredProjects.length === 0 ? (
+                        <div className="py-12 text-center text-muted-foreground text-sm">No projects found.</div>
+                    ) : paginated.map((proj) => (
+                        <div
+                            key={proj.id}
+                            className="rounded-xl border border-slate-200/60 dark:border-slate-800/60 bg-white/70 dark:bg-slate-900/70 p-4 space-y-3 hover:shadow-sm transition-shadow"
+                        >
+                            {/* Header row */}
+                            <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                    <Link href={`/projects/${proj.id}`} className="font-semibold text-primary hover:underline text-sm">
+                                        {proj.name}
+                                    </Link>
+                                    <div className="text-xs text-muted-foreground mt-0.5 font-mono">
+                                        {proj.projectCode || `PROJ-${proj.id}`}
+                                    </div>
+                                </div>
+                                <StatusBadge status={proj.status} />
+                            </div>
+
+                            {/* Details row */}
+                            <div className="space-y-1 text-xs text-slate-600 dark:text-slate-400">
+                                <div>
+                                    <span className="text-muted-foreground">Client:</span> <span className="font-medium text-slate-800 dark:text-slate-200">{proj.customer?.companyName || "Unknown"}</span>
+                                </div>
+                                {proj.location && (
+                                    <div className="flex items-center gap-1">
+                                        <MapPin className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                                        <span>{proj.location}</span>
+                                    </div>
+                                )}
+                                <div className="pt-1">
+                                    <span className="text-muted-foreground">Billing:</span> <Badge variant="outline" className="text-[10px] py-0 px-1">{proj.billingCycle}</Badge>
+                                </div>
+                            </div>
+
+                            {/* Actions row */}
+                            <div className="flex items-center justify-end gap-1 pt-1 border-t border-slate-100 dark:border-slate-800">
+                                {canView && (
+                                    <Button variant="ghost" size="sm" asChild className="h-8 text-xs px-2.5">
+                                        <Link href={`/projects/${proj.id}`}>
+                                            <Eye className="h-3.5 w-3.5 mr-1" /> View
+                                        </Link>
+                                    </Button>
+                                )}
+                                {canEdit && (
+                                    <Button variant="ghost" size="sm" className="h-8 text-xs px-2.5" onClick={() => onEdit(proj)}>
+                                        <Edit className="h-3.5 w-3.5 mr-1" /> Edit
+                                    </Button>
+                                )}
+                                {canDelete && (
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        className="h-8 text-xs px-2.5 text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
+                                        onClick={() => handleDeleteClick(proj.id)}
+                                    >
+                                        <Trash2 className="h-3.5 w-3.5 mr-1" /> Delete
+                                    </Button>
+                                )}
+                            </div>
+                        </div>
+                    ))}
+                </div>
+
+                {/* ── Desktop table (≥ md) ── */}
+                <div className="hidden md:block rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden">
                     <Table>
                         <TableHeader className="bg-slate-50/50 dark:bg-slate-900/50 hover:bg-slate-50/70 dark:hover:bg-slate-900/70">
                             <TableRow className="hover:bg-transparent border-slate-200/60 dark:border-slate-800/60">

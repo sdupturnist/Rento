@@ -90,16 +90,6 @@ export function InvoiceList() {
     const start = (page - 1) * pageSize;
     const paginated = filteredInvoices.slice(start, start + pageSize);
 
-    const getStatusVariant = (status) => {
-        switch (status) {
-            case "PAID": return "success";
-            case "SENT": return "default";
-            case "DRAFT": return "secondary";
-            case "CANCELLED": return "destructive";
-            default: return "outline";
-        }
-    };
-
     if (permsLoading)
         return <div>Loading permissions...</div>;
     if (!canView)
@@ -108,7 +98,7 @@ export function InvoiceList() {
         return <div>Loading invoices...</div>;
 
     return (<Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
+            <CardHeader className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 pb-4">
                 <div className="space-y-1">
                     <CardTitle>Invoices</CardTitle>
                     <CardDescription>
@@ -116,14 +106,117 @@ export function InvoiceList() {
                     </CardDescription>
                 </div>
                 <div className="flex gap-2">
-                    <div className="relative">
+                    <div className="relative w-full sm:w-auto">
                         <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground"/>
-                        <Input placeholder="Search invoices..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="pl-9 w-[250px] bg-white/50 dark:bg-slate-900/50 border-slate-200/50 dark:border-slate-800/50 focus:bg-white dark:focus:bg-slate-900 rounded-xl transition-all"/>
+                        <Input placeholder="Search invoices..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="pl-9 w-full sm:w-[250px] bg-white/50 dark:bg-slate-900/50 border-slate-200/50 dark:border-slate-800/50 focus:bg-white dark:focus:bg-slate-900 rounded-xl transition-all"/>
                     </div>
                 </div>
             </CardHeader>
             <CardContent>
-                <div className="rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden">
+                {/* ── Mobile View (< md) ── */}
+                <div className="block md:hidden space-y-3">
+                    {filteredInvoices.length === 0 ? (
+                        <div className="py-12 text-center text-muted-foreground text-sm bg-white/50 dark:bg-slate-900/50 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
+                            No invoices found.
+                        </div>
+                    ) : (
+                        paginated.map((invoice) => (
+                            <div
+                                key={invoice.id}
+                                className="rounded-xl border border-slate-200/60 dark:border-slate-800/60 bg-white/70 dark:bg-slate-900/70 p-4 space-y-3 hover:shadow-sm transition-shadow"
+                            >
+                                {/* Header row */}
+                                <div className="flex items-start justify-between gap-2">
+                                    <div className="min-w-0">
+                                        <div className="font-semibold text-slate-900 dark:text-slate-100 text-sm truncate">
+                                            {invoice.customer?.companyName || <span className="italic text-muted-foreground">Internal</span>}
+                                        </div>
+                                        <div className="text-xs text-muted-foreground mt-0.5 font-mono">
+                                            {invoice.invoiceNumber}
+                                        </div>
+                                    </div>
+                                    <Badge variant={invoice.status === 'PAID' ? 'default' : invoice.status === 'CANCELLED' ? 'destructive' : 'secondary'}>
+                                        {invoice.status}
+                                    </Badge>
+                                </div>
+
+                                {/* Details */}
+                                <div className="space-y-1.5 text-xs text-slate-650 dark:text-slate-400">
+                                    {invoice.project?.name && (
+                                        <div>
+                                            <span className="text-muted-foreground">Project:</span>{" "}
+                                            <span className="font-medium text-slate-800 dark:text-slate-200">{invoice.project.name}</span>
+                                        </div>
+                                    )}
+                                    {invoice.timesheet && (
+                                        <div>
+                                            <span className="text-muted-foreground">Timesheet:</span>{" "}
+                                            <Link href={`/timesheets/${invoice.timesheet.timesheetCode}`} className="text-blue-600 hover:underline font-medium">
+                                                {invoice.timesheet.timesheetCode}
+                                            </Link>
+                                        </div>
+                                    )}
+                                    <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1">
+                                        <div>
+                                            <span className="text-muted-foreground">Date:</span>{" "}
+                                            <span className="font-medium text-slate-800 dark:text-slate-200">
+                                                {format(new Date(invoice.date), "MMM d, yyyy")}
+                                            </span>
+                                        </div>
+                                        {invoice.dueDate && (
+                                            <div>
+                                                <span className="text-muted-foreground">Due:</span>{" "}
+                                                <span className="font-medium text-slate-800 dark:text-slate-200">
+                                                    {format(new Date(invoice.dueDate), "MMM d, yyyy")}
+                                                </span>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {/* Amount row */}
+                                    <div className="flex items-center justify-between p-2 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800/50">
+                                        <span className="text-xs text-muted-foreground">Total Amount:</span>
+                                        <span className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-0.5">
+                                            <CurrencySymbol symbol={currencySymbol} />
+                                            {new Intl.NumberFormat('en-AE', { minimumFractionDigits: 2 }).format(invoice.totalAmount)}
+                                        </span>
+                                    </div>
+                                </div>
+
+                                {/* Actions row */}
+                                <div className="flex items-center justify-end gap-1.5 pt-1.5 border-t border-slate-100 dark:border-slate-800/80">
+                                    {canView && (
+                                        <Button variant="ghost" size="sm" asChild className="h-8 text-xs px-2">
+                                            <Link href={`/invoices/${invoice.id}`}>
+                                                <Eye className="h-3.5 w-3.5 mr-1" /> View
+                                            </Link>
+                                        </Button>
+                                    )}
+                                    {canEdit && (
+                                        <Button variant="ghost" size="sm" asChild className="h-8 text-xs px-2">
+                                            <Link href={`/invoices/${invoice.id}/edit`}>
+                                                <Pencil className="h-3.5 w-3.5 mr-1" /> Edit
+                                            </Link>
+                                        </Button>
+                                    )}
+                                    {canDelete && (
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            className="h-8 text-xs px-2 text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20"
+                                            onClick={() => setInvoiceToDelete(invoice.id)}
+                                        >
+                                            <Trash2 className="h-3.5 w-3.5 mr-1" /> Delete
+                                        </Button>
+                                    )}
+                                </div>
+                            </div>
+                        )
+                    ))}
+                </div>
+
+                {/* ── Desktop View (≥ md) ── */}
+                <div className="hidden md:block rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden">
                     <Table>
                         <TableHeader className="bg-slate-50/50 dark:bg-slate-900/50 hover:bg-slate-50/70 dark:hover:bg-slate-900/70">
                             <TableRow className="hover:bg-transparent border-slate-200/60 dark:border-slate-800/60">

@@ -36,7 +36,7 @@ export default function DashboardPage() {
     }
     if (!data)
         return <div className="p-8">Failed to load dashboard data.</div>;
-    return (<div className="flex-1 space-y-8  min-h-screen bg-slate-50/50 dark:bg-slate-900/50">
+    return (<div className="w-full space-y-6 bg-slate-50/50 dark:bg-slate-900/50 overflow-x-hidden">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
                 <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">Dashboard</h1>

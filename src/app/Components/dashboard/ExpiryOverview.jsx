@@ -70,7 +70,7 @@ export function ExpiryOverview() {
                 </button>
             </div>
 
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
                 {displayGroups.map((group) => {
                     const meta = group.id === "all"
                         ? { label: "All Alerts", icon: AlertTriangle, color: "red" }
@@ -103,20 +103,54 @@ export function ExpiryOverview() {
             </div>
 
             {selectedGroupId && detailItems.length > 0 && (
-                <div className="rounded-2xl border border-slate-200/60 bg-white/70 overflow-hidden">
-                    <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
-                        <p className="text-sm font-semibold text-slate-800">
+                <div className="rounded-2xl border border-slate-200/60 bg-white/70 dark:bg-slate-900/50 overflow-hidden">
+                    <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-slate-800">
+                        <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
                             {selectedGroupId === "all" ? `All Expiry Items (${detailItems.length})` : `${GROUP_META[selectedGroupId]?.label || selectedGroupId} — ${detailItems.length} items`}
                         </p>
-                        <button onClick={clearSelection} className="h-6 w-6 flex items-center justify-center rounded-md hover:bg-slate-100 text-slate-400 hover:text-slate-600">
+                        <button onClick={clearSelection} className="h-6 w-6 flex items-center justify-center rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600">
                             <X className="h-3.5 w-3.5" />
                         </button>
                     </div>
 
-                    <div className="overflow-x-auto">
+                    {/* ── Mobile card list (< md) ── */}
+                    <div className="block md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                        {detailItems.map((item, idx) => {
+                            const urgency = URGENCY_CONFIG[item.urgency] || URGENCY_CONFIG.upcoming;
+                            const expDate = item.expiry && isValid(new Date(item.expiry)) ? format(new Date(item.expiry), "dd MMM yyyy") : "-";
+                            const daysLabel = item.daysLeft < 0 ? `${Math.abs(item.daysLeft)}d ago` : `${item.daysLeft}d`;
+                            return (
+                                <div key={`${item.id}-${idx}`} className="p-4 space-y-1.5 hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors">
+                                    <div className="flex items-start justify-between gap-2">
+                                        <div>
+                                            <p className="font-semibold text-slate-800 dark:text-slate-200 text-sm">{item.name}</p>
+                                            {item.subLabel && <p className="text-xs text-slate-400">{item.subLabel}</p>}
+                                        </div>
+                                        <span className={cn("inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium border shrink-0", urgency.className)}>
+                                            {urgency.label}
+                                        </span>
+                                    </div>
+                                    <div className="flex items-center gap-3 flex-wrap">
+                                        <span className="font-mono text-xs text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">{item.code}</span>
+                                        {selectedGroupId === "all" && <span className="text-xs text-slate-500">{item.type}</span>}
+                                        <span className="text-xs text-slate-500">{expDate}</span>
+                                        <span className={cn("font-semibold text-xs", item.urgency === "expired" ? "text-red-600" : item.urgency === "critical" ? "text-orange-600" : item.urgency === "warning" ? "text-amber-600" : "text-blue-600")}>
+                                            {daysLabel}
+                                        </span>
+                                    </div>
+                                    <Link href={item.href} className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+                                        Open <ArrowRight className="h-3 w-3" />
+                                    </Link>
+                                </div>
+                            );
+                        })}
+                    </div>
+
+                    {/* ── Desktop table (≥ md) ── */}
+                    <div className="hidden md:block overflow-x-auto">
                         <table className="w-full text-sm">
                             <thead>
-                                <tr className="bg-slate-50/80">
+                                <tr className="bg-slate-50/80 dark:bg-slate-900/30">
                                     <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase">Code</th>
                                     <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase">Name / Description</th>
                                     {selectedGroupId === "all" && <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase">Type</th>}
@@ -126,21 +160,21 @@ export function ExpiryOverview() {
                                     <th className="text-right px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase">View</th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-slate-100">
+                            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                                 {detailItems.map((item, idx) => {
                                     const urgency = URGENCY_CONFIG[item.urgency] || URGENCY_CONFIG.upcoming;
                                     const expDate = item.expiry && isValid(new Date(item.expiry)) ? format(new Date(item.expiry), "dd MMM yyyy") : "-";
                                     const daysLabel = item.daysLeft < 0 ? `${Math.abs(item.daysLeft)}d ago` : `${item.daysLeft}d`;
 
                                     return (
-                                        <tr key={`${item.id}-${idx}`} className="hover:bg-slate-50/80 transition-colors">
-                                            <td className="px-4 py-3 font-mono text-xs text-slate-600 font-medium">{item.code}</td>
+                                        <tr key={`${item.id}-${idx}`} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors">
+                                            <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400 font-medium">{item.code}</td>
                                             <td className="px-4 py-3">
-                                                <p className="font-medium text-slate-800 text-sm">{item.name}</p>
+                                                <p className="font-medium text-slate-800 dark:text-slate-200 text-sm">{item.name}</p>
                                                 {item.subLabel && <p className="text-xs text-slate-400">{item.subLabel}</p>}
                                             </td>
                                             {selectedGroupId === "all" && <td className="px-4 py-3 text-xs text-slate-500">{item.type}</td>}
-                                            <td className="px-4 py-3 text-sm text-slate-600">{expDate}</td>
+                                            <td className="px-4 py-3 text-sm text-slate-600 dark:text-slate-400">{expDate}</td>
                                             <td className="px-4 py-3">
                                                 <span className={cn("font-semibold text-sm", item.urgency === "expired" ? "text-red-600" : item.urgency === "critical" ? "text-orange-600" : item.urgency === "warning" ? "text-amber-600" : "text-blue-600")}>
                                                     {daysLabel}

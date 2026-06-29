@@ -1,6 +1,6 @@
 "use client";
 import { truncateString } from "@/app/lib/utils";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Edit, Trash2, LockOpen, ShieldCheck } from "lucide-react";
 import { Button } from "@/app/Components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, } from "@/app/Components/ui/table";
@@ -82,6 +82,7 @@ export function UserList({ onEdit }) {
         setUnlockingUserId(user.id);
         unlockUserMutation(user.id);
     };
+
     if (permsLoading) {
         return <div className="p-4 text-muted-foreground">Loading permissions...</div>;
     }
@@ -91,72 +92,169 @@ export function UserList({ onEdit }) {
     const total = users.length;
     const start = (page - 1) * pageSize;
     const paginated = users.slice(start, start + pageSize);
-    return (<div className="rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden">
-        <Table>
-            <TableHeader className="bg-slate-50/50 dark:bg-slate-900/50 hover:bg-slate-50/70 dark:hover:bg-slate-900/70">
-                <TableRow className="hover:bg-transparent border-slate-200/60 dark:border-slate-800/60">
-                    <TableHead className="h-10">Name</TableHead>
-                    <TableHead className="h-10">Email</TableHead>
-                    <TableHead className="h-10">Phone</TableHead>
-                    <TableHead className="h-10">Role</TableHead>
-                    <TableHead className="h-10">Status</TableHead>
-                    <TableHead className="h-10">Security</TableHead>
-                    <TableHead className="h-10">Last Login</TableHead>
-                    <TableHead className="h-10 text-right">Actions</TableHead>
-                </TableRow>
-            </TableHeader>
-            <TableBody>
-                {loading ? (<TableRow><TableCell colSpan={8} className="text-center py-4">Loading...</TableCell></TableRow>) : users.length === 0 ? (<TableRow><TableCell colSpan={8} className="text-center py-4 text-muted-foreground">No users found.</TableCell></TableRow>) : (paginated.map((user) => (<TableRow key={user.id} className="group hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60 transition-colors">
-                    <TableCell className="font-medium">
-                        <Link href={`/users/${user.id}/edit`} className="hover:underline text-primary" title={user.name}>
-                            {truncateString(user.name, 20)}
-                        </Link>
-                    </TableCell>
-                    <TableCell title={user.email}>{truncateString(user.email, 20)}</TableCell>
-                    <TableCell>{user.phone || "-"}</TableCell>
-                    <TableCell title={user.role?.name}>{truncateString(user.role?.name, 20) || "N/A"}</TableCell>
-                    <TableCell>
-                        <Badge variant={user.status === "ACTIVE" ? "default" : "secondary"} className={user.status === "ACTIVE" ? "bg-green-600 hover:bg-green-700" : ""}>
-                            {user.status}
-                        </Badge>
-                    </TableCell>
-                    <TableCell>
-                        <div className="flex flex-wrap gap-2 justify-end md:justify-start">
-                            {user.isSystem ? (
-                                <Badge variant="default" className="bg-purple-600 hover:bg-purple-700 flex items-center gap-1">
-                                    <ShieldCheck className="h-3 w-3" />
-                                    Protected
-                                </Badge>
-                            ) : user.isLocked ? (
-                                <Badge variant="destructive">Locked</Badge>
-                            ) : user.mustChangePassword ? (
-                                <Badge variant="outline">Password change required</Badge>
-                            ) : (
-                                <Badge variant="outline">Normal</Badge>
-                            )}
+
+    return (<div className="rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden bg-white/50 dark:bg-slate-900/50">
+        {/* ── Mobile View (< md) ── */}
+        <div className="block md:hidden space-y-3 p-4">
+            {loading ? (
+                <div className="py-12 text-center text-muted-foreground text-sm bg-white/50 dark:bg-slate-900/50 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
+                    Loading...
+                </div>
+            ) : users.length === 0 ? (
+                <div className="py-12 text-center text-muted-foreground text-sm bg-white/50 dark:bg-slate-900/50 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
+                    No users found.
+                </div>
+            ) : (
+                paginated.map((user) => (
+                    <div
+                        key={user.id}
+                        className="rounded-xl border border-slate-200/60 dark:border-slate-800/60 bg-white/70 dark:bg-slate-900/70 p-4 space-y-3 hover:shadow-sm transition-shadow"
+                    >
+                        {/* Header row */}
+                        <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                                <div className="font-semibold text-slate-900 dark:text-slate-100 text-sm truncate">
+                                    {user.name}
+                                </div>
+                                <div className="text-xs text-muted-foreground mt-0.5 truncate">
+                                    {user.email}
+                                </div>
+                            </div>
+                            <Badge variant={user.status === "ACTIVE" ? "default" : "secondary"} className={user.status === "ACTIVE" ? "bg-green-600 hover:bg-green-700" : ""}>
+                                {user.status}
+                            </Badge>
                         </div>
-                    </TableCell>
-                    <TableCell>
-                        {user.lastLogin ? new Date(user.lastLogin).toLocaleDateString() : "Never"}
-                    </TableCell>
-                    <TableCell className="text-right">
-                        <div className="flex justify-end gap-2">
-                            {canEdit && (<Button variant="ghost" size="icon" onClick={() => onEdit(user)}>
-                                <Edit className="h-4 w-4" />
-                            </Button>)}
-                            {user.canUnlock && (
-                                <Button variant="ghost" size="icon" onClick={() => unlockUser(user)} disabled={unlockingUserId === user.id} title="Unlock user">
-                                    <LockOpen className="h-4 w-4 text-amber-600" />
+
+                        {/* Details */}
+                        <div className="space-y-1.5 text-xs text-slate-650 dark:text-slate-400">
+                            <div>
+                                <span className="text-muted-foreground">Phone:</span>{" "}
+                                <span className="font-medium text-slate-800 dark:text-slate-200">{user.phone || "—"}</span>
+                            </div>
+                            <div>
+                                <span className="text-muted-foreground">Role:</span>{" "}
+                                <span className="font-semibold text-slate-800 dark:text-slate-200">{user.role?.name || "N/A"}</span>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5 pt-1">
+                                {user.isSystem ? (
+                                    <Badge variant="default" className="bg-purple-600 hover:bg-purple-700 flex items-center gap-1 text-[10px] py-0 px-1.5">
+                                        <ShieldCheck className="h-3 w-3" /> Protected
+                                    </Badge>
+                                ) : user.isLocked ? (
+                                    <Badge variant="destructive" className="text-[10px] py-0 px-1.5">Locked</Badge>
+                                ) : user.mustChangePassword ? (
+                                    <Badge variant="outline" className="text-[10px] py-0 px-1.5">Password change required</Badge>
+                                ) : (
+                                    <Badge variant="outline" className="text-[10px] py-0 px-1.5">Normal</Badge>
+                                )}
+                            </div>
+                            <div className="text-[10px] text-muted-foreground pt-1 border-t border-slate-100 dark:border-slate-800 mt-2">
+                                Last login: {user.lastLogin ? new Date(user.lastLogin).toLocaleDateString() : "Never"}
+                            </div>
+                        </div>
+
+                        {/* Actions row */}
+                        <div className="flex items-center justify-end gap-1.5 pt-1.5 border-t border-slate-100 dark:border-slate-800">
+                            {canEdit && (
+                                <Button variant="ghost" size="sm" onClick={() => onEdit(user)} className="h-8 text-xs px-2">
+                                    <Edit className="h-3.5 w-3.5 mr-1" /> Edit
                                 </Button>
                             )}
-                            {canDelete && !user.isSystem && !user.isPrimaryTenantUser && (<Button variant="ghost" size="icon" onClick={() => setUserToDelete(user.id)}>
-                                <Trash2 className="h-4 w-4 text-red-500" />
-                            </Button>)}
+                            {user.canUnlock && (
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => unlockUser(user)}
+                                    disabled={unlockingUserId === user.id}
+                                    className="h-8 text-xs px-2 text-amber-600 hover:text-amber-700 hover:bg-amber-50"
+                                >
+                                    <LockOpen className="h-3.5 w-3.5 mr-1" /> Unlock
+                                </Button>
+                            )}
+                            {canDelete && !user.isSystem && !user.isPrimaryTenantUser && (
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-8 text-xs px-2 text-red-500 hover:text-red-600 hover:bg-red-50"
+                                    onClick={() => setUserToDelete(user.id)}
+                                >
+                                    <Trash2 className="h-3.5 w-3.5 mr-1" /> Delete
+                                </Button>
+                            )}
                         </div>
-                    </TableCell>
-                </TableRow>)))}
-            </TableBody>
-        </Table>
+                    </div>
+                ))
+            )}
+        </div>
+
+        {/* ── Desktop View (≥ md) ── */}
+        <div className="hidden md:block">
+            <Table>
+                <TableHeader className="bg-slate-50/50 dark:bg-slate-900/50 hover:bg-slate-50/70 dark:hover:bg-slate-900/70">
+                    <TableRow className="hover:bg-transparent border-slate-200/60 dark:border-slate-800/60">
+                        <TableHead className="h-10">Name</TableHead>
+                        <TableHead className="h-10">Email</TableHead>
+                        <TableHead className="h-10">Phone</TableHead>
+                        <TableHead className="h-10">Role</TableHead>
+                        <TableHead className="h-10">Status</TableHead>
+                        <TableHead className="h-10">Security</TableHead>
+                        <TableHead className="h-10">Last Login</TableHead>
+                        <TableHead className="h-10 text-right">Actions</TableHead>
+                    </TableRow>
+                </TableHeader>
+                <TableBody>
+                    {loading ? (<TableRow><TableCell colSpan={8} className="text-center py-4">Loading...</TableCell></TableRow>) : users.length === 0 ? (<TableRow><TableCell colSpan={8} className="text-center py-4 text-muted-foreground">No users found.</TableCell></TableRow>) : (paginated.map((user) => (<TableRow key={user.id} className="group hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60 transition-colors">
+                        <TableCell className="font-medium">
+                            <Link href={`/users/${user.id}/edit`} className="hover:underline text-primary" title={user.name}>
+                                {truncateString(user.name, 20)}
+                            </Link>
+                        </TableCell>
+                        <TableCell title={user.email}>{truncateString(user.email, 20)}</TableCell>
+                        <TableCell>{user.phone || "-"}</TableCell>
+                        <TableCell title={user.role?.name}>{truncateString(user.role?.name, 20) || "N/A"}</TableCell>
+                        <TableCell>
+                            <Badge variant={user.status === "ACTIVE" ? "default" : "secondary"} className={user.status === "ACTIVE" ? "bg-green-600 hover:bg-green-700" : ""}>
+                                {user.status}
+                            </Badge>
+                        </TableCell>
+                        <TableCell>
+                            <div className="flex flex-wrap gap-2 justify-end md:justify-start">
+                                {user.isSystem ? (
+                                    <Badge variant="default" className="bg-purple-600 hover:bg-purple-700 flex items-center gap-1">
+                                        <ShieldCheck className="h-3 w-3" />
+                                        Protected
+                                    </Badge>
+                                ) : user.isLocked ? (
+                                    <Badge variant="destructive">Locked</Badge>
+                                ) : user.mustChangePassword ? (
+                                    <Badge variant="outline">Password change required</Badge>
+                                ) : (
+                                    <Badge variant="outline">Normal</Badge>
+                                )}
+                            </div>
+                        </TableCell>
+                        <TableCell>
+                            {user.lastLogin ? new Date(user.lastLogin).toLocaleDateString() : "Never"}
+                        </TableCell>
+                        <TableCell className="text-right">
+                            <div className="flex justify-end gap-2">
+                                {canEdit && (<Button variant="ghost" size="icon" onClick={() => onEdit(user)}>
+                                    <Edit className="h-4 w-4" />
+                                </Button>)}
+                                {user.canUnlock && (
+                                    <Button variant="ghost" size="icon" onClick={() => unlockUser(user)} disabled={unlockingUserId === user.id} title="Unlock user">
+                                        <LockOpen className="h-4 w-4 text-amber-600" />
+                                    </Button>
+                                )}
+                                {canDelete && !user.isSystem && !user.isPrimaryTenantUser && (<Button variant="ghost" size="icon" onClick={() => setUserToDelete(user.id)}>
+                                    <Trash2 className="h-4 w-4 text-red-500" />
+                                </Button>)}
+                            </div>
+                        </TableCell>
+                    </TableRow>)))}
+                </TableBody>
+            </Table>
+        </div>
         <div className="p-3">
             <PaginationControls page={page} pageSize={pageSize} total={total} onPageChange={setPage} onPageSizeChange={setPageSize} />
         </div>

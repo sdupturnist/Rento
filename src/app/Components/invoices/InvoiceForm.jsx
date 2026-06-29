@@ -464,7 +464,7 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
                                 </FormItem>
                             )}/>
 
-                            <div className="grid grid-cols-2 gap-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 <FormField control={form.control} name="date" render={({ field }) => (
                                     <FormItem className="flex flex-col">
                                         <FormLabel>Invoice Date <span className="text-red-500">*</span></FormLabel>

@@ -67,7 +67,7 @@ export function DashboardKPIs({ metrics }) {
     ];
     return (
         <TooltipProvider delayDuration={100}>
-            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 animate-slide-up-fade" style={{ animationDelay: "0ms" }}>
+            <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6 animate-slide-up-fade" style={{ animationDelay: "0ms" }}>
                 {kpiItems.map((item, index) => (<Card key={index} className="backdrop-blur-sm bg-white/80 dark:bg-slate-800/60 border-slate-200/60 dark:border-slate-700/50 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 group">
                     <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                         <div className="flex items-center gap-1">

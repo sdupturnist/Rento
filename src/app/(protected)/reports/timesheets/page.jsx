@@ -168,7 +168,7 @@ export default function TimesheetsReportPage() {
                                         <TableCell colSpan={8} className="h-24 text-center">No timesheets found.</TableCell>
                                     </TableRow>) : (timesheets.map((ts) => (<TableRow key={ts.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60">
                                             <TableCell>#{ts.id}</TableCell>
-                                            <TableCell className="max-w-[200px] truncate">{ts.customer.companyName}</TableCell>
+                                            <TableCell className="max-w-[200px] truncate">{ts.customer?.companyName || "—"}</TableCell>
                                             <TableCell className="max-w-[200px] truncate">{ts.project?.name || "-"}</TableCell>
                                             <TableCell className="text-center font-medium">{ts.totalVehicles}</TableCell>
                                             <TableCell className="text-center font-medium">{ts.totalOperators}</TableCell>

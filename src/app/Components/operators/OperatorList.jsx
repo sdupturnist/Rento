@@ -1,7 +1,7 @@
 "use client";
 import { truncateString } from "@/app/lib/utils";
 import { useState } from "react";
-import { Edit, Trash2, Search, Filter, Eye } from "lucide-react";
+import { Edit, Trash2, Search, Filter, Eye, User } from "lucide-react";
 import { Button } from "@/app/Components/ui/button";
 import { Input } from "@/app/Components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, } from "@/app/Components/ui/card";
@@ -116,11 +116,84 @@ export function OperatorList({ currencySymbol = "$" }) {
                     }}
                 >
                     <Filter className="h-4 w-4" />
-                    Clear
+                    <span className="hidden sm:inline ml-1.5">Clear</span>
                 </Button>
             </div>
 
-            <div className="rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden">
+            {/* ── Mobile card list (< md) ── */}
+            <div className="block md:hidden space-y-3">
+                {loading ? (
+                    <div className="py-12 text-center text-muted-foreground text-sm">Loading...</div>
+                ) : operators.length === 0 ? (
+                    <div className="py-12 text-center text-muted-foreground text-sm">No operators found.</div>
+                ) : operators.map((op) => (
+                    <div
+                        key={op.id}
+                        className="rounded-xl border border-slate-200/60 dark:border-slate-800/60 bg-white/70 dark:bg-slate-900/70 p-4 space-y-3 hover:shadow-sm transition-shadow"
+                    >
+                        {/* Header row */}
+                        <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                                <Link href={`/operators/${op.id}`} className="font-semibold text-primary hover:underline text-sm">
+                                    {op.name}
+                                </Link>
+                                <div className="text-xs text-muted-foreground mt-0.5 font-mono">
+                                    {op.operatorCode || `OPR-${op.id}`}
+                                </div>
+                            </div>
+                            <StatusBadge status={op.status} />
+                        </div>
+
+                        {/* Details row */}
+                        <div className="flex items-center gap-2 flex-wrap text-xs text-slate-600 dark:text-slate-400">
+                            {op.phoneNumber && (
+                                <span className="bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded">
+                                    {op.phoneCountryCode ? (op.phoneCountryCode.startsWith('+') ? '' : '+') + op.phoneCountryCode + ' ' : ''}{op.phoneNumber}
+                                </span>
+                            )}
+                            {op.licenseType?.name && (
+                                <span className="bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded" title={op.licenseType.name}>
+                                    Lic: {truncateString(op.licenseType.name, 15)}
+                                </span>
+                            )}
+                            <span className="font-medium text-slate-950 dark:text-slate-100">
+                                <CurrencySymbol symbol={currencySymbol} /> {Number(op.hourlyRate).toFixed(2)}/hr
+                            </span>
+                        </div>
+
+                        {/* Actions row */}
+                        <div className="flex items-center justify-end gap-1 pt-1 border-t border-slate-100 dark:border-slate-800">
+                            {canView && (
+                                <Button variant="ghost" size="sm" asChild className="h-8 text-xs px-2.5">
+                                    <Link href={`/operators/${op.id}`}>
+                                        <Eye className="h-3.5 w-3.5 mr-1" /> View
+                                    </Link>
+                                </Button>
+                            )}
+                            {canEdit && (
+                                <Button variant="ghost" size="sm" asChild className="h-8 text-xs px-2.5">
+                                    <Link href={`/operators/${op.id}/edit`}>
+                                        <Edit className="h-3.5 w-3.5 mr-1" /> Edit
+                                    </Link>
+                                </Button>
+                            )}
+                            {canDelete && (
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-8 text-xs px-2.5 text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
+                                    onClick={() => setOperatorToDelete(op.id)}
+                                >
+                                    <Trash2 className="h-3.5 w-3.5 mr-1" /> Delete
+                                </Button>
+                            )}
+                        </div>
+                    </div>
+                ))}
+            </div>
+
+            {/* ── Desktop table (≥ md) ── */}
+            <div className="hidden md:block rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden">
                 <Table>
                     <TableHeader className="bg-slate-50/50 dark:bg-slate-900/50 hover:bg-slate-50/70 dark:hover:bg-slate-900/70">
                         <TableRow className="hover:bg-transparent border-slate-200/60 dark:border-slate-800/60">

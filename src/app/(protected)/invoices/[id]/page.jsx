@@ -69,16 +69,16 @@ export default async function InvoiceViewPage({ params }) {
     const companySettings = (await dbTenant("SELECT * FROM `company_settings` LIMIT 1"))[0][0] || { companyName: "My Company" };
     const branding = (await dbTenant("SELECT * FROM `branding_settings` LIMIT 1"))[0][0] || { appName: "RentERP" };
     return (<div className="flex-1 space-y-4 pt-6">
-            <div className="flex items-center justify-between print:hidden">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 print:hidden">
                 <div className="flex items-center space-x-2">
                     <Button variant="ghost" size="icon" asChild>
                         <Link href="/invoices">
                             <ArrowLeft className="h-4 w-4"/>
                         </Link>
                     </Button>
-                    <h2 className="text-3xl font-bold tracking-tight">Invoice Details</h2>
+                    <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">Invoice Details</h2>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                     {canEdit && (
                         <Button asChild variant="outline" size="sm">
                             <Link href={`/invoices/${invoice.id}/edit`} className="flex items-center gap-2">
@@ -92,8 +92,10 @@ export default async function InvoiceViewPage({ params }) {
             </div>
 
             <div className="space-y-6 print:space-y-0">
-                <div className="bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm border border-slate-200/60 dark:border-slate-800/60 rounded-2xl shadow-sm overflow-hidden print:w-full">
-                    <InvoiceTemplate invoice={invoice} settings={settings} companySettings={companySettings} branding={branding}/>
+                <div className="bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm border border-slate-200/60 dark:border-slate-800/60 rounded-2xl shadow-sm overflow-x-auto print:overflow-visible print:w-full">
+                    <div className="min-w-[768px] sm:min-w-0">
+                        <InvoiceTemplate invoice={invoice} settings={settings} companySettings={companySettings} branding={branding}/>
+                    </div>
                 </div>
                 <div className="w-full print:hidden space-y-4">
                     <InvoiceReadOnlyDetails invoice={invoice} />

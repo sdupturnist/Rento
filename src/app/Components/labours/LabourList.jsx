@@ -107,7 +107,80 @@ export function LabourList({ currencySymbol = "AED" }) {
                         </Button>
                     </div>
 
-                    <div className="rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden">
+                    {/* ── Mobile card list (< md) ── */}
+                    <div className="block md:hidden space-y-3">
+                        {isLoading ? (
+                            <div className="py-12 text-center text-muted-foreground text-sm">Loading...</div>
+                        ) : labours.length === 0 ? (
+                            <div className="py-12 text-center text-muted-foreground text-sm">No labour types found.</div>
+                        ) : labours.map((l) => (
+                            <div
+                                key={l.id}
+                                className="rounded-xl border border-slate-200/60 dark:border-slate-800/60 bg-white/70 dark:bg-slate-900/70 p-4 space-y-3 hover:shadow-sm transition-shadow"
+                            >
+                                {/* Header row */}
+                                <div className="flex items-start justify-between gap-2">
+                                    <div className="min-w-0">
+                                        <div className="font-semibold text-slate-900 dark:text-slate-100 text-sm">
+                                            {l.labourType}
+                                        </div>
+                                        <div className="text-xs text-muted-foreground mt-0.5 font-mono">
+                                            {l.labourCode || `LAB-${l.id}`}
+                                        </div>
+                                    </div>
+                                    <StatusBadge status={l.status} />
+                                </div>
+
+                                {/* Quantities block */}
+                                <div className="grid grid-cols-3 gap-2 py-1 px-2.5 bg-slate-50 dark:bg-slate-850 rounded-lg text-center text-xs">
+                                    <div>
+                                        <div className="text-muted-foreground mb-0.5">Total</div>
+                                        <div className="font-semibold text-slate-800 dark:text-slate-200">{Number(l.totalQuantity).toFixed(0)}</div>
+                                    </div>
+                                    <div>
+                                        <div className="text-muted-foreground mb-0.5">Allocated</div>
+                                        <div className="font-semibold text-amber-600 dark:text-amber-400">{Number(l.allocatedQty).toFixed(0)}</div>
+                                    </div>
+                                    <div>
+                                        <div className="text-muted-foreground mb-0.5">Available</div>
+                                        <div className="font-semibold text-green-600 dark:text-green-400">{Number(l.availableQty).toFixed(0)}</div>
+                                    </div>
+                                </div>
+
+                                {/* Cost & Actions row */}
+                                <div className="flex items-center justify-between pt-1 border-t border-slate-100 dark:border-slate-800">
+                                    <div className="text-xs text-slate-600 dark:text-slate-400">
+                                        Cost: <span className="font-medium text-slate-900 dark:text-slate-100"><CurrencySymbol symbol={currencySymbol} /> {Number(l.costPerDay).toFixed(2)}/day</span>
+                                    </div>
+                                    <div className="flex items-center gap-1">
+                                        <Button variant="ghost" size="sm" asChild className="h-8 text-xs px-2.5">
+                                            <Link href={`/labours/${l.id}`}>
+                                                <Eye className="h-3.5 w-3.5 mr-1" /> View
+                                            </Link>
+                                        </Button>
+                                        {canEdit && (
+                                            <Button variant="ghost" size="sm" className="h-8 text-xs px-2.5" onClick={() => { setEditingLabour(l); setFormOpen(true); }}>
+                                                <Edit className="h-3.5 w-3.5 mr-1" /> Edit
+                                            </Button>
+                                        )}
+                                        {canDelete && (
+                                            <Button
+                                                variant="ghost"
+                                                size="sm"
+                                                className="h-8 text-xs px-2.5 text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
+                                                onClick={() => setLabourToDelete(l.id)}
+                                            >
+                                                <Trash2 className="h-3.5 w-3.5 mr-1" /> Delete
+                                            </Button>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+
+                    {/* ── Desktop table (≥ md) ── */}
+                    <div className="hidden md:block rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden">
                         <Table>
                             <TableHeader className="bg-slate-50/50 dark:bg-slate-900/50">
                                 <TableRow className="hover:bg-transparent border-slate-200/60 dark:border-slate-800/60">
