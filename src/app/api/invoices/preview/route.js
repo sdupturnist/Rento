@@ -142,7 +142,9 @@ export async function GET(request) {
             g.totalAmount += Number(line.calculatedAmount || 0);
 
             const dVal = new Date(line.date);
-            const dateStr = !isNaN(dVal.getTime()) ? dVal.toISOString().slice(0, 10) : "";
+            const dateStr = !isNaN(dVal.getTime())
+                ? `${dVal.getFullYear()}-${String(dVal.getMonth() + 1).padStart(2, '0')}-${String(dVal.getDate()).padStart(2, '0')}`
+                : "";
             if (dateStr) {
                 g.dates.add(dateStr);
             }

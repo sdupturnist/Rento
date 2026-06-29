@@ -19,6 +19,7 @@
 
 import fs from "fs/promises";
 import path from "path";
+import { toLocalDateStr } from "@/app/lib/date-utils";
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 500;
@@ -34,7 +35,7 @@ function parseLineSafe(line) {
 }
 
 function dayIso(date) {
-    return date.toISOString().slice(0, 10);
+    return toLocalDateStr(date);
 }
 
 function listDayFiles(directory, fromIso, toIso) {

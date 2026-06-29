@@ -37,7 +37,9 @@ function applyViewMode(lines, mode) {
 
         for (const line of lines) {
             const dVal = new Date(line.date);
-            const dateStr = !isNaN(dVal.getTime()) ? dVal.toISOString().slice(0, 10) : "";
+            const dateStr = !isNaN(dVal.getTime())
+                ? `${dVal.getFullYear()}-${String(dVal.getMonth() + 1).padStart(2, '0')}-${String(dVal.getDate()).padStart(2, '0')}`
+                : "";
             const bt = line.blockType || "VEHICLE";
 
             if (bt === "VEHICLE") {
@@ -50,7 +52,9 @@ function applyViewMode(lines, mode) {
 
         for (const line of remainingLines) {
             const dVal = new Date(line.date);
-            const dateStr = !isNaN(dVal.getTime()) ? dVal.toISOString().slice(0, 10) : "";
+            const dateStr = !isNaN(dVal.getTime())
+                ? `${dVal.getFullYear()}-${String(dVal.getMonth() + 1).padStart(2, '0')}-${String(dVal.getDate()).padStart(2, '0')}`
+                : "";
             const bt = line.blockType || "VEHICLE";
 
             if (bt === "OPERATOR" && line.vehicleId) {
@@ -559,22 +563,56 @@ export function TimesheetDetail({ timesheet }) {
             <CardContent>
                 <Table>
                     <TableHeader>
-                        <TableRow>
-                            <TableHead>Date</TableHead>
-                            <TableHead>Type</TableHead>
-                            <TableHead>Resource</TableHead>
-                            <TableHead>Operator</TableHead>
-                            <TableHead className="text-right">Normal</TableHead>
-                            <TableHead className="text-right">OT</TableHead>
-                            <TableHead className="text-right">Hol</TableHead>
-                            <TableHead className="text-right">Qty</TableHead>
-                            <TableHead className="text-right font-bold">Total</TableHead>
-                        </TableRow>
+                        {viewMode === "GROUP_BY_DETOUR" ? (
+                            <TableRow>
+                                <TableHead>Date</TableHead>
+                                <TableHead>Description</TableHead>
+                                <TableHead>Type</TableHead>
+                                <TableHead className="text-right">Normal</TableHead>
+                                <TableHead className="text-right">OT</TableHead>
+                                <TableHead className="text-right">Hol</TableHead>
+                                <TableHead className="text-right font-bold">Days</TableHead>
+                            </TableRow>
+                        ) : (
+                            <TableRow>
+                                <TableHead>Date</TableHead>
+                                <TableHead>Type</TableHead>
+                                <TableHead>Resource</TableHead>
+                                <TableHead>Operator</TableHead>
+                                <TableHead className="text-right">Normal</TableHead>
+                                <TableHead className="text-right">OT</TableHead>
+                                <TableHead className="text-right">Hol</TableHead>
+                                <TableHead className="text-right">Qty</TableHead>
+                                <TableHead className="text-right font-bold">Total</TableHead>
+                            </TableRow>
+                        )}
                     </TableHeader>
                     <TableBody>
                         {viewedLines.map((line, idx) => {
                             const blockType = line.blockType || "VEHICLE";
                             const isQtyBased = blockType === "MATERIAL" || blockType === "LABOUR";
+                            if (viewMode === "GROUP_BY_DETOUR") {
+                                const daysCount = new Set(line._dates).size || 1;
+                                return (
+                                    <TableRow key={line.id ?? idx}>
+                                        <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
+                                            {line._dateLabel}
+                                        </TableCell>
+                                        <TableCell className="text-sm font-medium">
+                                            {line.detourTemplateName || "Detour Service"}
+                                        </TableCell>
+                                        <TableCell>
+                                            <Badge variant="outline" className="text-[10px] px-1 h-5 font-normal">
+                                                DETOUR
+                                            </Badge>
+                                        </TableCell>
+                                        <TableCell className="text-right text-sm">—</TableCell>
+                                        <TableCell className="text-right text-sm">—</TableCell>
+                                        <TableCell className="text-right text-sm">—</TableCell>
+                                        <TableCell className="text-right font-bold text-sm">{daysCount}</TableCell>
+                                    </TableRow>
+                                );
+                            }
                             return (
                                 <TableRow key={line.id ?? idx}>
                                     <TableCell className="text-xs text-muted-foreground whitespace-nowrap">

@@ -112,7 +112,7 @@ export async function POST(_, { params }) {
                         if (l.blockType === "OPERATOR" && l.vehicleId) return sum;
                         return sum + Number(l.totalHours || 0);
                     }, 0),
-                    totalVehicles: new Set(formattedLines.map((l) => l.vehicleId)).size,
+                    totalVehicles: new Set(formattedLines.map((l) => l.vehicleId).filter(Boolean)).size,
                     totalOperators: new Set(formattedLines.map((l) => l.operatorId).filter(Boolean)).size,
                     companySettings,
                     branding,

@@ -4,12 +4,30 @@ import { getSession } from "@/app/lib/auth";
 
 function generateDateSet(startDate, endDate) {
     const set = new Set();
-    const cur = new Date(startDate);
-    cur.setHours(0, 0, 0, 0);
-    const end = new Date(endDate);
-    end.setHours(0, 0, 0, 0);
+    
+    // Parse start date safely to local midnight
+    let cur;
+    if (startDate instanceof Date) {
+        cur = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate(), 0, 0, 0, 0);
+    } else {
+        const [y, m, d] = String(startDate).split('T')[0].split('-').map(Number);
+        cur = new Date(y, m - 1, d, 0, 0, 0, 0);
+    }
+
+    // Parse end date safely to local midnight
+    let end;
+    if (endDate instanceof Date) {
+        end = new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate(), 0, 0, 0, 0);
+    } else {
+        const [y, m, d] = String(endDate).split('T')[0].split('-').map(Number);
+        end = new Date(y, m - 1, d, 0, 0, 0, 0);
+    }
+
     while (cur <= end) {
-        set.add(cur.toISOString().slice(0, 10));
+        const yyyy = cur.getFullYear();
+        const mm = String(cur.getMonth() + 1).padStart(2, '0');
+        const dd = String(cur.getDate()).padStart(2, '0');
+        set.add(`${yyyy}-${mm}-${dd}`);
         cur.setDate(cur.getDate() + 1);
     }
     return set;

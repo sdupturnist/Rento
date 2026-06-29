@@ -78,7 +78,9 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
     for (const log of logs) {
         const blockType = log.blockType || "VEHICLE";
         const d = new Date(log.date);
-        const dateStr = !isNaN(d.getTime()) ? d.toISOString().slice(0, 10) : "";
+        const dateStr = !isNaN(d.getTime())
+            ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+            : "";
 
         if (blockType === "VEHICLE" && log.operatorId) {
             // 1. Process Vehicle Part (Dry Rent)

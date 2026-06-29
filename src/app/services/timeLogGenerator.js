@@ -1,5 +1,6 @@
 import { dbTenant, withTenantTransaction } from "@/app/lib/db";
 import { format } from "date-fns";
+import { toLocalDateStr } from "@/app/lib/date-utils";
 
 export async function generateDailyTimeLogs(params = new Date()) {
     const isManualTrigger = typeof params === "object" && "assignmentId" in params;
@@ -69,8 +70,8 @@ export async function generateDailyTimeLogs(params = new Date()) {
                 // DETOUR parent blocks generate no DTL — children handle their own
                 if (blockType === "DETOUR") continue;
 
-                const blockStartStr = block.startDate.toISOString ? block.startDate.toISOString().split("T")[0] : String(block.startDate).split("T")[0];
-                const blockEndStr = block.endDate.toISOString ? block.endDate.toISOString().split("T")[0] : String(block.endDate).split("T")[0];
+                const blockStartStr = toLocalDateStr(block.startDate);
+                const blockEndStr = toLocalDateStr(block.endDate);
 
                 if (targetDateStr < blockStartStr || targetDateStr > blockEndStr) continue;
 

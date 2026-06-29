@@ -20,6 +20,7 @@
 
 import path from "path";
 import { getScopedDir, getDbScope } from "@/app/lib/file-storage";
+import { toLocalDateStr } from "@/app/lib/date-utils";
 
 // Reserved log subfolder names. Never serve these via the upload-serve route.
 export const LOG_SUBFOLDERS = Object.freeze({
@@ -67,7 +68,7 @@ function sanitizeId(entityId) {
 }
 
 function dailyFileName(date = new Date()) {
-    const iso = date.toISOString().slice(0, 10);
+    const iso = toLocalDateStr(date);
     return `${iso}.jsonl`;
 }
 

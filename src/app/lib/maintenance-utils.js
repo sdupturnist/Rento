@@ -30,7 +30,9 @@ export function calculateMaintenanceStatus(startDate) {
     const d = today.getDate();
     const todayStr = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
     
-    const startStr = startDate.toISOString ? startDate.toISOString().split("T")[0] : String(startDate).split("T")[0];
+    const startStr = startDate instanceof Date
+        ? `${startDate.getFullYear()}-${String(startDate.getMonth() + 1).padStart(2, '0')}-${String(startDate.getDate()).padStart(2, '0')}`
+        : String(startDate).split("T")[0];
     
     return startStr <= todayStr ? "IN_PROGRESS" : "SCHEDULED";
 }

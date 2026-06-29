@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
+import { toLocalDateStr } from "@/app/lib/date-utils";
 
 const timeLogSchema = z.object({
     date: z.coerce.date(),
@@ -164,10 +165,10 @@ export async function POST(request) {
         if (!assignment)
             return NextResponse.json({ message: "Assignment not found" }, { status: 400 });
 
-        const logDateStr = data.date.toISOString().split("T")[0];
+        const logDateStr = toLocalDateStr(data.date);
         const normalizedDate = `${logDateStr} 00:00:00`;
-        const assignmentStartStr = assignment.startDate.toISOString ? assignment.startDate.toISOString().split("T")[0] : String(assignment.startDate).split("T")[0];
-        const assignmentEndStr = assignment.endDate.toISOString ? assignment.endDate.toISOString().split("T")[0] : String(assignment.endDate).split("T")[0];
+        const assignmentStartStr = toLocalDateStr(assignment.startDate);
+        const assignmentEndStr = toLocalDateStr(assignment.endDate);
 
         if (logDateStr < assignmentStartStr || logDateStr > assignmentEndStr) {
             return NextResponse.json({
@@ -187,8 +188,8 @@ export async function POST(request) {
         const blockType = block.blockType || "VEHICLE";
 
         // Validate that log date falls within the block's specific date range
-        const blockStartStr = block.startDate.toISOString ? block.startDate.toISOString().split("T")[0] : String(block.startDate).split("T")[0];
-        const blockEndStr = block.endDate.toISOString ? block.endDate.toISOString().split("T")[0] : String(block.endDate).split("T")[0];
+        const blockStartStr = toLocalDateStr(block.startDate);
+        const blockEndStr = toLocalDateStr(block.endDate);
 
         if (logDateStr < blockStartStr || logDateStr > blockEndStr) {
             return NextResponse.json({
@@ -321,8 +322,7 @@ export async function POST(request) {
             ]
         );
         const newId = result.insertId;
-        await logActivity("DAILYTIMELOG", newId, "CREATE", `Manual time log created for ${data.date.toISOString().split('T')[0]} - Block ID: ${data.assignmentBlockId} (${blockType})`);
-
+        await logActivity("DAILYTIMELOG", newId, "CREATE", `Manual time log created for ${toLocalDateStr(data.date)} - Block ID: ${data.assignmentBlockId} (${blockType})`);
         const [rows] = await dbTenant(`SELECT * FROM \`daily_time_logs\` WHERE id = ? LIMIT 1`, [newId]);
         return NextResponse.json(rows?.[0] || { id: newId }, { status: 201 });
     } catch (error) {

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
+import { toLocalDateStr } from "@/app/lib/date-utils";
 
 const timeLogUpdateSchema = z.object({
     date: z.coerce.date().optional(),
@@ -135,7 +136,7 @@ export async function PUT(request, { params }) {
         const fields = [];
         const values = [];
         if (data.date !== undefined) {
-            const normalizedDateStr = data.date.toISOString().split("T")[0] + " 00:00:00";
+            const normalizedDateStr = toLocalDateStr(data.date) + " 00:00:00";
             fields.push("date = ?");
             values.push(normalizedDateStr);
         }
@@ -167,7 +168,7 @@ export async function PUT(request, { params }) {
         const [updRows] = await dbTenant(`SELECT * FROM \`daily_time_logs\` WHERE id = ? LIMIT 1`, [id]);
         const updatedLog = updRows[0];
 
-        await logActivity("DAILYTIMELOG", id, "UPDATE", `Time log updated for date ${new Date(updatedLog.date).toISOString().split('T')[0]}`);
+        await logActivity("DAILYTIMELOG", id, "UPDATE", `Time log updated for date ${toLocalDateStr(updatedLog.date)}`);
         return NextResponse.json(updatedLog);
     } catch (error) {
         console.error("Error updating time log:", error);

@@ -142,7 +142,9 @@ function applyViewMode(lines, mode) {
 
         for (const line of lines) {
             const dVal = new Date(line.date);
-            const dateStr = !isNaN(dVal.getTime()) ? dVal.toISOString().slice(0, 10) : "";
+            const dateStr = !isNaN(dVal.getTime())
+                ? `${dVal.getFullYear()}-${String(dVal.getMonth() + 1).padStart(2, '0')}-${String(dVal.getDate()).padStart(2, '0')}`
+                : "";
             const bt = line.blockType || "VEHICLE";
 
             if (bt === "VEHICLE") {
@@ -155,7 +157,9 @@ function applyViewMode(lines, mode) {
 
         for (const line of remainingLines) {
             const dVal = new Date(line.date);
-            const dateStr = !isNaN(dVal.getTime()) ? dVal.toISOString().slice(0, 10) : "";
+            const dateStr = !isNaN(dVal.getTime())
+                ? `${dVal.getFullYear()}-${String(dVal.getMonth() + 1).padStart(2, '0')}-${String(dVal.getDate()).padStart(2, '0')}`
+                : "";
             const bt = line.blockType || "VEHICLE";
 
             if (bt === "OPERATOR" && line.vehicleId) {
@@ -229,7 +233,7 @@ function formatPDFRow(line, activeViewMode) {
             line.detourTemplateName || "Detour Service",
             "DETOUR",
             "-", "-", "-",
-            (line._dates?.length || 1).toString()
+            (new Set(line._dates).size || 1).toString()
         ];
     }
 
@@ -239,7 +243,7 @@ function formatPDFRow(line, activeViewMode) {
             line.detourTemplateName || line.resourceNameSnapshot || bt,
             bt,
             "-", "-", "-",
-            (line._dates?.length || line.quantity || 1).toString()
+            (new Set(line._dates).size || line.quantity || 1).toString()
         ];
     }
 
@@ -310,7 +314,7 @@ export async function generateTimesheetPDF(timesheet, viewModeOverride = null) {
     const rawLines = Array.isArray(timesheet.lines) ? timesheet.lines : [];
     const lines = applyViewMode(rawLines, activeViewMode);
 
-    const totalVehicles = timesheet.totalVehicles ?? new Set(rawLines.map((l) => l.vehicleId)).size;
+    const totalVehicles = timesheet.totalVehicles ?? new Set(rawLines.map((l) => l.vehicleId).filter(Boolean)).size;
     const totalOperators = timesheet.totalOperators ?? new Set(rawLines.map((l) => l.operatorId).filter(Boolean)).size;
     const company = timesheet.companySettings || {};
     const branding = timesheet.branding
@@ -487,7 +491,7 @@ export async function generateTimesheetPDFBuffer(timesheet) {
     const rawLines = Array.isArray(timesheet.lines) ? timesheet.lines : [];
     const lines = applyViewMode(rawLines, activeViewMode);
 
-    const totalVehicles = timesheet.totalVehicles ?? new Set(rawLines.map((l) => l.vehicleId)).size;
+    const totalVehicles = timesheet.totalVehicles ?? new Set(rawLines.map((l) => l.vehicleId).filter(Boolean)).size;
     const totalOperators = timesheet.totalOperators ?? new Set(rawLines.map((l) => l.operatorId).filter(Boolean)).size;
     const company = timesheet.companySettings || {};
     const branding = timesheet.branding || {};
