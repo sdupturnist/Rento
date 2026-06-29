@@ -34,7 +34,11 @@ export default async function RootLayout({ children }) {
 
     try {
         const branding = await getAppBranding();
-        primaryColor = branding.primaryColor;
+        const raw = branding.primaryColor;
+        // Only allow valid CSS colors (hex, rgb, hsl, named) — no semicolons or braces
+        if (raw && /^[a-zA-Z0-9#(),%. -]+$/.test(raw) && !raw.includes(";") && !raw.includes("{")) {
+            primaryColor = raw;
+        }
     } catch {
         // Safe fallback
     }

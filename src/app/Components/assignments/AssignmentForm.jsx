@@ -45,6 +45,7 @@ const blockSchema = z.object({
     detourTemplateId: z.coerce.number().nullable().optional(),
     defaultHours: z.coerce.number().nullable().optional(),
     bundleBilling: z.coerce.boolean().default(false),
+    bundlePrice: z.coerce.number().nullable().optional(),
     detourChildren: z.array(z.object({
         id: z.coerce.number().optional(),
         blockType: z.enum(["VEHICLE", "OPERATOR", "MATERIAL", "LABOUR"]),
@@ -217,6 +218,7 @@ export function AssignmentForm({ initialData, canSplit = false }) {
                 detourTemplateId: b.detourTemplateId ?? undefined,
                 defaultHours: b.defaultHours ?? 8,
                 bundleBilling: b.bundleBilling ?? false,
+                bundlePrice: b.bundlePrice ?? null,
                 detourChildren: (b.detourChildren || []).map(c => ({
                     id: c.id,
                     blockType: c.blockType ?? "VEHICLE",
@@ -832,7 +834,7 @@ function VehicleBlockFields({ blockIndex, form, vehicles, operators, workTypes, 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <FormField control={form.control} name={`blocks.${blockIndex}.vehicleId`} render={({ field }) => (
                     <FormItem>
-                        <FormLabel>Vehicle</FormLabel>
+                        <FormLabel>Vehicle <span className="text-red-500">*</span></FormLabel>
                         <Select disabled={canSplit && hasTimeLogs} onValueChange={v => { field.onChange(parseInt(v)); onCheckAvailability(); }} value={field.value?.toString()}>
                             <FormControl><SelectTrigger><SelectValue placeholder="Select vehicle" /></SelectTrigger></FormControl>
                             <SelectContent>{vehicles.map(v => {
@@ -854,7 +856,7 @@ function VehicleBlockFields({ blockIndex, form, vehicles, operators, workTypes, 
                 {!!withOperator && (
                     <FormField control={form.control} name={`blocks.${blockIndex}.operatorId`} render={({ field }) => (
                         <FormItem>
-                            <FormLabel>Operator</FormLabel>
+                            <FormLabel>Operator <span className="text-red-500">*</span></FormLabel>
                             <Select disabled={canSplit && hasTimeLogs} onValueChange={v => { field.onChange(parseInt(v)); onCheckAvailability(); }} value={field.value?.toString()}>
                                 <FormControl><SelectTrigger><SelectValue placeholder="Select operator" /></SelectTrigger></FormControl>
                                 <SelectContent>{operators.map(o => {
@@ -1090,6 +1092,10 @@ function DetourBlockFields({ blockIndex, form, detourTemplates, vehicles, operat
     const withOperator = form.watch(`blocks.${blockIndex}.withOperator`);
     const isFirstRun = useRef(true);
 
+    const selectedTemplate = detourTemplates.find(t => t.id === templateId) || null;
+    const isBundleCostEnabled = !!selectedTemplate?.bundleCostEnabled;
+    const hasVehicleAndOperator = !!(selectedTemplate && (selectedTemplate.vehicleCount ?? 0) > 0 && (selectedTemplate.operatorCount ?? 0) > 0);
+
     const { fields: childFields, append: appendChild, remove: removeChild, replace: replaceChildren } = useFieldArray({
         control: form.control,
         name: `blocks.${blockIndex}.detourChildren`,
@@ -1109,6 +1115,11 @@ function DetourBlockFields({ blockIndex, form, detourTemplates, vehicles, operat
             if (currentChildren && currentChildren.length > 0) {
                 return;
             }
+        }
+
+        const hasVOPair = (template.vehicleCount ?? 0) > 0 && (template.operatorCount ?? 0) > 0;
+        if (!hasVOPair) {
+            form.setValue(`blocks.${blockIndex}.withOperator`, false);
         }
 
         const newChildren = [];
@@ -1152,8 +1163,9 @@ function DetourBlockFields({ blockIndex, form, detourTemplates, vehicles, operat
             newChildren.push({ blockType: "LABOUR", labourTypeId: req.resourceId, quantity: req.quantity, enableAutoTimeLogs: true });
         }
 
-        // Set bundleBilling from template default and children
+        // Set bundle billing and price from template defaults
         form.setValue(`blocks.${blockIndex}.bundleBilling`, !!template.bundleCostEnabled);
+        form.setValue(`blocks.${blockIndex}.bundlePrice`, template.bundleCostEnabled ? (template.bundleCostPerDay ?? null) : null);
         replaceChildren(newChildren);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [templateId, withOperator]);
@@ -1192,49 +1204,47 @@ function DetourBlockFields({ blockIndex, form, detourTemplates, vehicles, operat
 
                 <BillingCycleField blockIndex={blockIndex} form={form} watchBillingCycle={watchBillingCycle} />
 
-                <FormField control={form.control} name={`blocks.${blockIndex}.bundleBilling`} render={({ field }) => {
-                    const selectedTemplate = detourTemplates.find(t => t.id === templateId);
-                    const isBundleCostEnabled = !!selectedTemplate?.bundleCostEnabled;
-                    return (
-                        <FormItem className="flex items-start space-x-3 space-y-0 pt-8">
-                            <FormControl>
-                                <Checkbox 
-                                    checked={field.value} 
-                                    onCheckedChange={field.onChange} 
-                                    disabled={!isBundleCostEnabled}
-                                />
-                            </FormControl>
-                            <div>
-                                <FormLabel className={!isBundleCostEnabled ? "text-muted-foreground" : ""}>Bundle Billing</FormLabel>
-                                <FormDescription className="text-xs">
-                                    {!isBundleCostEnabled ? "Not enabled on template" : "Invoice as one bundled line item"}
-                                </FormDescription>
-                            </div>
-                        </FormItem>
-                    );
-                }} />
+                {isBundleCostEnabled && (
+                    <div className="col-span-2 flex items-center gap-4">
+                        <FormField control={form.control} name={`blocks.${blockIndex}.bundleBilling`} render={({ field }) => (
+                            <FormItem className="flex items-center space-x-2 space-y-0 shrink-0">
+                                <FormControl>
+                                    <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                                </FormControl>
+                                <FormLabel className="text-sm font-medium">Bundle Billing</FormLabel>
+                            </FormItem>
+                        )} />
+                        {bundleBilling && (
+                            <FormField control={form.control} name={`blocks.${blockIndex}.bundlePrice`} render={({ field }) => (
+                                <FormItem className="w-40">
+                                    <FormLabel className="text-xs text-muted-foreground">Bundle Price (AED/day)</FormLabel>
+                                    <FormControl>
+                                        <Input type="number" step="0.01" min="0"
+                                            placeholder="0.00"
+                                            value={field.value ?? ""}
+                                            onChange={e => field.onChange(e.target.value === "" ? null : parseFloat(e.target.value))}
+                                        />
+                                    </FormControl>
+                                    <FormMessage />
+                                </FormItem>
+                            )} />
+                        )}
+                    </div>
+                )}
 
-                <FormField control={form.control} name={`blocks.${blockIndex}.withOperator`} render={({ field }) => {
-                    const selectedTemplate = detourTemplates.find(t => t.id === templateId);
-                    const hasVehicleAndOperator = !!(selectedTemplate && (selectedTemplate.vehicleCount ?? 0) > 0 && (selectedTemplate.operatorCount ?? 0) > 0);
-                    return (
-                        <FormItem className="flex items-start space-x-3 space-y-0 pt-8">
+                {hasVehicleAndOperator && (
+                    <FormField control={form.control} name={`blocks.${blockIndex}.withOperator`} render={({ field }) => (
+                        <FormItem className="col-span-2 flex items-center space-x-3 space-y-0">
                             <FormControl>
-                                <Checkbox 
-                                    checked={field.value} 
-                                    onCheckedChange={field.onChange} 
-                                    disabled={!hasVehicleAndOperator}
-                                />
+                                <Checkbox checked={field.value} onCheckedChange={field.onChange} />
                             </FormControl>
                             <div>
-                                <FormLabel className={!hasVehicleAndOperator ? "text-muted-foreground" : ""}>Vehicle with Operator</FormLabel>
-                                <FormDescription className="text-xs">
-                                    {!hasVehicleAndOperator ? "Requires both vehicle & operator slots" : "Combine vehicle and operator slots"}
-                                </FormDescription>
+                                <FormLabel>Vehicle with Operator</FormLabel>
+                                <FormDescription className="text-xs">Combine vehicle and operator slots into one DTL line</FormDescription>
                             </div>
                         </FormItem>
-                    );
-                }} />
+                    )} />
+                )}
 
                 <AutoLogsField blockIndex={blockIndex} form={form} />
                 {enableAuto && <OvertimeField blockIndex={blockIndex} form={form} />}
@@ -1289,7 +1299,7 @@ function DetourChildSlot({ blockIndex, childIndex, form, vehicles, operators, ma
                     <>
                         <FormField control={form.control} name={`blocks.${blockIndex}.detourChildren.${childIndex}.vehicleId`} render={({ field }) => (
                             <FormItem>
-                                <FormLabel className="text-xs">Vehicle</FormLabel>
+                                <FormLabel className="text-xs">Vehicle <span className="text-red-500">*</span></FormLabel>
                                 <Select onValueChange={v => field.onChange(parseInt(v))} value={field.value?.toString()}>
                                     <FormControl><SelectTrigger className="h-8"><SelectValue placeholder="Select vehicle" /></SelectTrigger></FormControl>
                                     <SelectContent>{vehicles.map(v => {
@@ -1302,7 +1312,7 @@ function DetourChildSlot({ blockIndex, childIndex, form, vehicles, operators, ma
                         {form.watch(`blocks.${blockIndex}.detourChildren.${childIndex}.withOperator`) && (
                             <FormField control={form.control} name={`blocks.${blockIndex}.detourChildren.${childIndex}.operatorId`} render={({ field }) => (
                                 <FormItem>
-                                    <FormLabel className="text-xs">Operator</FormLabel>
+                                    <FormLabel className="text-xs">Operator <span className="text-red-500">*</span></FormLabel>
                                     <Select onValueChange={v => field.onChange(parseInt(v))} value={field.value?.toString()}>
                                         <FormControl><SelectTrigger className="h-8"><SelectValue placeholder="Select operator" /></SelectTrigger></FormControl>
                                         <SelectContent>{operators.map(o => {
@@ -1319,7 +1329,7 @@ function DetourChildSlot({ blockIndex, childIndex, form, vehicles, operators, ma
                     <>
                         <FormField control={form.control} name={`blocks.${blockIndex}.detourChildren.${childIndex}.operatorId`} render={({ field }) => (
                             <FormItem>
-                                <FormLabel className="text-xs">Operator</FormLabel>
+                                <FormLabel className="text-xs">Operator <span className="text-red-500">*</span></FormLabel>
                                 <Select onValueChange={v => field.onChange(parseInt(v))} value={field.value?.toString()}>
                                     <FormControl><SelectTrigger className="h-8"><SelectValue placeholder="Select operator" /></SelectTrigger></FormControl>
                                     <SelectContent>{operators.map(o => {

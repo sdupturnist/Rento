@@ -21,21 +21,45 @@ export async function GET(req) {
         const canView = await verifySessionPermission(session, "Materials", "View");
         if (!canView) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
+        const { searchParams } = new URL(req.url);
+        const page = parseInt(searchParams.get("page") || "0");
+        const perPage = Math.min(parseInt(searchParams.get("perPage") || "25"), 100);
+        const search = (searchParams.get("search") || "").trim();
+
+        const whereClauses = [];
+        const whereParams = [];
+        if (search) {
+            whereClauses.push("(m.name LIKE ? OR m.materialCode LIKE ?)");
+            const s = `%${search}%`;
+            whereParams.push(s, s);
+        }
+        const whereStr = whereClauses.length ? "WHERE " + whereClauses.join(" AND ") : "";
+
+        const allocatedSubquery = `COALESCE((
+            SELECT SUM(ab.quantity) FROM \`assignment_blocks\` ab
+            INNER JOIN \`assignments\` a ON a.id = ab.assignmentId
+            WHERE ab.materialId = m.id AND ab.blockType = 'MATERIAL'
+              AND ab.status != 'STOPPED' AND a.status NOT IN ('COMPLETED') AND ab.endDate >= CURDATE()
+        ), 0) as allocatedQty`;
+
+        if (page > 0) {
+            const offset = (page - 1) * perPage;
+            const [[{ total }]] = await dbTenant(`SELECT COUNT(*) as total FROM \`materials\` m ${whereStr}`, whereParams);
+            const [rows] = await dbTenant(
+                `SELECT m.*, ${allocatedSubquery} FROM \`materials\` m ${whereStr} ORDER BY m.createdAt DESC, m.id DESC LIMIT ${perPage} OFFSET ${offset}`,
+                whereParams
+            );
+            return NextResponse.json({
+                data: rows.map(r => ({ ...r, allocatedQty: Number(r.allocatedQty), availableQty: Math.max(0, Number(r.totalQuantity) - Number(r.allocatedQty)) })),
+                total: Number(total), page, perPage,
+            });
+        }
+
         const [rows] = await dbTenant(`
-            SELECT m.*,
-                   COALESCE((
-                       SELECT SUM(ab.quantity)
-                       FROM \`assignment_blocks\` ab
-                       INNER JOIN \`assignments\` a ON a.id = ab.assignmentId
-                       WHERE ab.materialId = m.id
-                         AND ab.blockType = 'MATERIAL'
-                         AND ab.status != 'STOPPED'
-                         AND a.status NOT IN ('COMPLETED')
-                         AND ab.endDate >= CURDATE()
-                   ), 0) as allocatedQty
-            FROM \`materials\` m
+            SELECT m.*, ${allocatedSubquery}
+            FROM \`materials\` m ${whereStr}
             ORDER BY m.createdAt DESC, m.id DESC
-        `);
+        `, whereParams);
 
         return NextResponse.json(rows.map(r => ({
             ...r,

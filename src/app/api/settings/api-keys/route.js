@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { dbTenant } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
-import { verifySessionPermission } from "@/app/lib/permissions";
+import { isSessionSuperAdmin } from "@/app/lib/permissions";
 import { generateApiKey, listAvailableApiScopes, maskApiKeyPreview, normalizeApiKeyScopes } from "@/app/lib/api-keys";
 import { logActivity } from "@/app/lib/logger";
 
@@ -26,8 +26,7 @@ export async function GET(req) {
     const session = await getSession();
     if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
 
-    const canView = await verifySessionPermission(session, "Settings", "View");
-    if (!canView) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
+    if (!await isSessionSuperAdmin(session)) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
     try {
         const [keys, availableScopes] = await Promise.all([
@@ -45,8 +44,7 @@ export async function POST(req) {
     const session = await getSession();
     if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
 
-    const canEdit = await verifySessionPermission(session, "Settings", "Edit");
-    if (!canEdit) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
+    if (!await isSessionSuperAdmin(session)) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
     try {
         const body = await req.json();

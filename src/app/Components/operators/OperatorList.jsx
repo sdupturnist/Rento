@@ -14,11 +14,13 @@ import { StatusBadge } from "@/app/Components/common/StatusBadge";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, } from "@/app/Components/ui/alert-dialog";
 import Link from "next/link";
 import { CurrencySymbol } from "@/app/Components/ui/CurrencySymbol";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
+import { useEffect } from "react";
 
 export function OperatorList({ currencySymbol = "$" }) {
     const queryClient = useQueryClient();
     const [search, setSearch] = useState("");
+    const [debouncedSearch, setDebouncedSearch] = useState("");
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(10);
     const { can, loading: permsLoading } = usePermissions();
@@ -26,17 +28,26 @@ export function OperatorList({ currencySymbol = "$" }) {
     const canEdit = can("Operators", "Edit");
     const canDelete = can("Operators", "Delete");
 
-    // Queries
-    const { data: operators = [], isLoading: loading } = useQuery({
-        queryKey: ["operators"],
+    useEffect(() => {
+        const t = setTimeout(() => { setDebouncedSearch(search); setPage(1); }, 300);
+        return () => clearTimeout(t);
+    }, [search]);
+
+    const { data: result = { data: [], total: 0 }, isLoading: loading } = useQuery({
+        queryKey: ["operators-list", page, pageSize, debouncedSearch],
         queryFn: async () => {
-            const res = await fetch("/api/operators");
+            const params = new URLSearchParams({ page, perPage: pageSize });
+            if (debouncedSearch) params.set("search", debouncedSearch);
+            const res = await fetch(`/api/operators?${params}`);
             if (!res.ok) throw new Error("Failed to load operators");
             return res.json();
         },
         enabled: !permsLoading && canView,
         staleTime: 30 * 1000,
+        placeholderData: keepPreviousData,
     });
+    const operators = result.data ?? [];
+    const total = result.total ?? 0;
 
     // Mutations
     const [operatorToDelete, setOperatorToDelete] = useState(null);
@@ -52,7 +63,7 @@ export function OperatorList({ currencySymbol = "$" }) {
         },
         onSuccess: (data) => {
             toast.success(data.message);
-            queryClient.invalidateQueries({ queryKey: ["operators"] });
+            queryClient.invalidateQueries({ queryKey: ["operators-list"] });
         },
         onError: (error) => {
             toast.error(error.message);
@@ -75,23 +86,6 @@ export function OperatorList({ currencySymbol = "$" }) {
         return <div className="p-6 text-center text-muted-foreground">You do not have permission to view operators.</div>;
     }
 
-    const filteredOperators = operators.filter((operator) => {
-        const term = search.trim().toLowerCase();
-        if (!term) return true;
-
-        return [
-            operator.operatorCode,
-            operator.name,
-            operator.phoneNumber,
-            operator.licenseType?.name,
-            operator.status,
-            operator.email,
-        ].some((value) => String(value || "").toLowerCase().includes(term));
-    });
-
-    const total = filteredOperators.length;
-    const start = (page - 1) * pageSize;
-    const paginated = filteredOperators.slice(start, start + pageSize);
     return (<Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
         <CardHeader>
             <CardTitle>All Operators</CardTitle>
@@ -140,7 +134,7 @@ export function OperatorList({ currencySymbol = "$" }) {
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {loading ? (<TableRow><TableCell colSpan={7} className="text-center py-4">Loading...</TableCell></TableRow>) : filteredOperators.length === 0 ? (<TableRow><TableCell colSpan={7} className="text-center py-4 text-muted-foreground">No operators found.</TableCell></TableRow>) : (paginated.map((op) => (<TableRow key={op.id} className="group hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60 transition-colors">
+                        {loading ? (<TableRow><TableCell colSpan={7} className="text-center py-4">Loading...</TableCell></TableRow>) : operators.length === 0 ? (<TableRow><TableCell colSpan={7} className="text-center py-4 text-muted-foreground">No operators found.</TableCell></TableRow>) : (operators.map((op) => (<TableRow key={op.id} className="group hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60 transition-colors">
                             <TableCell className="font-medium text-xs text-muted-foreground">{op.operatorCode}</TableCell>
                             <TableCell className="font-medium">
                                 <Link href={`/operators/${op.id}`} className="hover:underline text-primary" title={op.name}>

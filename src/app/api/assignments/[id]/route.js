@@ -42,6 +42,7 @@ const assignmentBlockSchema = z.object({
     detourTemplateId: z.coerce.number().nullable().optional(),
     defaultHours: z.coerce.number().nullable().optional(),
     bundleBilling: z.coerce.boolean().default(false),
+    bundlePrice: z.coerce.number().nullable().optional(),
     detourChildren: z.array(detourChildSchema).optional(),
     startDate: z.string().transform((val) => new Date(val)),
     endDate: z.string().transform((val) => new Date(val)),
@@ -205,6 +206,16 @@ export async function PUT(request, { params }) {
             }
         }
 
+        // Validate all block dates fall within assignment date range
+        for (const block of data.blocks) {
+            if (block.startDate < data.startDate || block.endDate > data.endDate) {
+                return NextResponse.json(
+                    { message: "Block dates must fall within the assignment date range." },
+                    { status: 400 }
+                );
+            }
+        }
+
         // Fetch existing assignment with blocks (top-level only)
         const [existRows] = await dbTenant(`SELECT * FROM \`assignments\` WHERE id = ? LIMIT 1`, [id]);
         if (!existRows || existRows.length === 0)
@@ -215,11 +226,18 @@ export async function PUT(request, { params }) {
         const [existBlocks] = await dbTenant(`SELECT * FROM \`assignment_blocks\` WHERE assignmentId = ?`, [id]);
         const existingBlocks = existBlocks || [];
 
-        // For each existing block, check if it has time logs
-        const existingBlocksWithLogs = await Promise.all(existingBlocks.map(async (b) => {
-            const [tlCheck] = await dbTenant(`SELECT id FROM \`daily_time_logs\` WHERE assignmentBlockId = ? LIMIT 1`, [b.id]);
-            return { ...b, hasTimeLogs: (tlCheck || []).length > 0 };
-        }));
+        // Batch check which blocks have time logs in a single query
+        let blocksWithLogsSet = new Set();
+        if (existingBlocks.length > 0) {
+            const blockIds = existingBlocks.map(b => b.id);
+            const placeholders = blockIds.map(() => "?").join(",");
+            const [dtlRows] = await dbTenant(
+                `SELECT DISTINCT assignmentBlockId FROM \`daily_time_logs\` WHERE assignmentBlockId IN (${placeholders})`,
+                blockIds
+            );
+            blocksWithLogsSet = new Set((dtlRows || []).map(r => r.assignmentBlockId));
+        }
+        const existingBlocksWithLogs = existingBlocks.map(b => ({ ...b, hasTimeLogs: blocksWithLogsSet.has(b.id) }));
 
         // --- Block: Protect blocks with time logs from vehicle/operator change ---
         if (canSplit) {
@@ -291,7 +309,7 @@ export async function PUT(request, { params }) {
                         UPDATE \`assignment_blocks\` SET
                           blockType = ?, vehicleId = ?, operatorId = ?, withOperator = ?, workType = ?,
                           materialId = ?, labourTypeId = ?, quantity = ?,
-                          detourTemplateId = ?, defaultHours = ?, bundleBilling = ?,
+                          detourTemplateId = ?, defaultHours = ?, bundleBilling = ?, bundlePrice = ?,
                           startDate = ?, endDate = ?, billingCycle = ?,
                           enableAutoTimeLogs = ?, plannedOvertimeHours = ?, includeWeekendsForAutoLogs = ?,
                           updatedAt = NOW()
@@ -300,7 +318,7 @@ export async function PUT(request, { params }) {
                         block.blockType ?? "VEHICLE",
                         block.vehicleId ?? null, block.operatorId ?? null, block.withOperator ? 1 : 0, block.workType ?? null,
                         block.materialId ?? null, block.labourTypeId ?? null, block.quantity ?? null,
-                        block.detourTemplateId ?? null, block.defaultHours ?? null, block.bundleBilling ? 1 : 0,
+                        block.detourTemplateId ?? null, block.defaultHours ?? null, block.bundleBilling ? 1 : 0, block.bundlePrice ?? null,
                         block.startDate, block.endDate, block.billingCycle ?? null,
                         block.enableAutoTimeLogs ? 1 : 0, block.plannedOvertimeHours ?? 0, block.includeWeekendsForAutoLogs ? 1 : 0,
                         block.id,
@@ -322,13 +340,13 @@ export async function PUT(request, { params }) {
                         const [detourRes] = await tx.execute(`
                             INSERT INTO \`assignment_blocks\`
                             (assignmentId, blockType, detourTemplateId, withOperator, startDate, endDate, defaultHours,
-                             plannedOvertimeHours, bundleBilling, billingCycle, enableAutoTimeLogs,
+                             plannedOvertimeHours, bundleBilling, bundlePrice, billingCycle, enableAutoTimeLogs,
                              includeWeekendsForAutoLogs, status, createdAt, updatedAt)
-                            VALUES (?, 'DETOUR', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', NOW(), NOW())
+                            VALUES (?, 'DETOUR', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', NOW(), NOW())
                         `, [
                             id, block.detourTemplateId ?? null, block.withOperator ? 1 : 0, block.startDate, block.endDate,
                             block.defaultHours ?? 8, block.plannedOvertimeHours ?? 0,
-                            block.bundleBilling ? 1 : 0, block.billingCycle ?? null,
+                            block.bundleBilling ? 1 : 0, block.bundlePrice ?? null, block.billingCycle ?? null,
                             block.enableAutoTimeLogs ? 1 : 0,
                             block.includeWeekendsForAutoLogs ? 1 : 0,
                         ]);

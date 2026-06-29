@@ -61,7 +61,7 @@ export async function GET(request) {
                    o.name as operatorName, o.operatorCode, o.hourlyRate as operatorHourlyRate,
                    mat.name as materialName,
                    lab.labourType as labourTypeName,
-                   ab.bundleBilling, dst.name as detourTemplateName, dst.bundleCostPerDay
+                   ab.bundleBilling, ab.bundlePrice, dst.name as detourTemplateName, dst.bundleCostPerDay
             FROM \`timesheet_lines\` l
             LEFT JOIN \`vehicles\` v ON l.vehicleId = v.id
             LEFT JOIN \`vehicle_types\` vt ON v.typeId = vt.id
@@ -122,6 +122,7 @@ export async function GET(request) {
                     rateSnapshot: Number(line.rateSnapshot || 0),
                     vehicleBaseRent: Number(line.vehicleBaseRent || 0),
                     operatorHourlyRate: Number(line.operatorHourlyRate || 0),
+                    bundlePrice: line.bundlePrice != null ? Number(line.bundlePrice) : null,
                     bundleCostPerDay: Number(line.bundleCostPerDay || 0),
                     regularHours: 0, overtimeHours: 0, holidayHours: 0,
                     quantity: 0,
@@ -155,13 +156,13 @@ export async function GET(request) {
             const bt = g.blockType;
             const daysCount = g.dates.size;
 
-            const fallbackRate = bt === "VEHICLE" ? g.vehicleBaseRent : g.operatorHourlyRate;
-            const basePrice = g.rateSnapshot > 0 ? g.rateSnapshot : fallbackRate;
+            const fallbackRate = bt === "VEHICLE" ? g.vehicleBaseRent : (bt === "OPERATOR" ? g.operatorHourlyRate : 0);
+            const basePrice = g.rateSnapshot != null ? Number(g.rateSnapshot) : fallbackRate;
             const desc = cleanDescription(g.description);
 
             if (bt === "BUNDLE") {
                 const days = daysCount > 0 ? daysCount : 1;
-                const price = g.bundleCostPerDay;
+                const price = g.bundlePrice !== null ? g.bundlePrice : g.bundleCostPerDay;
                 const total = days * price;
                 items.push({
                     description: desc,
@@ -320,6 +321,22 @@ export async function POST(request) {
         const companyFullDayHours = Number(companySettings.fullDayHours || 8);
         const overtimeMultiplier = Number(companySettings.overtimeMultiplier || 1.5);
 
+        const [customerRows] = await dbTenant(
+            `SELECT id, companyName, email, address, phone, phoneCountryCode, trn FROM \`customers\` WHERE id = ?`,
+            [customerId]
+        );
+        const fetchedCustomer = customerRows?.[0] || null;
+
+        let projectLpo = { lpoNumber: null, lpoAttachmentPath: null, lpoAttachmentName: null };
+        if (projectId) {
+            const [projRows] = await dbTenant(
+                `SELECT lpoNumber, lpoAttachmentPath, lpoAttachmentName FROM \`projects\` WHERE id = ?`,
+                [projectId]
+            );
+            if (projRows?.[0]) projectLpo = projRows[0];
+        }
+
+        let hasDetourBlocks = false;
         for (const assignment of (assignments || [])) {
             const projectFullDayHours = assignment.project_fullDayHours;
             const fullDayHours = (projectFullDayHours !== null && projectFullDayHours !== undefined)
@@ -332,7 +349,7 @@ export async function POST(request) {
                        o.name as operatorName, o.hourlyRate,
                        mat.name as materialName, mat.costPerDay as materialCostPerDay,
                        lab.labourType as labourTypeName, lab.costPerDay as labourCostPerDay,
-                       dt.name as detourTemplateName, dt.bundleCostPerDay,
+                       dt.name as detourTemplateName, dt.bundleCostPerDay, b.bundlePrice,
                        pb.bundleBilling as parentBundleBilling
                 FROM \`assignment_blocks\` b
                 LEFT JOIN \`vehicles\` v ON v.id = b.vehicleId
@@ -345,6 +362,7 @@ export async function POST(request) {
             `, [assignment.id]);
 
             for (const block of (blocks || [])) {
+                if (block.detourBlockId) hasDetourBlocks = true;
                 const blockStart = new Date(block.startDate);
                 const blockEnd = new Date(block.endDate);
                 const effectiveStart = max([start, blockStart]);
@@ -359,7 +377,7 @@ export async function POST(request) {
                 // Detour handling
                 if (bt === "DETOUR") {
                     if (block.bundleBilling) {
-                        const price = Number(block.bundleCostPerDay || 0);
+                        const price = block.bundlePrice != null ? Number(block.bundlePrice) : Number(block.bundleCostPerDay || 0);
                         const total = days * price;
                         items.push({
                             description: cleanDescription(block.detourTemplateName || "Detour Service"),
@@ -387,7 +405,7 @@ export async function POST(request) {
                     const rentAmount = Number(block.baseRentAmount || 0);
                     const unitPrice = block.billingCycle === "DAILY" ? rentAmount / fullDayHours 
                                    : (block.billingCycle === "MONTHLY" ? rentAmount / 30 / fullDayHours : rentAmount);
-                    const regularHours = block.billingCycle === "DAILY" ? days * fullDayHours : days * 8;
+                    const regularHours = days * fullDayHours;
                     const overtimeHours = days * (block.plannedOvertimeHours || 0);
                     const qty = regularHours + overtimeHours;
                     const total = qty * unitPrice;
@@ -410,7 +428,7 @@ export async function POST(request) {
 
                     if (block.withOperator) {
                         const opRate = Number(block.hourlyRate || 0);
-                        const opRegHours = block.billingCycle === "DAILY" ? days * fullDayHours : days * 8;
+                        const opRegHours = days * fullDayHours;
                         const opOtHours = days * (block.plannedOvertimeHours || 0);
                         const opQty = opRegHours + opOtHours;
                         const opTotal = opRegHours * opRate + opOtHours * opRate * overtimeMultiplier;
@@ -433,7 +451,7 @@ export async function POST(request) {
                     }
                 } else if (bt === "OPERATOR") {
                     const opRate = Number(block.hourlyRate || 0);
-                    const opRegHours = block.billingCycle === "DAILY" ? days * fullDayHours : days * 8;
+                    const opRegHours = days * fullDayHours;
                     const opOtHours = days * (block.plannedOvertimeHours || 0);
                     const opQty = opRegHours + opOtHours;
                     const opTotal = opRegHours * opRate + opOtHours * opRate * overtimeMultiplier;
@@ -500,8 +518,6 @@ export async function POST(request) {
         const vatAmount = (subtotal * vatPercentage) / 100;
         const grandTotal = subtotal + vatAmount;
 
-        const hasDetourBlocks = lines.some(line => line.detourBlockId !== null && line.detourBlockId !== undefined);
-
         return NextResponse.json({
             items,
             hasDetourBlocks,
@@ -511,17 +527,17 @@ export async function POST(request) {
             vatAmount: parseFloat(vatAmount.toFixed(2)),
             grandTotal: parseFloat(grandTotal.toFixed(2)),
             totalAmount: parseFloat(grandTotal.toFixed(2)),
-            lpoNumber: timesheet.lpoNumber || timesheet.project_lpoNumber || "",
-            lpoAttachmentPath: timesheet.lpoAttachmentPath || timesheet.project_lpoAttachmentPath || null,
-            lpoAttachmentName: timesheet.lpoAttachmentName || timesheet.project_lpoAttachmentName || null,
-            customer: timesheet.customerId ? {
-                id: timesheet.customerId,
-                companyName: timesheet.customer_companyName,
-                email: timesheet.customer_email,
-                address: timesheet.customer_address,
-                phone: timesheet.customer_phone,
-                phoneCountryCode: timesheet.customer_phoneCountryCode,
-                trn: timesheet.customer_trn
+            lpoNumber: projectLpo.lpoNumber || null,
+            lpoAttachmentPath: projectLpo.lpoAttachmentPath || null,
+            lpoAttachmentName: projectLpo.lpoAttachmentName || null,
+            customer: fetchedCustomer ? {
+                id: fetchedCustomer.id,
+                companyName: fetchedCustomer.companyName,
+                email: fetchedCustomer.email,
+                address: fetchedCustomer.address,
+                phone: fetchedCustomer.phone,
+                phoneCountryCode: fetchedCustomer.phoneCountryCode,
+                trn: fetchedCustomer.trn
             } : null
         });
     } catch (error) {

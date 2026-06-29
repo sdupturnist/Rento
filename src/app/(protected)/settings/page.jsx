@@ -89,7 +89,7 @@ const NAV_GROUPS = [
 ];
 
 function SettingsContent() {
-    const { can, loading } = usePermissions();
+    const { can, isSystem, loading } = usePermissions();
     const searchParams = useSearchParams();
     const router = useRouter();
     const pathname = usePathname();
@@ -98,7 +98,7 @@ function SettingsContent() {
     const [alertOpen, setAlertOpen] = useState(false);
     const [pendingTab, setPendingTab] = useState(null);
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-    const developerEnabled = true;
+    const developerEnabled = isSystem;
 
     if (loading) {
         return <div className="p-8 text-center text-muted-foreground">Loading settings...</div>;

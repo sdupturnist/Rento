@@ -3,8 +3,7 @@
  *
  * Each entry is the per-job configuration the engine needs (frequency, retry
  * policy, timeout, etc.). The runtime executor for each job is registered
- * separately in `cron-v2/jobs/registry.js` — that's a code-time mapping
- * keyed on `jobKey`. This file only stores the *configuration*.
+ * Job keys are defined inline below. This file only stores the *configuration*.
  *
  * If the file doesn't exist on first read, it is seeded from `DEFAULT_JOBS`
  * which mirrors what the previous DB seed produced. This keeps a fresh
@@ -14,7 +13,11 @@
 import fs from "fs/promises";
 import path from "path";
 import { masterCronJobsFile } from "@/app/lib/log-paths";
-import { CRON_JOB_KEYS } from "@/app/lib/cron-v2/jobs/registry";
+const CRON_JOB_KEYS = {
+    DAILY_TIME_LOGS: "daily_time_logs",
+    ASSIGNMENT_AUTO_COMPLETE: "assignment_auto_complete",
+    EXPIRY_EMAIL_REMINDERS: "expiry_email_reminders",
+};
 
 const DEFAULT_JOBS = [
     {

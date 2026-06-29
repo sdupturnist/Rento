@@ -40,14 +40,43 @@ export async function GET(request) {
         if (!canView)
             return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
+        const { searchParams } = new URL(request.url);
+        const page = parseInt(searchParams.get("page") || "0");
+        const perPage = Math.min(parseInt(searchParams.get("perPage") || "25"), 100);
+        const search = (searchParams.get("search") || "").trim();
+
+        const joins = `FROM \`operators\` o
+            LEFT JOIN \`nationalities\` n ON n.id = o.nationalityId
+            LEFT JOIN \`license_types\` lt ON lt.id = o.licenseTypeId`;
+        const selectCols = `o.*, n.name as nationality_name, lt.name as licenseType_name`;
+
+        const whereClauses = [];
+        const whereParams = [];
+        if (search) {
+            whereClauses.push("(o.name LIKE ? OR o.operatorCode LIKE ? OR o.licenseNumber LIKE ? OR n.name LIKE ?)");
+            const s = `%${search}%`;
+            whereParams.push(s, s, s, s);
+        }
+        const whereStr = whereClauses.length ? "WHERE " + whereClauses.join(" AND ") : "";
+
+        if (page > 0) {
+            const offset = (page - 1) * perPage;
+            const [[{ total }]] = await dbTenant(`SELECT COUNT(*) as total ${joins} ${whereStr}`, whereParams);
+            const [rows] = await dbTenant(
+                `SELECT ${selectCols} ${joins} ${whereStr} ORDER BY o.createdAt DESC, o.id DESC LIMIT ${perPage} OFFSET ${offset}`,
+                whereParams
+            );
+            const data = (rows || []).map(op => ({
+                ...op,
+                nationality: op.nationalityId ? { id: op.nationalityId, name: op.nationality_name } : null,
+                licenseType: { id: op.licenseTypeId, name: op.licenseType_name },
+                documents: [],
+            }));
+            return NextResponse.json({ data, total: Number(total), page, perPage });
+        }
+
         const [operators] = await dbTenant(
-            `SELECT o.*,
-                    n.name as nationality_name,
-                    lt.name as licenseType_name
-             FROM \`operators\` o
-             LEFT JOIN \`nationalities\` n ON n.id = o.nationalityId
-             LEFT JOIN \`license_types\` lt ON lt.id = o.licenseTypeId
-             ORDER BY o.createdAt DESC, o.id DESC`,
+            `SELECT ${selectCols} ${joins} ORDER BY o.createdAt DESC, o.id DESC`,
             []
         );
 

@@ -147,7 +147,7 @@ export async function POST(request) {
                        o.name as operatorName, o.operatorCode, o.hourlyRate as operatorHourlyRate,
                        mat.name as materialName,
                        lab.labourType as labourTypeName,
-                       ab.bundleBilling, dst.name as detourTemplateName, dst.bundleCostPerDay
+                       ab.bundleBilling, ab.bundlePrice, dst.name as detourTemplateName, dst.bundleCostPerDay
                 FROM \`timesheet_lines\` l
                 LEFT JOIN \`vehicles\` v ON l.vehicleId = v.id
                 LEFT JOIN \`vehicle_types\` vt ON v.typeId = vt.id
@@ -198,6 +198,7 @@ export async function POST(request) {
                         rateSnapshot: Number(line.rateSnapshot || 0),
                         vehicleBaseRent: Number(line.vehicleBaseRent || 0),
                         operatorHourlyRate: Number(line.operatorHourlyRate || 0),
+                        bundlePrice: line.bundlePrice != null ? Number(line.bundlePrice) : null,
                         bundleCostPerDay: Number(line.bundleCostPerDay || 0),
                         regularHours: 0, overtimeHours: 0, holidayHours: 0,
                         quantity: 0,
@@ -231,13 +232,13 @@ export async function POST(request) {
                 const bt = g.blockType;
                 const daysCount = g.dates.size;
 
-                const fallbackRate = bt === "VEHICLE" ? g.vehicleBaseRent : g.operatorHourlyRate;
-                const basePrice = g.rateSnapshot > 0 ? g.rateSnapshot : fallbackRate;
+                const fallbackRate = bt === "VEHICLE" ? g.vehicleBaseRent : (bt === "OPERATOR" ? g.operatorHourlyRate : 0);
+                const basePrice = g.rateSnapshot != null ? Number(g.rateSnapshot) : fallbackRate;
                 const desc = cleanDescription(g.description);
 
                 if (bt === "BUNDLE") {
                     const days = daysCount > 0 ? daysCount : 1;
-                    const price = g.bundleCostPerDay;
+                    const price = g.bundlePrice !== null ? g.bundlePrice : g.bundleCostPerDay;
                     const total = days * price;
                     invoiceItemsData.push({
                         description: desc,

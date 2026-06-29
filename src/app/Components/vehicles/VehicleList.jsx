@@ -14,28 +14,40 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { usePermissions } from "@/app/Components/auth/PermissionsProvider";
 import { PaginationControls } from "@/app/Components/common/PaginationControls";
 import { StatusBadge } from "@/app/Components/common/StatusBadge";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query";
+import { useEffect } from "react";
 
 export function VehicleList({ onEdit }) {
     const [search, setSearch] = useState("");
+    const [debouncedSearch, setDebouncedSearch] = useState("");
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(10);
+    const queryClient = useQueryClient();
     const { can, loading: permsLoading } = usePermissions();
     const canView = can("Vehicles", "View");
     const canEdit = can("Vehicles", "Edit");
     const canDelete = can("Vehicles", "Delete");
 
-    const { data: vehicles = [], isLoading: loading, refetch: fetchVehicles } = useQuery({
-        queryKey: ["vehicles"],
+    useEffect(() => {
+        const t = setTimeout(() => { setDebouncedSearch(search); setPage(1); }, 300);
+        return () => clearTimeout(t);
+    }, [search]);
+
+    const { data: result = { data: [], total: 0 }, isLoading: loading } = useQuery({
+        queryKey: ["vehicles-list", page, pageSize, debouncedSearch],
         queryFn: async () => {
-            const res = await fetch("/api/vehicles");
+            const params = new URLSearchParams({ page, perPage: pageSize });
+            if (debouncedSearch) params.set("search", debouncedSearch);
+            const res = await fetch(`/api/vehicles?${params}`);
             if (!res.ok) throw new Error("Failed to fetch");
-            const data = await res.json();
-            return Array.isArray(data) ? data : [];
+            return res.json();
         },
         enabled: !permsLoading && canView,
-        staleTime: 30 * 1000, // 30 seconds
+        staleTime: 30 * 1000,
+        placeholderData: keepPreviousData,
     });
+    const vehicles = result.data ?? [];
+    const total = result.total ?? 0;
     const [vehicleToDelete, setVehicleToDelete] = useState(null);
     const confirmDelete = async () => {
         if (!vehicleToDelete)
@@ -45,7 +57,7 @@ export function VehicleList({ onEdit }) {
             const data = await res.json();
             if (res.ok) {
                 toast.success(data.message);
-                fetchVehicles();
+                queryClient.invalidateQueries({ queryKey: ["vehicles-list"] });
             }
             else {
                 toast.error(data.message);
@@ -69,24 +81,6 @@ export function VehicleList({ onEdit }) {
         return <div className="p-6 text-center text-muted-foreground">You do not have permission to view vehicles.</div>;
     }
 
-    const filteredVehicles = vehicles.filter((vehicle) => {
-        const term = search.trim().toLowerCase();
-        if (!term) return true;
-
-        return [
-            vehicle.vehicleCode,
-            vehicle.regNo,
-            vehicle.vehicleType?.name,
-            vehicle.brand?.name,
-            vehicle.model?.name,
-            vehicle.ownership,
-            vehicle.status,
-        ].some((value) => String(value || "").toLowerCase().includes(term));
-    });
-
-    const total = filteredVehicles.length;
-    const start = (page - 1) * pageSize;
-    const paginated = filteredVehicles.slice(start, start + pageSize);
     return (<Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
         <CardHeader>
             <CardTitle>All Vehicles</CardTitle>
@@ -134,7 +128,7 @@ export function VehicleList({ onEdit }) {
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {loading ? (<TableRow><TableCell colSpan={6} className="h-24 text-center">Loading...</TableCell></TableRow>) : filteredVehicles.length === 0 ? (<TableRow><TableCell colSpan={6} className="h-24 text-center">No vehicles found.</TableCell></TableRow>) : (Array.isArray(paginated) && paginated.map((vehicle) => (<TableRow key={vehicle.id} className="group hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60 transition-colors">
+                        {loading ? (<TableRow><TableCell colSpan={6} className="h-24 text-center">Loading...</TableCell></TableRow>) : vehicles.length === 0 ? (<TableRow><TableCell colSpan={6} className="h-24 text-center">No vehicles found.</TableCell></TableRow>) : (vehicles.map((vehicle) => (<TableRow key={vehicle.id} className="group hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60 transition-colors">
                             <TableCell className="font-medium">
                                 <div className="flex flex-col">
                                     <Link href={`/vehicles/${vehicle.id}`} className="hover:underline text-primary font-semibold">

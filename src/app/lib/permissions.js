@@ -1,4 +1,17 @@
 export * from "./permissions-constants";
+
+export async function isSessionSuperAdmin(session) {
+    if (!session?.roleId) return false;
+    if (session?.isApi) return false;
+    try {
+        const { dbTenant } = await import("@/app/lib/db");
+        const [roleRows] = await dbTenant("SELECT isSystem, name FROM roles WHERE id = ?", [Number(session.roleId)]);
+        const role = roleRows?.[0];
+        return !!(role?.isSystem || role?.name === "Super Admin");
+    } catch {
+        return false;
+    }
+}
 import { apiSessionHasScope } from "@/app/lib/api-keys";
 /**
  * Verify if a session has permission for a specific module and action

@@ -13,12 +13,14 @@ import { PaginationControls } from "@/app/Components/common/PaginationControls";
 import { StatusBadge } from "@/app/Components/common/StatusBadge";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/app/Components/ui/alert-dialog";
 import { CurrencySymbol } from "@/app/Components/ui/CurrencySymbol";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { MaterialForm } from "./MaterialForm";
 
 export function MaterialList({ currencySymbol = "AED" }) {
     const queryClient = useQueryClient();
     const [search, setSearch] = useState("");
+    const [debouncedSearch, setDebouncedSearch] = useState("");
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(10);
     const [formOpen, setFormOpen] = useState(false);
@@ -31,10 +33,17 @@ export function MaterialList({ currencySymbol = "AED" }) {
     const canEdit = can("Materials", "Edit");
     const canDelete = can("Materials", "Delete");
 
-    const { data: materials = [], isLoading } = useQuery({
-        queryKey: ["materials"],
+    useEffect(() => {
+        const t = setTimeout(() => { setDebouncedSearch(search); setPage(1); }, 300);
+        return () => clearTimeout(t);
+    }, [search]);
+
+    const { data: result = { data: [], total: 0 }, isLoading } = useQuery({
+        queryKey: ["materials-list", page, pageSize, debouncedSearch],
         queryFn: async () => {
-            const res = await fetch("/api/materials");
+            const params = new URLSearchParams({ page, perPage: pageSize });
+            if (debouncedSearch) params.set("search", debouncedSearch);
+            const res = await fetch(`/api/materials?${params}`);
             if (!res.ok) throw new Error("Failed to load materials");
             return res.json();
         },
@@ -51,7 +60,7 @@ export function MaterialList({ currencySymbol = "AED" }) {
         },
         onSuccess: (data) => {
             toast.success(data.message);
-            queryClient.invalidateQueries({ queryKey: ["materials"] });
+            queryClient.invalidateQueries({ queryKey: ["materials-list"] });
         },
         onError: (error) => toast.error(error.message),
         onSettled: () => setMaterialToDelete(null),
@@ -64,14 +73,8 @@ export function MaterialList({ currencySymbol = "AED" }) {
         return <div className="p-6 text-center text-muted-foreground">You do not have permission to view materials.</div>;
     }
 
-    const filtered = materials.filter((m) => {
-        const term = search.trim().toLowerCase();
-        if (!term) return true;
-        return [m.materialCode, m.name, m.status].some((v) => String(v || "").toLowerCase().includes(term));
-    });
-
-    const total = filtered.length;
-    const paginated = filtered.slice((page - 1) * pageSize, page * pageSize);
+    const materials = result.data ?? [];
+    const total = result.total ?? 0;
 
     const openEdit = (material) => {
         setEditingMaterial(material);
@@ -131,9 +134,9 @@ export function MaterialList({ currencySymbol = "AED" }) {
                             <TableBody>
                                 {isLoading ? (
                                     <TableRow><TableCell colSpan={8} className="text-center py-4">Loading...</TableCell></TableRow>
-                                ) : paginated.length === 0 ? (
+                                ) : materials.length === 0 ? (
                                     <TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">No materials found.</TableCell></TableRow>
-                                ) : paginated.map((m) => (
+                                ) : materials.map((m) => (
                                     <TableRow key={m.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60">
                                         <TableCell className="font-medium text-xs text-muted-foreground">{m.materialCode}</TableCell>
                                         <TableCell className="font-medium">{m.name}</TableCell>
@@ -178,7 +181,7 @@ export function MaterialList({ currencySymbol = "AED" }) {
                 material={editingMaterial}
                 currencySymbol={currencySymbol}
                 onSuccess={() => {
-                    queryClient.invalidateQueries({ queryKey: ["materials"] });
+                    queryClient.invalidateQueries({ queryKey: ["materials-list"] });
                     setFormOpen(false);
                 }}
             />

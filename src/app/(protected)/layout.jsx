@@ -16,7 +16,10 @@ export default async function DashboardLayout({ children, }) {
     let brandingData = { appName: "", logoUrl: "", slogan: "" };
     try {
         const branding = await getResolvedTenantBranding();
-        primaryColor = branding?.primaryColor || null;
+        const raw = branding?.primaryColor || null;
+        if (raw && /^[a-zA-Z0-9#(),%. -]+$/.test(raw) && !raw.includes(";") && !raw.includes("{")) {
+            primaryColor = raw;
+        }
         brandingData = {
             appName: branding?.appName || "",
             logoUrl: branding?.logoUrl || "",

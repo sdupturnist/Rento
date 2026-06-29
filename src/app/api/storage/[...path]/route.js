@@ -3,8 +3,12 @@ import { readFile } from "fs/promises";
 import path from "path";
 import mime from "mime-types";
 import { getUploadRootDir } from "@/app/lib/file-storage";
+import { getSession } from "@/app/lib/auth";
 
 export async function GET(_request, { params }) {
+    const session = await getSession();
+    if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+
     try {
         const { path: segments } = await params;
         if (!segments || segments.length === 0) {

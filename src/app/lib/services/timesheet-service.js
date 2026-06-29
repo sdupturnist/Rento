@@ -29,18 +29,28 @@ export async function getTimesheets(filters = {}) {
         ORDER BY ts.createdAt DESC
     `, params);
 
-    const enriched = await Promise.all((timesheets || []).map(async (ts) => {
-        const [agg] = await dbTenant(`
+    const tsIds = (timesheets || []).map(ts => ts.id);
+    let aggMap = {};
+    if (tsIds.length > 0) {
+        const placeholders = tsIds.map(() => "?").join(",");
+        const [aggRows] = await dbTenant(`
             SELECT
+                timesheetId,
                 COUNT(DISTINCT CASE WHEN blockType = 'VEHICLE' OR blockType IS NULL THEN vehicleId END) as uniqueVehicles,
                 COUNT(DISTINCT CASE WHEN operatorId IS NOT NULL THEN operatorId END) as uniqueOperators,
                 SUM(CASE WHEN blockType = 'OPERATOR' AND vehicleId IS NOT NULL THEN 0 ELSE totalHours END) as totalHours,
                 SUM(calculatedAmount) as totalAmount
             FROM \`timesheet_lines\`
-            WHERE timesheetId = ?
-        `, [ts.id]);
+            WHERE timesheetId IN (${placeholders})
+            GROUP BY timesheetId
+        `, tsIds);
+        for (const row of aggRows || []) {
+            aggMap[row.timesheetId] = row;
+        }
+    }
 
-        const a = agg?.[0] || {};
+    const enriched = (timesheets || []).map((ts) => {
+        const a = aggMap[ts.id] || {};
         return {
             ...ts,
             customer: ts.customer_companyName ? { companyName: ts.customer_companyName } : null,
@@ -50,7 +60,7 @@ export async function getTimesheets(filters = {}) {
             totalHours: Number(a.totalHours || 0),
             totalAmount: Number(a.totalAmount || 0),
         };
-    }));
+    });
 
     return enriched;
 }
@@ -97,29 +107,35 @@ export async function getTimesheetById(id) {
     // Outdated check — use isInternal flag or customerId
     let isOutdated = false;
     try {
-        let outdatedQuery, outdatedParams;
         if (ts.isInternal) {
-            outdatedQuery = `
+            const [dtlRows] = await dbTenant(`
                 SELECT updatedAt FROM \`daily_time_logs\`
-                WHERE isInternal = 1
-                  AND date BETWEEN ? AND ?
-                  AND updatedAt > ?
+                WHERE isInternal = 1 AND date BETWEEN ? AND ? AND updatedAt > ?
                 ORDER BY updatedAt DESC LIMIT 1
-            `;
-            outdatedParams = [ts.periodStart, ts.periodEnd, ts.generatedAt];
+            `, [ts.periodStart, ts.periodEnd, ts.generatedAt]);
+            const [blockRows] = await dbTenant(`
+                SELECT ab.updatedAt FROM \`assignment_blocks\` ab
+                JOIN \`assignments\` a ON a.id = ab.assignmentId
+                WHERE a.isInternal = 1 AND ab.startDate <= ? AND ab.endDate >= ? AND ab.updatedAt > ?
+                LIMIT 1
+            `, [ts.periodEnd, ts.periodStart, ts.generatedAt]);
+            isOutdated = (dtlRows?.length ?? 0) > 0 || (blockRows?.length ?? 0) > 0;
         } else {
-            outdatedQuery = `
+            const [dtlRows] = await dbTenant(`
                 SELECT updatedAt FROM \`daily_time_logs\`
-                WHERE customerId = ?
-                  AND (projectId = ? OR (projectId IS NULL AND ? IS NULL))
-                  AND date BETWEEN ? AND ?
-                  AND updatedAt > ?
+                WHERE customerId = ? AND (projectId = ? OR (projectId IS NULL AND ? IS NULL))
+                  AND date BETWEEN ? AND ? AND updatedAt > ?
                 ORDER BY updatedAt DESC LIMIT 1
-            `;
-            outdatedParams = [ts.customerId, ts.projectId || null, ts.projectId || null, ts.periodStart, ts.periodEnd, ts.generatedAt];
+            `, [ts.customerId, ts.projectId || null, ts.projectId || null, ts.periodStart, ts.periodEnd, ts.generatedAt]);
+            const [blockRows] = await dbTenant(`
+                SELECT ab.updatedAt FROM \`assignment_blocks\` ab
+                JOIN \`assignments\` a ON a.id = ab.assignmentId
+                WHERE a.customerId = ? AND (a.projectId = ? OR (a.projectId IS NULL AND ? IS NULL))
+                  AND ab.startDate <= ? AND ab.endDate >= ? AND ab.updatedAt > ?
+                LIMIT 1
+            `, [ts.customerId, ts.projectId || null, ts.projectId || null, ts.periodEnd, ts.periodStart, ts.generatedAt]);
+            isOutdated = (dtlRows?.length ?? 0) > 0 || (blockRows?.length ?? 0) > 0;
         }
-        const [latestRows] = await dbTenant(outdatedQuery, outdatedParams);
-        isOutdated = (latestRows?.length ?? 0) > 0;
     } catch (_) {}
 
     const sanitizedLines = (lineRows || []).map((line) => ({

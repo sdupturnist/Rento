@@ -55,19 +55,56 @@ export async function GET(req) {
             return NextResponse.json({ message: "Forbidden" }, { status: 403 });
         }
 
-        const [vehicles] = await dbTenant(`
-            SELECT v.*, 
-                   vt.name as vehicleType_name, vt.id as vehicleType_id,
-                   b.name as brand_name, b.id as brand_id,
-                   m.name as model_name, m.id as model_id,
-                   ra.name as registrationAuthority_name, ra.id as registrationAuthority_id
+        const { searchParams } = new URL(req.url);
+        const page = parseInt(searchParams.get("page") || "0");
+        const perPage = Math.min(parseInt(searchParams.get("perPage") || "25"), 100);
+        const search = (searchParams.get("search") || "").trim();
+
+        const joins = `
             FROM \`vehicles\` v
             LEFT JOIN \`vehicle_types\` vt ON v.typeId = vt.id
             LEFT JOIN \`vehicle_brands\` b ON v.brandId = b.id
             LEFT JOIN \`vehicle_models\` m ON v.modelId = m.id
             LEFT JOIN \`registration_authorities\` ra ON v.registrationAuthorityId = ra.id
-            ORDER BY v.createdAt DESC, v.id DESC
-        `);
+        `;
+        const selectCols = `v.*, vt.name as vehicleType_name, vt.id as vehicleType_id,
+            b.name as brand_name, b.id as brand_id,
+            m.name as model_name, m.id as model_id,
+            ra.name as registrationAuthority_name, ra.id as registrationAuthority_id`;
+
+        const whereClauses = [];
+        const whereParams = [];
+        if (search) {
+            whereClauses.push("(v.vehicleCode LIKE ? OR v.regNo LIKE ? OR vt.name LIKE ? OR b.name LIKE ? OR m.name LIKE ?)");
+            const s = `%${search}%`;
+            whereParams.push(s, s, s, s, s);
+        }
+        const whereStr = whereClauses.length ? "WHERE " + whereClauses.join(" AND ") : "";
+
+        if (page > 0) {
+            const offset = (page - 1) * perPage;
+            const [[{ total }]] = await dbTenant(`SELECT COUNT(*) as total ${joins} ${whereStr}`, whereParams);
+            const [rows] = await dbTenant(
+                `SELECT ${selectCols} ${joins} ${whereStr} ORDER BY v.createdAt DESC, v.id DESC LIMIT ${perPage} OFFSET ${offset}`,
+                whereParams
+            );
+            const data = (rows || []).map(v => {
+                const isExpired = v.registrationExpiry && new Date(v.registrationExpiry) < new Date();
+                return {
+                    ...v,
+                    status: isExpired ? "EXPIRED_REGISTRATION" : v.status,
+                    originalStatus: v.status,
+                    vehicleType: { id: v.vehicleType_id, name: v.vehicleType_name },
+                    brand: { id: v.brand_id, name: v.brand_name },
+                    model: { id: v.model_id, name: v.model_name },
+                    registrationAuthority: { id: v.registrationAuthority_id, name: v.registrationAuthority_name },
+                    documents: [],
+                };
+            });
+            return NextResponse.json({ data, total: Number(total), page, perPage });
+        }
+
+        const [vehicles] = await dbTenant(`SELECT ${selectCols} ${joins} ORDER BY v.createdAt DESC, v.id DESC`);
 
         const vehicleIds = (vehicles || []).map((v) => v.id);
         const docsByVehicle = {};

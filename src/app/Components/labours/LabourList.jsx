@@ -13,12 +13,14 @@ import { PaginationControls } from "@/app/Components/common/PaginationControls";
 import { StatusBadge } from "@/app/Components/common/StatusBadge";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/app/Components/ui/alert-dialog";
 import { CurrencySymbol } from "@/app/Components/ui/CurrencySymbol";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { LabourForm } from "./LabourForm";
 
 export function LabourList({ currencySymbol = "AED" }) {
     const queryClient = useQueryClient();
     const [search, setSearch] = useState("");
+    const [debouncedSearch, setDebouncedSearch] = useState("");
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(10);
     const [formOpen, setFormOpen] = useState(false);
@@ -31,10 +33,17 @@ export function LabourList({ currencySymbol = "AED" }) {
     const canEdit = can("Labours", "Edit");
     const canDelete = can("Labours", "Delete");
 
-    const { data: labours = [], isLoading } = useQuery({
-        queryKey: ["labours"],
+    useEffect(() => {
+        const t = setTimeout(() => { setDebouncedSearch(search); setPage(1); }, 300);
+        return () => clearTimeout(t);
+    }, [search]);
+
+    const { data: result = { data: [], total: 0 }, isLoading } = useQuery({
+        queryKey: ["labours-list", page, pageSize, debouncedSearch],
         queryFn: async () => {
-            const res = await fetch("/api/labours");
+            const params = new URLSearchParams({ page, perPage: pageSize });
+            if (debouncedSearch) params.set("search", debouncedSearch);
+            const res = await fetch(`/api/labours?${params}`);
             if (!res.ok) throw new Error("Failed to load labours");
             return res.json();
         },
@@ -51,7 +60,7 @@ export function LabourList({ currencySymbol = "AED" }) {
         },
         onSuccess: (data) => {
             toast.success(data.message);
-            queryClient.invalidateQueries({ queryKey: ["labours"] });
+            queryClient.invalidateQueries({ queryKey: ["labours-list"] });
         },
         onError: (error) => toast.error(error.message),
         onSettled: () => setLabourToDelete(null),
@@ -64,14 +73,8 @@ export function LabourList({ currencySymbol = "AED" }) {
         return <div className="p-6 text-center text-muted-foreground">You do not have permission to view labours.</div>;
     }
 
-    const filtered = labours.filter((l) => {
-        const term = search.trim().toLowerCase();
-        if (!term) return true;
-        return [l.labourCode, l.labourType, l.status].some((v) => String(v || "").toLowerCase().includes(term));
-    });
-
-    const total = filtered.length;
-    const paginated = filtered.slice((page - 1) * pageSize, page * pageSize);
+    const labours = result.data ?? [];
+    const total = result.total ?? 0;
 
     return (
         <>
@@ -121,9 +124,9 @@ export function LabourList({ currencySymbol = "AED" }) {
                             <TableBody>
                                 {isLoading ? (
                                     <TableRow><TableCell colSpan={8} className="text-center py-4">Loading...</TableCell></TableRow>
-                                ) : paginated.length === 0 ? (
+                                ) : labours.length === 0 ? (
                                     <TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">No labour types found.</TableCell></TableRow>
-                                ) : paginated.map((l) => (
+                                ) : labours.map((l) => (
                                     <TableRow key={l.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60">
                                         <TableCell className="font-medium text-xs text-muted-foreground">{l.labourCode}</TableCell>
                                         <TableCell className="font-medium">{l.labourType}</TableCell>
@@ -168,7 +171,7 @@ export function LabourList({ currencySymbol = "AED" }) {
                 labour={editingLabour}
                 currencySymbol={currencySymbol}
                 onSuccess={() => {
-                    queryClient.invalidateQueries({ queryKey: ["labours"] });
+                    queryClient.invalidateQueries({ queryKey: ["labours-list"] });
                     setFormOpen(false);
                 }}
             />

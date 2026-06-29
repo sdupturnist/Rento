@@ -50,6 +50,7 @@ const blockSchema = z.object({
     detourTemplateId: z.coerce.number().nullable().optional(),
     defaultHours: z.coerce.number().nullable().optional(),
     bundleBilling: z.coerce.boolean().default(false),
+    bundlePrice: z.coerce.number().nullable().optional(),
     detourChildren: z.array(detourChildSchema).optional(),
     // Common
     startDate: z.coerce.date(),
@@ -229,6 +230,16 @@ export async function POST(request) {
         const { validateAssignmentBlocks } = await import("@/app/lib/availability");
         await validateAssignmentBlocks(parsed.blocks);
 
+        // Validate all block dates fall within assignment date range
+        for (const block of parsed.blocks) {
+            if (block.startDate < parsed.startDate || block.endDate > parsed.endDate) {
+                return NextResponse.json(
+                    { message: "Block dates must fall within the assignment date range." },
+                    { status: 400 }
+                );
+            }
+        }
+
         const assignmentId = await withTenantTransaction(async (tx) => {
             const { code } = await reserveSequentialCode(tx, {
                 tableName: "assignment_settings",
@@ -266,9 +277,9 @@ export async function POST(request) {
                     const [detourResult] = await tx.execute(`
                         INSERT INTO \`assignment_blocks\`
                         (assignmentId, blockType, detourTemplateId, withOperator, startDate, endDate, defaultHours,
-                         plannedOvertimeHours, bundleBilling, billingCycle, enableAutoTimeLogs,
+                         plannedOvertimeHours, bundleBilling, bundlePrice, billingCycle, enableAutoTimeLogs,
                          includeWeekendsForAutoLogs, status, createdAt, updatedAt)
-                        VALUES (?, 'DETOUR', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', NOW(), NOW())
+                        VALUES (?, 'DETOUR', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', NOW(), NOW())
                     `, [
                         newId,
                         block.detourTemplateId ?? null,
@@ -278,6 +289,7 @@ export async function POST(request) {
                         block.defaultHours ?? 8,
                         block.plannedOvertimeHours ?? 0,
                         block.bundleBilling ? 1 : 0,
+                        block.bundlePrice ?? null,
                         block.billingCycle ?? null,
                         block.enableAutoTimeLogs ? 1 : 0,
                         block.includeWeekendsForAutoLogs ? 1 : 0,

@@ -36,7 +36,7 @@ export async function GET(request) {
                 SUM(COALESCE(d.overtimeHours, 0)) as overtimeHours,
                 SUM(COALESCE(d.holidayHours, 0)) as holidayHours,
                 SUM(COALESCE(d.workedHours, 0)) as totalHours,
-                COUNT(DISTINCT CASE WHEN d.blockType = 'VEHICLE' OR d.blockType IS NULL THEN d.vehicleId END) as vehicleCount,
+                COUNT(DISTINCT CASE WHEN d.blockType = 'VEHICLE' THEN d.vehicleId END) as vehicleCount,
                 COUNT(DISTINCT CASE WHEN d.blockType IN ('VEHICLE', 'OPERATOR') AND d.operatorId IS NOT NULL THEN d.operatorId END) as operatorCount,
                 SUM(CASE WHEN d.blockType = 'MATERIAL' THEN COALESCE(d.quantity, 0) ELSE 0 END) as materialQty,
                 SUM(CASE WHEN d.blockType = 'LABOUR' THEN COALESCE(d.quantity, 0) ELSE 0 END) as labourQty,

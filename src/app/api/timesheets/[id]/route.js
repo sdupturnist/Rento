@@ -30,18 +30,34 @@ export async function GET(request, props) {
 
         let latestUpdate = null;
         if (timesheet.isInternal) {
-            const [[row]] = await dbTenant(`
+            const [[dtlRow]] = await dbTenant(`
                 SELECT MAX(updatedAt) as latestUpdate FROM \`daily_time_logs\`
                 WHERE isInternal = 1 AND date >= ? AND date <= ?
             `, [timesheet.periodStart, timesheet.periodEnd]);
-            latestUpdate = row?.latestUpdate;
+            const [[blockRow]] = await dbTenant(`
+                SELECT MAX(ab.updatedAt) as latestUpdate
+                FROM \`assignment_blocks\` ab
+                JOIN \`assignments\` a ON a.id = ab.assignmentId
+                WHERE a.isInternal = 1
+                  AND ab.startDate <= ? AND ab.endDate >= ?
+            `, [timesheet.periodEnd, timesheet.periodStart]);
+            const candidates = [dtlRow?.latestUpdate, blockRow?.latestUpdate].filter(Boolean);
+            latestUpdate = candidates.length ? candidates.reduce((a, b) => new Date(a) > new Date(b) ? a : b) : null;
         } else {
-            const [[row]] = await dbTenant(`
+            const [[dtlRow]] = await dbTenant(`
                 SELECT MAX(updatedAt) as latestUpdate FROM \`daily_time_logs\`
                 WHERE customerId = ? AND (projectId = ? OR (projectId IS NULL AND ? IS NULL))
                   AND date >= ? AND date <= ?
             `, [timesheet.customerId, timesheet.projectId || null, timesheet.projectId || null, timesheet.periodStart, timesheet.periodEnd]);
-            latestUpdate = row?.latestUpdate;
+            const [[blockRow]] = await dbTenant(`
+                SELECT MAX(ab.updatedAt) as latestUpdate
+                FROM \`assignment_blocks\` ab
+                JOIN \`assignments\` a ON a.id = ab.assignmentId
+                WHERE a.customerId = ? AND (a.projectId = ? OR (a.projectId IS NULL AND ? IS NULL))
+                  AND ab.startDate <= ? AND ab.endDate >= ?
+            `, [timesheet.customerId, timesheet.projectId || null, timesheet.projectId || null, timesheet.periodEnd, timesheet.periodStart]);
+            const candidates = [dtlRow?.latestUpdate, blockRow?.latestUpdate].filter(Boolean);
+            latestUpdate = candidates.length ? candidates.reduce((a, b) => new Date(a) > new Date(b) ? a : b) : null;
         }
 
         const isOutdated = latestUpdate && new Date(latestUpdate) > new Date(timesheet.generatedAt);
