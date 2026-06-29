@@ -134,7 +134,11 @@ export async function PUT(request, { params }) {
 
         const fields = [];
         const values = [];
-        if (data.date !== undefined) { fields.push("date = ?"); values.push(data.date); }
+        if (data.date !== undefined) {
+            const normalizedDateStr = data.date.toISOString().split("T")[0] + " 00:00:00";
+            fields.push("date = ?");
+            values.push(normalizedDateStr);
+        }
         if (data.workType !== undefined) { fields.push("workType = ?"); values.push(data.workType); }
         
         if (isQtyBased) {

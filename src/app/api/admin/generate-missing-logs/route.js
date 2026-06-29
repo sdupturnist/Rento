@@ -186,7 +186,7 @@ export async function POST(request) {
                             currentIterDate, assignment.id, block.id, assignment.customerId, assignment.projectId,
                             blockType, block.isBillable ?? 1, assignment.isInternal ?? 0,
                             blockType === "VEHICLE" ? (block.vehicleId || null) : null,
-                            (blockType === "VEHICLE" || blockType === "OPERATOR") ? (block.operatorId || null) : null,
+                            blockType === "VEHICLE" ? (block.withOperator ? (block.operatorId || null) : null) : (blockType === "OPERATOR" ? (block.operatorId || null) : null),
                             workType,
                             workedHours, regularHours, overtimeHours,
                             isWknd ? 1 : 0,

@@ -265,13 +265,14 @@ export async function POST(request) {
                     // Insert DETOUR parent block
                     const [detourResult] = await tx.execute(`
                         INSERT INTO \`assignment_blocks\`
-                        (assignmentId, blockType, detourTemplateId, startDate, endDate, defaultHours,
+                        (assignmentId, blockType, detourTemplateId, withOperator, startDate, endDate, defaultHours,
                          plannedOvertimeHours, bundleBilling, billingCycle, enableAutoTimeLogs,
                          includeWeekendsForAutoLogs, status, createdAt, updatedAt)
-                        VALUES (?, 'DETOUR', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', NOW(), NOW())
+                        VALUES (?, 'DETOUR', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', NOW(), NOW())
                     `, [
                         newId,
                         block.detourTemplateId ?? null,
+                        block.withOperator ? 1 : 0,
                         block.startDate,
                         block.endDate,
                         block.defaultHours ?? 8,

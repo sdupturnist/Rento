@@ -158,7 +158,7 @@ function defaultBlockForType(type, settings, watchStartDate) {
     if (type === "OPERATOR") return { ...base, billingCycle: null };
     if (type === "MATERIAL") return { ...base, quantity: 1, enableAutoTimeLogs: true };
     if (type === "LABOUR") return { ...base, quantity: 1, enableAutoTimeLogs: true };
-    if (type === "DETOUR") return { ...base, defaultHours: 8, bundleBilling: false, billingCycle: null };
+    if (type === "DETOUR") return { ...base, defaultHours: 8, bundleBilling: false, billingCycle: null, withOperator: false };
     return base;
 }
 
@@ -478,18 +478,36 @@ export function AssignmentForm({ initialData, canSplit = false }) {
                             if (!child.vehicleId) {
                                 throw new Error(`Resource selection is required: Detour Service #${i + 1} slot #${j + 1} (Vehicle) has no vehicle selected.`);
                             }
-                            allocations.push({ type: "VEHICLE", id: child.vehicleId, source: `Detour Service #${i + 1} -> Vehicle Slot #${j + 1}` });
+                            allocations.push({
+                                type: "VEHICLE",
+                                id: child.vehicleId,
+                                startDate: b.startDate,
+                                endDate: b.endDate,
+                                source: `Detour Service #${i + 1} -> Vehicle Slot #${j + 1}`
+                            });
                             if (child.withOperator) {
                                 if (!child.operatorId) {
                                     throw new Error(`Resource selection is required: Detour Service #${i + 1} slot #${j + 1} (Vehicle with Operator) has no operator selected.`);
                                 }
-                                allocations.push({ type: "OPERATOR", id: child.operatorId, source: `Detour Service #${i + 1} -> Operator in Vehicle Slot #${j + 1}` });
+                                allocations.push({
+                                    type: "OPERATOR",
+                                    id: child.operatorId,
+                                    startDate: b.startDate,
+                                    endDate: b.endDate,
+                                    source: `Detour Service #${i + 1} -> Operator in Vehicle Slot #${j + 1}`
+                                });
                             }
                         } else if (childType === "OPERATOR") {
                             if (!child.operatorId) {
                                 throw new Error(`Resource selection is required: Detour Service #${i + 1} slot #${j + 1} (Operator) has no operator selected.`);
                             }
-                            allocations.push({ type: "OPERATOR", id: child.operatorId, source: `Detour Service #${i + 1} -> Operator Slot #${j + 1}` });
+                            allocations.push({
+                                type: "OPERATOR",
+                                id: child.operatorId,
+                                startDate: b.startDate,
+                                endDate: b.endDate,
+                                source: `Detour Service #${i + 1} -> Operator Slot #${j + 1}`
+                            });
                         } else if (childType === "MATERIAL" && !child.materialId) {
                             throw new Error(`Resource selection is required: Detour Service #${i + 1} slot #${j + 1} (Material) has no material selected.`);
                         } else if (childType === "LABOUR" && !child.labourTypeId) {
@@ -500,18 +518,36 @@ export function AssignmentForm({ initialData, canSplit = false }) {
                     if (!b.vehicleId) {
                         throw new Error(`Resource selection is required: Vehicle Block #${i + 1} has no vehicle selected.`);
                     }
-                    allocations.push({ type: "VEHICLE", id: b.vehicleId, source: `Vehicle Block #${i + 1}` });
+                    allocations.push({
+                        type: "VEHICLE",
+                        id: b.vehicleId,
+                        startDate: b.startDate,
+                        endDate: b.endDate,
+                        source: `Vehicle Block #${i + 1}`
+                    });
                     if (b.withOperator) {
                         if (!b.operatorId) {
                             throw new Error(`Resource selection is required: Vehicle Block #${i + 1} (With Operator) has no operator selected.`);
                         }
-                        allocations.push({ type: "OPERATOR", id: b.operatorId, source: `Operator in Vehicle Block #${i + 1}` });
+                        allocations.push({
+                            type: "OPERATOR",
+                            id: b.operatorId,
+                            startDate: b.startDate,
+                            endDate: b.endDate,
+                            source: `Operator in Vehicle Block #${i + 1}`
+                        });
                     }
                 } else if (blockType === "OPERATOR") {
                     if (!b.operatorId) {
                         throw new Error(`Resource selection is required: Operator Block #${i + 1} has no operator selected.`);
                     }
-                    allocations.push({ type: "OPERATOR", id: b.operatorId, source: `Operator Block #${i + 1}` });
+                    allocations.push({
+                        type: "OPERATOR",
+                        id: b.operatorId,
+                        startDate: b.startDate,
+                        endDate: b.endDate,
+                        source: `Operator Block #${i + 1}`
+                    });
                 } else if (blockType === "MATERIAL" && !b.materialId) {
                     throw new Error(`Resource selection is required: Material Block #${i + 1} has no material selected.`);
                 } else if (blockType === "LABOUR" && !b.labourTypeId) {
@@ -520,10 +556,24 @@ export function AssignmentForm({ initialData, canSplit = false }) {
             }
 
             // Check duplicate resources inside this submission
+            const parseDateMidnight = (d) => {
+                const date = new Date(d);
+                return new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, 0, 0, 0);
+            };
+            const datesOverlap = (startA, endA, startB, endB) => {
+                const sA = parseDateMidnight(startA);
+                const eA = parseDateMidnight(endA);
+                const sB = parseDateMidnight(startB);
+                const eB = parseDateMidnight(endB);
+                return sA <= eB && sB <= eA;
+            };
+
             for (let i = 0; i < allocations.length; i++) {
                 for (let j = i + 1; j < allocations.length; j++) {
                     if (allocations[i].type === allocations[j].type && allocations[i].id === allocations[j].id) {
-                        throw new Error(`Double Booking: Same ${allocations[i].type.toLowerCase()} is assigned to both "${allocations[i].source}" and "${allocations[j].source}". Please resolve before saving.`);
+                        if (datesOverlap(allocations[i].startDate, allocations[i].endDate, allocations[j].startDate, allocations[j].endDate)) {
+                            throw new Error(`Double Booking: Same ${allocations[i].type.toLowerCase()} is assigned to both "${allocations[i].source}" and "${allocations[j].source}" with overlapping dates. Please resolve before saving.`);
+                        }
                     }
                 }
             }
@@ -1037,6 +1087,9 @@ function DetourBlockFields({ blockIndex, form, detourTemplates, vehicles, operat
     const templateId = form.watch(`blocks.${blockIndex}.detourTemplateId`);
     const bundleBilling = form.watch(`blocks.${blockIndex}.bundleBilling`);
     const enableAuto = form.watch(`blocks.${blockIndex}.enableAutoTimeLogs`);
+    const withOperator = form.watch(`blocks.${blockIndex}.withOperator`);
+    const isFirstRun = useRef(true);
+
     const { fields: childFields, append: appendChild, remove: removeChild, replace: replaceChildren } = useFieldArray({
         control: form.control,
         name: `blocks.${blockIndex}.detourChildren`,
@@ -1049,15 +1102,47 @@ function DetourBlockFields({ blockIndex, form, detourTemplates, vehicles, operat
         const template = detourTemplates.find(t => t.id === templateId);
         if (!template) return;
 
+        // If this is the initial render and children already exist (Edit Mode), don't overwrite them
+        if (isFirstRun.current) {
+            isFirstRun.current = false;
+            const currentChildren = form.getValues(`blocks.${blockIndex}.detourChildren`);
+            if (currentChildren && currentChildren.length > 0) {
+                return;
+            }
+        }
+
         const newChildren = [];
-        // Add vehicle slots (count from template)
-        for (let i = 0; i < (template.vehicleCount ?? 0); i++) {
-            newChildren.push({ blockType: "VEHICLE", withOperator: false, enableAutoTimeLogs: true, plannedOvertimeHours: 0, includeWeekendsForAutoLogs: settings?.includeWeekendsForAutoLogs ?? false });
+        const vCount = template.vehicleCount ?? 0;
+        const oCount = template.operatorCount ?? 0;
+
+        if (withOperator) {
+            const combinedCount = Math.min(vCount, oCount);
+            const dryVehicleCount = vCount - combinedCount;
+            const standaloneOpCount = oCount - combinedCount;
+
+            // Combined vehicle + operator slots
+            for (let i = 0; i < combinedCount; i++) {
+                newChildren.push({ blockType: "VEHICLE", withOperator: true, enableAutoTimeLogs: true, plannedOvertimeHours: 0, includeWeekendsForAutoLogs: settings?.includeWeekendsForAutoLogs ?? false });
+            }
+            // Remaining dry vehicles
+            for (let i = 0; i < dryVehicleCount; i++) {
+                newChildren.push({ blockType: "VEHICLE", withOperator: false, enableAutoTimeLogs: true, plannedOvertimeHours: 0, includeWeekendsForAutoLogs: settings?.includeWeekendsForAutoLogs ?? false });
+            }
+            // Remaining standalone operators
+            for (let i = 0; i < standaloneOpCount; i++) {
+                newChildren.push({ blockType: "OPERATOR", enableAutoTimeLogs: true, plannedOvertimeHours: 0, includeWeekendsForAutoLogs: settings?.includeWeekendsForAutoLogs ?? false });
+            }
+        } else {
+            // Add vehicle slots (count from template)
+            for (let i = 0; i < vCount; i++) {
+                newChildren.push({ blockType: "VEHICLE", withOperator: false, enableAutoTimeLogs: true, plannedOvertimeHours: 0, includeWeekendsForAutoLogs: settings?.includeWeekendsForAutoLogs ?? false });
+            }
+            // Add operator slots (count from template)
+            for (let i = 0; i < oCount; i++) {
+                newChildren.push({ blockType: "OPERATOR", enableAutoTimeLogs: true, plannedOvertimeHours: 0, includeWeekendsForAutoLogs: settings?.includeWeekendsForAutoLogs ?? false });
+            }
         }
-        // Add operator slots (count from template)
-        for (let i = 0; i < (template.operatorCount ?? 0); i++) {
-            newChildren.push({ blockType: "OPERATOR", enableAutoTimeLogs: true, plannedOvertimeHours: 0, includeWeekendsForAutoLogs: settings?.includeWeekendsForAutoLogs ?? false });
-        }
+
         // Auto-fill material requirements
         for (const req of template.requirements?.filter(r => r.resourceType === "MATERIAL") ?? []) {
             newChildren.push({ blockType: "MATERIAL", materialId: req.resourceId, quantity: req.quantity, enableAutoTimeLogs: true });
@@ -1071,7 +1156,7 @@ function DetourBlockFields({ blockIndex, form, detourTemplates, vehicles, operat
         form.setValue(`blocks.${blockIndex}.bundleBilling`, !!template.bundleCostEnabled);
         replaceChildren(newChildren);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [templateId]);
+    }, [templateId, withOperator]);
 
     return (
         <div className="space-y-4">
@@ -1129,6 +1214,28 @@ function DetourBlockFields({ blockIndex, form, detourTemplates, vehicles, operat
                     );
                 }} />
 
+                <FormField control={form.control} name={`blocks.${blockIndex}.withOperator`} render={({ field }) => {
+                    const selectedTemplate = detourTemplates.find(t => t.id === templateId);
+                    const hasVehicleAndOperator = !!(selectedTemplate && (selectedTemplate.vehicleCount ?? 0) > 0 && (selectedTemplate.operatorCount ?? 0) > 0);
+                    return (
+                        <FormItem className="flex items-start space-x-3 space-y-0 pt-8">
+                            <FormControl>
+                                <Checkbox 
+                                    checked={field.value} 
+                                    onCheckedChange={field.onChange} 
+                                    disabled={!hasVehicleAndOperator}
+                                />
+                            </FormControl>
+                            <div>
+                                <FormLabel className={!hasVehicleAndOperator ? "text-muted-foreground" : ""}>Vehicle with Operator</FormLabel>
+                                <FormDescription className="text-xs">
+                                    {!hasVehicleAndOperator ? "Requires both vehicle & operator slots" : "Combine vehicle and operator slots"}
+                                </FormDescription>
+                            </div>
+                        </FormItem>
+                    );
+                }} />
+
                 <AutoLogsField blockIndex={blockIndex} form={form} />
                 {enableAuto && <OvertimeField blockIndex={blockIndex} form={form} />}
                 {enableAuto && <WeekendsField blockIndex={blockIndex} form={form} settings={settings} />}
@@ -1179,18 +1286,34 @@ function DetourChildSlot({ blockIndex, childIndex, form, vehicles, operators, ma
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {childType === "VEHICLE" && (
-                    <FormField control={form.control} name={`blocks.${blockIndex}.detourChildren.${childIndex}.vehicleId`} render={({ field }) => (
-                        <FormItem>
-                            <FormLabel className="text-xs">Vehicle</FormLabel>
-                            <Select onValueChange={v => field.onChange(parseInt(v))} value={field.value?.toString()}>
-                                <FormControl><SelectTrigger className="h-8"><SelectValue placeholder="Select vehicle" /></SelectTrigger></FormControl>
-                                <SelectContent>{vehicles.map(v => {
-                                    const busy = busyVehicleIds?.has(v.id);
-                                    return <SelectItem key={v.id} value={v.id.toString()} className={busy ? "text-orange-600 dark:text-orange-400" : ""}>{busy ? "⚠ " : ""}{v.vehicleCode} ({v.regNo || "No Reg"}){busy ? " (Busy)" : ""}</SelectItem>;
-                                })}</SelectContent>
-                            </Select>
-                        </FormItem>
-                    )} />
+                    <>
+                        <FormField control={form.control} name={`blocks.${blockIndex}.detourChildren.${childIndex}.vehicleId`} render={({ field }) => (
+                            <FormItem>
+                                <FormLabel className="text-xs">Vehicle</FormLabel>
+                                <Select onValueChange={v => field.onChange(parseInt(v))} value={field.value?.toString()}>
+                                    <FormControl><SelectTrigger className="h-8"><SelectValue placeholder="Select vehicle" /></SelectTrigger></FormControl>
+                                    <SelectContent>{vehicles.map(v => {
+                                        const busy = busyVehicleIds?.has(v.id);
+                                        return <SelectItem key={v.id} value={v.id.toString()} className={busy ? "text-orange-600 dark:text-orange-400" : ""}>{busy ? "⚠ " : ""}{v.vehicleCode} ({v.regNo || "No Reg"}){busy ? " (Busy)" : ""}</SelectItem>;
+                                    })}</SelectContent>
+                                </Select>
+                            </FormItem>
+                        )} />
+                        {form.watch(`blocks.${blockIndex}.detourChildren.${childIndex}.withOperator`) && (
+                            <FormField control={form.control} name={`blocks.${blockIndex}.detourChildren.${childIndex}.operatorId`} render={({ field }) => (
+                                <FormItem>
+                                    <FormLabel className="text-xs">Operator</FormLabel>
+                                    <Select onValueChange={v => field.onChange(parseInt(v))} value={field.value?.toString()}>
+                                        <FormControl><SelectTrigger className="h-8"><SelectValue placeholder="Select operator" /></SelectTrigger></FormControl>
+                                        <SelectContent>{operators.map(o => {
+                                            const busy = busyOperatorIds?.has(o.id);
+                                            return <SelectItem key={o.id} value={o.id.toString()} className={busy ? "text-orange-600 dark:text-orange-400" : ""}>{busy ? "⚠ " : ""}{o.name}{busy ? " (Busy)" : ""}</SelectItem>;
+                                        })}</SelectContent>
+                                    </Select>
+                                </FormItem>
+                            )} />
+                        )}
+                    </>
                 )}
                 {childType === "OPERATOR" && (
                     <>

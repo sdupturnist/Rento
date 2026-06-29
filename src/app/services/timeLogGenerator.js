@@ -111,7 +111,7 @@ export async function generateDailyTimeLogs(params = new Date()) {
 
                 if (blockType === "VEHICLE") {
                     vehicleId = block.vehicleId || null;
-                    operatorId = block.operatorId || null;
+                    operatorId = block.withOperator ? (block.operatorId || null) : null;
                     workType = "Full Day";
                     const plannedOT = Number(plannedOvertimeHours || 0);
                     workedHours = fullDayLimit + plannedOT;
