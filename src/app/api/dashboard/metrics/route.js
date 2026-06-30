@@ -33,19 +33,19 @@ export async function GET() {
             return `${y}-${m}-${day} ${h}:${min}:${sec}`;
         };
 
+        const sevenDaysFromNow = new Date();
+        sevenDaysFromNow.setDate(today.getDate() + 7);
+        sevenDaysFromNow.setHours(23, 59, 59, 999);
+
         const [
-            [totalVehiclesRows],
             [availableVehiclesRows],
-            [assignedVehiclesMonthRows],
-            [activeOperatorsRows],
             [activeAssignmentsRows],
             [pendingTimesheetsRows],
             [vehiclesWithAssignmentsRows],
-            [assignmentsByProjectRaw],
+            [revenueThisMonthRows],
+            [assignmentsEndingSoonRows],
+            [revenueByCustomerRows],
         ] = await Promise.all([
-            // Total active vehicles (including under maintenance / expired registration)
-            dbTenant(`SELECT COUNT(*) as cnt FROM \`vehicles\` WHERE status IN ('ACTIVE', 'UNDER_MAINTENANCE', 'EXPIRED_REGISTRATION')`, []),
-
             // Available vehicles (no active/future assignment block, strictly ACTIVE/healthy)
             dbTenant(
                 `SELECT COUNT(*) as cnt FROM \`vehicles\` v
@@ -61,30 +61,6 @@ export async function GET() {
                 [fmt(thirtyDaysFromNow), fmt(startOfDay)]
              ),
 
-            // Assignments in current month
-            dbTenant(
-                `SELECT COUNT(DISTINCT a.id) as cnt
-                 FROM \`assignments\` a
-                 WHERE a.status = 'ACTIVE'
-                   AND a.startDate <= ? AND a.endDate >= ?`,
-                [fmt(endOfMonth), fmt(startOfMonth)]
-            ),
-
-            // Available operators (no active/future assignment block in next 30 days)
-            dbTenant(
-                `SELECT COUNT(*) as cnt FROM \`operators\` o
-                 WHERE o.status = 'ACTIVE'
-                 AND NOT EXISTS (
-                     SELECT 1 FROM \`assignment_blocks\` ab
-                     JOIN \`assignments\` a ON a.id = ab.assignmentId
-                     WHERE ab.operatorId = o.id
-                     AND ab.status != 'STOPPED'
-                     AND a.status = 'ACTIVE'
-                     AND ab.startDate <= ? AND ab.endDate >= ?
-                 )`,
-                [fmt(thirtyDaysFromNow), fmt(startOfDay)]
-            ),
-
             // Active assignments (currently running)
             dbTenant(
                 `SELECT COUNT(*) as cnt FROM \`assignments\`
@@ -92,10 +68,10 @@ export async function GET() {
                 [fmt(endOfToday), fmt(startOfDay)]
             ),
 
-            // Pending (DRAFT/EXPORTED and unapproved) timesheets
+            // Pending (unapproved) timesheets
             dbTenant(`SELECT COUNT(*) as cnt FROM \`timesheets\` WHERE status IN ('DRAFT', 'EXPORTED') AND approvedAt IS NULL`, []),
 
-            // Vehicles with assignments (for utilization graph + snapshot) - LEFT JOIN so unassigned active fleet is represented
+            // Vehicles with assignments (for utilization graph + snapshot)
             dbTenant(
                 `SELECT v.id, v.vehicleCode, v.status,
                         vt.name as vehicleTypeName,
@@ -117,25 +93,57 @@ export async function GET() {
                 [fmt(startOfDay)]
             ),
 
-            // Assignments by project (for project graph)
+            // Revenue this month (all non-cancelled invoices in current month)
             dbTenant(
-                `SELECT a.projectId, a.isInternal, COUNT(*) as cnt, p.name as projectName
+                `SELECT COALESCE(SUM(grandTotal), 0) as total FROM \`invoices\`
+                 WHERE status != 'CANCELLED' AND \`date\` >= ? AND \`date\` <= ?`,
+                [fmt(startOfMonth), fmt(endOfMonth)]
+            ),
+
+            // Assignments ending within 7 days
+            dbTenant(
+                `SELECT a.id, a.assignmentCode, a.endDate, a.isInternal,
+                        c.companyName as customerName, p.name as projectName
                  FROM \`assignments\` a
+                 LEFT JOIN \`customers\` c ON c.id = a.customerId
                  LEFT JOIN \`projects\` p ON p.id = a.projectId
-                 WHERE a.status = 'ACTIVE' AND a.startDate <= ? AND a.endDate >= ?
-                 GROUP BY a.projectId, a.isInternal, p.name
-                 ORDER BY cnt DESC
-                 LIMIT 10`,
-                 [fmt(thirtyDaysFromNow), fmt(startOfDay)]
+                 WHERE a.status = 'ACTIVE' AND a.endDate >= ? AND a.endDate <= ?
+                 ORDER BY a.endDate ASC
+                 LIMIT 20`,
+                [fmt(startOfDay), fmt(sevenDaysFromNow)]
+            ),
+
+            // Revenue by customer this month
+            dbTenant(
+                `SELECT c.companyName, COALESCE(SUM(i.grandTotal), 0) as total
+                 FROM \`invoices\` i
+                 LEFT JOIN \`customers\` c ON c.id = i.customerId
+                 WHERE i.status != 'CANCELLED' AND i.\`date\` >= ? AND i.\`date\` <= ?
+                 AND i.customerId IS NOT NULL
+                 GROUP BY i.customerId, c.companyName
+                 ORDER BY total DESC
+                 LIMIT 8`,
+                [fmt(startOfMonth), fmt(endOfMonth)]
             ),
         ]);
 
-        const totalVehicles = totalVehiclesRows?.[0]?.cnt ?? 0;
         const availableVehicles = availableVehiclesRows?.[0]?.cnt ?? 0;
-        const assignedVehiclesMonth = assignedVehiclesMonthRows?.[0]?.cnt ?? 0;
-        const activeOperators = activeOperatorsRows?.[0]?.cnt ?? 0;
         const activeAssignments = activeAssignmentsRows?.[0]?.cnt ?? 0;
         const pendingTimesheets = pendingTimesheetsRows?.[0]?.cnt ?? 0;
+        const revenueThisMonth = Number(revenueThisMonthRows?.[0]?.total ?? 0);
+        const assignmentsEndingSoon = (assignmentsEndingSoonRows || []).map((a) => ({
+            id: a.id,
+            assignmentCode: a.assignmentCode,
+            endDate: a.endDate,
+            isInternal: a.isInternal,
+            customerName: a.customerName,
+            projectName: a.projectName,
+            daysRemaining: Math.ceil((new Date(a.endDate).getTime() - today.getTime()) / (1000 * 60 * 60 * 24)),
+        }));
+        const revenueByCustomer = (revenueByCustomerRows || []).map((r) => ({
+            customerName: r.companyName || "Unknown",
+            total: Number(r.total),
+        }));
 
         // Process utilization graph — deduplicate by vehicle, take nearest block
         const seen = new Set();
@@ -156,11 +164,6 @@ export async function GET() {
                 : 0;
             return { vehicleCode: v.vehicleCode, daysAssigned };
         }).filter((v) => v && v.daysAssigned > 0).sort((a, b) => b.daysAssigned - a.daysAssigned).slice(0, 10);
-
-        const assignmentsByProject = (assignmentsByProjectRaw || []).map((a) => ({
-            projectName: a.isInternal ? "Internal Operations" : (a.projectName || "Unknown"),
-            count: Number(a.cnt),
-        }));
 
         const snapshotData = uniqueVehicles
             .map((v) => {
@@ -194,15 +197,15 @@ export async function GET() {
             status: "success",
             data: {
                 kpis: {
-                    totalVehicles,
                     availableVehicles,
-                    assignedVehicles: assignedVehiclesMonth,
-                    activeOperators,
                     activeAssignments,
                     pendingTimesheets,
+                    revenueThisMonth,
+                    endingSoonCount: assignmentsEndingSoon.length,
                 },
-                graphs: { vehicleUtilization, assignmentsByProject },
+                graphs: { vehicleUtilization, revenueByCustomer },
                 snapshot: snapshotData,
+                assignmentsEndingSoon,
             },
         });
     } catch (error) {
