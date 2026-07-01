@@ -33,6 +33,7 @@ export async function POST(request, props) {
         let overtimeStartsAfter = Number(companySettings.overtimeStartsAfter ?? fullDayHours);
         const overtimeMultiplier = Number(companySettings.overtimeMultiplier || 1.5);
         const holidayMultiplier = Number(companySettings.holidayMultiplier || 2.0);
+        const weekendTreatedAs = companySettings.weekendTreatedAs || "OVERTIME";
 
         if (timesheet.projectId) {
             const [[proj]] = await dbTenant("SELECT fullDayHours, overtimeStartsAfter FROM `projects` WHERE id = ? LIMIT 1", [timesheet.projectId]);
@@ -71,7 +72,7 @@ export async function POST(request, props) {
         const [logs] = await dbTenant(logQuery, logParams);
         if (!logs || logs.length === 0) return NextResponse.json({ error: "No time logs found for the period anymore." }, { status: 404 });
 
-        const linesToCreate = aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter, overtimeMultiplier, holidayMultiplier });
+        const linesToCreate = aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter, overtimeMultiplier, holidayMultiplier, weekendTreatedAs });
 
         // Fetch project LPO to carry forward to timesheet during regeneration
         let projectLpo = { lpoNumber: null, lpoAttachmentPath: null, lpoAttachmentName: null };

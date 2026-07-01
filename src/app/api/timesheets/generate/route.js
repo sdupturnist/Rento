@@ -93,6 +93,7 @@ export async function POST(request) {
         let overtimeStartsAfter = Number(companySettings.overtimeStartsAfter ?? fullDayHours);
         const overtimeMultiplier = Number(companySettings.overtimeMultiplier || 1.5);
         const holidayMultiplier = Number(companySettings.holidayMultiplier || 2.0);
+        const weekendTreatedAs = companySettings.weekendTreatedAs || "OVERTIME";
 
         if (projectId) {
             const [[proj]] = await dbTenant("SELECT fullDayHours, overtimeStartsAfter FROM `projects` WHERE id = ? LIMIT 1", [projectId]);
@@ -116,7 +117,7 @@ export async function POST(request) {
         if (!logs || logs.length === 0) return NextResponse.json({ error: "No time logs found for selected assignments in this period" }, { status: 404 });
 
         // 4. Aggregation — one line per resource per day (Detailed mode)
-        const linesToCreate = aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter, overtimeMultiplier, holidayMultiplier });
+        const linesToCreate = aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter, overtimeMultiplier, holidayMultiplier, weekendTreatedAs });
 
         // Fetch project LPO to carry forward to timesheet
         let projectLpo = { lpoNumber: null, lpoAttachmentPath: null, lpoAttachmentName: null };

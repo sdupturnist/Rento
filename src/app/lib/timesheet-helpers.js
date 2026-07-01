@@ -71,7 +71,7 @@ export function buildDTLQuery({ isInternal, customerId, projectId, periodStart, 
  * Aggregate daily_time_log rows into grouped timesheet line entries (one per resource per day).
  * Used by: generate/route.js, regenerate/route.js
  */
-export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter, overtimeMultiplier, holidayMultiplier }) {
+export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter, overtimeMultiplier, holidayMultiplier, weekendTreatedAs = "OVERTIME" }) {
     const groupedLines = new Map();
     const otStarts = overtimeStartsAfter ?? fullDayHours;
 
@@ -156,9 +156,11 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
 
             const operatorEntry = groupedLines.get(operatorKey);
             let opRegular = 0, opOvertime = 0, opHoliday = 0;
-            if (log.isHoliday) opHoliday = worked;
-            else if (log.isWeekend) opOvertime = worked;
-            else {
+            if (log.isHoliday || (log.isWeekend && weekendTreatedAs === "HOLIDAY")) {
+                opHoliday = worked;
+            } else if (log.isWeekend && weekendTreatedAs === "OVERTIME") {
+                opOvertime = worked;
+            } else {
                 opRegular = Math.min(worked, otStarts);
                 opOvertime = Math.max(0, worked - otStarts);
             }
@@ -214,10 +216,20 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
                 entry.calculatedAmount += rate * qty;
             } else {
                 let logRegular = 0, logOvertime = 0, logHoliday = 0;
-                if (log.isHoliday) logHoliday = worked;
-                else if (log.isWeekend) logOvertime = worked;
-                else {
-                    const limit = blockType === "OPERATOR" ? otStarts : fullDayHours;
+                const limit = blockType === "OPERATOR" ? otStarts : fullDayHours;
+                if (blockType === "OPERATOR" && (log.isHoliday || (log.isWeekend && weekendTreatedAs === "HOLIDAY"))) {
+                    logHoliday = worked;
+                } else if (blockType === "OPERATOR" && log.isWeekend && weekendTreatedAs === "OVERTIME") {
+                    logOvertime = worked;
+                } else if (blockType === "OPERATOR") {
+                    // weekday, or weekend treated as NORMAL
+                    logRegular = Math.min(worked, limit);
+                    logOvertime = Math.max(0, worked - limit);
+                } else if (log.isHoliday) {
+                    logHoliday = worked;
+                } else if (log.isWeekend) {
+                    logOvertime = worked;
+                } else {
                     logRegular = Math.min(worked, limit);
                     logOvertime = Math.max(0, worked - limit);
                 }

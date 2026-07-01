@@ -6,7 +6,7 @@ import { format } from "date-fns";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, } from "@/app/Components/ui/form";
+import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage, } from "@/app/Components/ui/form";
 import { Input } from "@/app/Components/ui/input";
 import { Textarea } from "@/app/Components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, } from "@/app/Components/ui/select";
@@ -127,22 +127,7 @@ export function TimeLogForm({ initialData }) {
     const blockType = selectedBlock?.blockType || initialData?.blockType || "VEHICLE";
     const isQtyBased = blockType === "MATERIAL" || blockType === "LABOUR";
 
-    // Set default hours or quantity when block changes
-    useEffect(() => {
-        if (watchedBlockId && availableBlocks.length > 0 && !initialData) {
-            const block = availableBlocks.find(b => b.id === Number(watchedBlockId));
-            if (block) {
-                if (block.blockType === "VEHICLE" || block.blockType === "OPERATOR") {
-                    const hours = block.raw?.defaultHours || (8 + Number(block.raw?.plannedOvertimeHours || 0));
-                    form.setValue("workedHours", hours);
-                } else if (block.blockType === "MATERIAL" || block.blockType === "LABOUR") {
-                    const qty = block.raw?.quantity || 1;
-                    form.setValue("quantity", qty);
-                }
-            }
-        }
-    }, [watchedBlockId, availableBlocks, initialData, form]);
-    // Fetch Company Settings to Determine Weekend
+    // Fetch Company Settings (Full Day Hours, Weekend Days)
     const [weekendDays, setWeekendDays] = useState([]);
     const { data: companyData } = useQuery({
         queryKey: ["company-settings"],
@@ -151,11 +136,35 @@ export function TimeLogForm({ initialData }) {
             return res.json();
         },
     });
+    const fullDayHours = Number(companyData?.fullDayHours) || 8;
     useEffect(() => {
         if (companyData?.weekendDays) {
             setWeekendDays(Array.isArray(companyData.weekendDays) ? companyData.weekendDays : []);
         }
     }, [companyData]);
+
+    // Default Worked Hours to the Full Day Hours setting for new, unset entries
+    useEffect(() => {
+        if (!initialData && !watchedBlockId) {
+            form.setValue("workedHours", fullDayHours);
+        }
+    }, [fullDayHours, initialData, watchedBlockId, form]);
+
+    // Set default hours or quantity when block changes
+    useEffect(() => {
+        if (watchedBlockId && availableBlocks.length > 0 && !initialData) {
+            const block = availableBlocks.find(b => b.id === Number(watchedBlockId));
+            if (block) {
+                if (block.blockType === "VEHICLE" || block.blockType === "OPERATOR") {
+                    const hours = block.raw?.defaultHours || (fullDayHours + Number(block.raw?.plannedOvertimeHours || 0));
+                    form.setValue("workedHours", hours);
+                } else if (block.blockType === "MATERIAL" || block.blockType === "LABOUR") {
+                    const qty = block.raw?.quantity || 1;
+                    form.setValue("quantity", qty);
+                }
+            }
+        }
+    }, [watchedBlockId, availableBlocks, initialData, fullDayHours, form]);
     const watchedDate = form.watch("date");
     useEffect(() => {
         if (watchedDate && weekendDays.length > 0) {
@@ -222,8 +231,10 @@ export function TimeLogForm({ initialData }) {
                                     </FormItem>)}/>
                         </div>
 
-                        <FormField control={form.control} name="assignmentId" render={({ field }) => (<FormItem>
+                        <div className="md:col-span-2">
+                            <FormField control={form.control} name="assignmentId" render={({ field }) => (<FormItem>
                                     <FormLabel>Assignment <span className="text-red-500">*</span></FormLabel>
+                                    <FormDescription>Format: Assignment ID - Project - Customer</FormDescription>
                                     <Select onValueChange={field.onChange} value={field.value ? String(field.value) : undefined} disabled={!!initialData}>
                                         <FormControl>
                                             <SelectTrigger>
@@ -232,14 +243,16 @@ export function TimeLogForm({ initialData }) {
                                         </FormControl>
                                         <SelectContent>
                                             {assignments.map((assignment) => (<SelectItem key={assignment.id} value={String(assignment.id)}>
-                                                    {assignment.assignmentCode} - {assignment.customer?.companyName || "Internal"}
+                                                    {assignment.assignmentCode} - {assignment.project?.name || "No Project"} - {assignment.customer?.companyName || "Internal"}
                                                 </SelectItem>))}
                                         </SelectContent>
                                     </Select>
                                     <FormMessage />
                                 </FormItem>)}/>
+                        </div>
 
-                        <FormField control={form.control} name="assignmentBlockId" render={({ field }) => (<FormItem>
+                        <div className="md:col-span-2">
+                            <FormField control={form.control} name="assignmentBlockId" render={({ field }) => (<FormItem>
                                     <FormLabel>Deployment Block <span className="text-red-500">*</span></FormLabel>
                                     <Select onValueChange={field.onChange} value={field.value ? String(field.value) : undefined} disabled={!watchedAssignmentId || !!initialData}>
                                         <FormControl>
@@ -260,6 +273,7 @@ export function TimeLogForm({ initialData }) {
                                     </Select>
                                     <FormMessage />
                                 </FormItem>)}/>
+                        </div>
 
                         {/* Work Type Removed from UI - defaults to 'Full Day' via form defaultValues */}
                         <input type="hidden" {...form.register("workType")}/>
