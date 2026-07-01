@@ -6,11 +6,11 @@ function formatPDFDate(dateVal, formatType = "dd/MM/yyyy") {
     if (!dateVal) return "-";
     const d = new Date(dateVal);
     if (isNaN(d.getTime())) return "-";
-    const day = d.getUTCDate();
+    const day = d.getDate();
     const dayStr = String(day).padStart(2, '0');
-    const month = d.getUTCMonth();
+    const month = d.getMonth();
     const monthStr = String(month + 1).padStart(2, '0');
-    const year = d.getUTCFullYear();
+    const year = d.getFullYear();
     if (formatType === "PPP") {
         const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
         return `${months[month]} ${day}, ${year}`;
