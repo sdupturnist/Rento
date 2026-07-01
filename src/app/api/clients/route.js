@@ -6,6 +6,7 @@ import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { reserveSequentialCode } from "@/app/lib/sequential-code";
 import { ensureCustomerColumns } from "@/app/lib/customer-schema";
+import { revalidatePath } from "next/cache";
 
 const contactSchema = z.object({
     name: z.string().min(1),

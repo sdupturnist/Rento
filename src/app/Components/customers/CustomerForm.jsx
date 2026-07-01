@@ -57,29 +57,35 @@ const customerSchema = z.object({
 
 const normalizeCustomerFormValues = (values) => ({
     ...values,
+    companyName: values.companyName?.trim() ?? "",
+    email: values.email?.trim() ?? "",
+    website: values.website?.trim() ?? "",
+    phone: values.phone?.trim() ?? "",
+    trn: values.trn?.trim() ?? "",
+    address: values.address?.trim() ?? "",
     contacts: Array.isArray(values.contacts)
         ? values.contacts
             .map((contact) => ({
                 ...contact,
-                name: contact?.name ?? "",
-                designation: contact?.designation ?? "",
-                email: contact?.email ?? "",
-                phone: contact?.phone ?? "",
+                name: contact?.name?.trim() ?? "",
+                designation: contact?.designation?.trim() ?? "",
+                email: contact?.email?.trim() ?? "",
+                phone: contact?.phone?.trim() ?? "",
                 isPrimary: Boolean(contact?.isPrimary),
             }))
-            .filter((contact) => contact.name.trim() || contact.designation.trim() || contact.email.trim() || contact.phone.trim())
+            .filter((contact) => contact.name || contact.designation || contact.email || contact.phone)
         : undefined,
     documents: Array.isArray(values.documents)
         ? values.documents
             .map((document) => ({
                 ...document,
-                name: document?.name ?? "",
-                url: document?.url ?? "",
+                name: document?.name?.trim() ?? "",
+                url: document?.url?.trim() ?? "",
                 expiryDate: document?.expiryDate instanceof Date && !Number.isNaN(document.expiryDate.getTime())
                     ? document.expiryDate
                     : null,
             }))
-            .filter((document) => document.name.trim() || document.url.trim() || document.expiryDate)
+            .filter((document) => document.name || document.url || document.expiryDate)
         : undefined,
 });
 
@@ -223,12 +229,56 @@ export function CustomerForm({ initialData }) {
     };
 
     const handleSave = async () => {
+        // Trim and normalize the current form values
         const values = normalizeCustomerFormValues(form.getValues());
+
+        // Update the form fields with trimmed values so validation runs on clean data
+        form.setValue("companyName", values.companyName);
+        form.setValue("email", values.email);
+        form.setValue("website", values.website);
+        form.setValue("phone", values.phone);
+        form.setValue("trn", values.trn);
+        form.setValue("address", values.address);
+        if (values.contacts) {
+            form.setValue("contacts", values.contacts);
+        }
+        if (values.documents) {
+            form.setValue("documents", values.documents);
+        }
+
+        // Trigger React Hook Form validation to highlight errors in the UI
+        const isValid = await form.trigger();
         const parsed = customerSchema.safeParse(values);
 
-        if (!parsed.success) {
-            console.error("Customer form validation errors:", parsed.error.issues);
-            toast.error("Please fix the highlighted form errors before saving.");
+        if (!isValid || !parsed.success) {
+            console.error("Customer form validation errors:", parsed.error?.issues);
+            
+            // Build a descriptive error message from Zod validation issues
+            let errorMsg = "Please fix the highlighted form errors before saving.";
+            if (parsed.error) {
+                const uniqueIssues = Array.from(
+                    new Set(
+                        parsed.error.issues.map((issue) => {
+                            if (issue.path[0] === "contacts") {
+                                const index = parseInt(issue.path[1]) + 1;
+                                const fieldName = issue.path[2];
+                                return `Contact Person #${index} (${fieldName}): ${issue.message}`;
+                            }
+                            if (issue.path[0] === "documents") {
+                                const index = parseInt(issue.path[1]) + 1;
+                                const fieldName = issue.path[2];
+                                return `Document #${index} (${fieldName}): ${issue.message}`;
+                            }
+                            return issue.message;
+                        })
+                    )
+                );
+                if (uniqueIssues.length > 0) {
+                    errorMsg = uniqueIssues.join(", ");
+                }
+            }
+
+            toast.error(errorMsg);
             return;
         }
 
