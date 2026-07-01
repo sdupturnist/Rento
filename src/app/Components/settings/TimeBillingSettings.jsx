@@ -20,7 +20,6 @@ export function TimeBillingSettings({ onDirtyStateChange }) {
             overtimeStartsAfter: 8,
             overtimeMultiplier: 1.5,
             holidayMultiplier: 2.0,
-            weekendMultiplier: 1.5,
             weekendTreatedAs: "OVERTIME",
         }
     });
@@ -30,7 +29,6 @@ export function TimeBillingSettings({ onDirtyStateChange }) {
             overtimeStartsAfter: data.overtimeStartsAfter ?? 8,
             overtimeMultiplier: data.overtimeMultiplier ?? 1.5,
             holidayMultiplier: data.holidayMultiplier ?? 2.0,
-            weekendMultiplier: data.weekendMultiplier ?? 1.5,
             weekendTreatedAs: data.weekendTreatedAs ?? "OVERTIME",
         };
     };
@@ -116,7 +114,6 @@ export function TimeBillingSettings({ onDirtyStateChange }) {
                 overtimeStartsAfter: Number(data.overtimeStartsAfter),
                 overtimeMultiplier: Number(data.overtimeMultiplier),
                 holidayMultiplier: Number(data.holidayMultiplier),
-                weekendMultiplier: Number(data.weekendMultiplier),
             };
             const res = await fetch("/api/settings/company", {
                 method: "POST",
@@ -279,7 +276,7 @@ export function TimeBillingSettings({ onDirtyStateChange }) {
                     </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div className="space-y-2">
                         <Label htmlFor="overtimeMultiplier">Overtime Multiplier</Label>
                         <Input id="overtimeMultiplier" type="number" step="0.1" {...register("overtimeMultiplier", { required: true, min: 1 })} />
@@ -290,12 +287,6 @@ export function TimeBillingSettings({ onDirtyStateChange }) {
                         <Label htmlFor="holidayMultiplier">Holiday Multiplier</Label>
                         <Input id="holidayMultiplier" type="number" step="0.1" {...register("holidayMultiplier", { required: true, min: 1 })} />
                         <div className="text-xs text-muted-foreground">e.g. 2.0x regular rate</div>
-                    </div>
-
-                    <div className="space-y-2">
-                        <Label htmlFor="weekendMultiplier">Weekend Multiplier</Label>
-                        <Input id="weekendMultiplier" type="number" step="0.1" {...register("weekendMultiplier", { required: true, min: 1 })} />
-                        <div className="text-xs text-muted-foreground">Applied if weekend is treated as Overtime/Holiday</div>
                     </div>
                 </div>
 

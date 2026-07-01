@@ -167,4 +167,107 @@ describe("timesheet helpers - aggregateLogsIntoLines", () => {
         expect(operator.overtimeHours).toBe(1);
         expect(operator.calculatedAmount).toBe(625);
     });
+
+    describe("weekend treatment: vehicle+operator block and detour vehicle+operator child block", () => {
+        // fullDayHours=10, overtimeStartsAfter=10, overtimeMultiplier=1.5, holidayMultiplier=2.0
+        // Vehicle: HOURLY rate 100/hr. Operator: 50/hr. Worked 12 hrs on a weekend day (2 hrs over threshold).
+        const weekendSettings = {
+            fullDayHours: 10,
+            overtimeStartsAfter: 10,
+            overtimeMultiplier: 1.5,
+            holidayMultiplier: 2.0,
+        };
+
+        const makeLog = (weekendTreatedAsMarker, detourBlockId = null) => ({
+            blockType: "VEHICLE",
+            date: "2026-07-04", // a Saturday
+            vehicleId: 1,
+            operatorId: 101,
+            workedHours: 12,
+            isHoliday: false,
+            isWeekend: true,
+            baseRentAmount: 100,
+            baseRentType: "HOURLY",
+            defaultRentCycle: "HOURLY",
+            block_billingCycle: "HOURLY",
+            hourlyRate: 50,
+            operator_name: "John Doe",
+            vehicle_regNo: "V-1234",
+            detourBlockId,
+        });
+
+        it.each([
+            ["standalone VEHICLE+operator block", null],
+            ["detour child VEHICLE+operator block", 55],
+        ])("%s — NORMAL: vehicle unaffected (1200), operator uses standard OT split (10 reg + 2 OT@1.5x = 650)", (_label, detourBlockId) => {
+            const logs = [makeLog("NORMAL", detourBlockId)];
+            const results = aggregateLogsIntoLines(logs, { ...weekendSettings, weekendTreatedAs: "NORMAL" });
+
+            const vehicle = results.find(r => r.blockType === "VEHICLE");
+            const operator = results.find(r => r.blockType === "OPERATOR");
+
+            // Vehicle: weekday and weekend behave identically — all worked hours are regular, no overtime bucket.
+            expect(vehicle.regularHours).toBe(12);
+            expect(vehicle.overtimeHours).toBe(0);
+            expect(vehicle.calculatedAmount).toBe(1200); // 12 * 100
+            expect(vehicle.detourBlockId).toBe(detourBlockId);
+
+            // Operator: NORMAL falls through to the standard threshold split (same as a weekday) —
+            // hours above overtimeStartsAfter still get the overtime multiplier, they aren't paid flat.
+            expect(operator.regularHours).toBe(10);
+            expect(operator.overtimeHours).toBe(2);
+            expect(operator.calculatedAmount).toBe(650); // 10*50 + 2*50*1.5
+            expect(operator.detourBlockId).toBe(detourBlockId);
+        });
+
+        it.each([
+            ["standalone VEHICLE+operator block", null],
+            ["detour child VEHICLE+operator block", 55],
+        ])("%s — OVERTIME: vehicle unaffected (1200), operator's full worked hours billed at OT multiplier (900)", (_label, detourBlockId) => {
+            const logs = [makeLog("OVERTIME", detourBlockId)];
+            const results = aggregateLogsIntoLines(logs, { ...weekendSettings, weekendTreatedAs: "OVERTIME" });
+
+            const vehicle = results.find(r => r.blockType === "VEHICLE");
+            const operator = results.find(r => r.blockType === "OPERATOR");
+
+            expect(vehicle.regularHours).toBe(12);
+            expect(vehicle.overtimeHours).toBe(0);
+            expect(vehicle.calculatedAmount).toBe(1200); // 12 * 100, same as NORMAL/HOLIDAY
+
+            // Operator: all 12 worked hours (not just the 2 above threshold) go to the overtime bucket.
+            expect(operator.regularHours).toBe(0);
+            expect(operator.overtimeHours).toBe(12);
+            expect(operator.calculatedAmount).toBe(900); // 12*50*1.5
+        });
+
+        it.each([
+            ["standalone VEHICLE+operator block", null],
+            ["detour child VEHICLE+operator block", 55],
+        ])("%s — HOLIDAY: vehicle unaffected (1200), operator's full worked hours billed at holiday multiplier (1200)", (_label, detourBlockId) => {
+            const logs = [makeLog("HOLIDAY", detourBlockId)];
+            const results = aggregateLogsIntoLines(logs, { ...weekendSettings, weekendTreatedAs: "HOLIDAY" });
+
+            const vehicle = results.find(r => r.blockType === "VEHICLE");
+            const operator = results.find(r => r.blockType === "OPERATOR");
+
+            expect(vehicle.regularHours).toBe(12);
+            expect(vehicle.overtimeHours).toBe(0);
+            expect(vehicle.calculatedAmount).toBe(1200); // 12 * 100, same as NORMAL/OVERTIME
+
+            expect(operator.regularHours).toBe(0);
+            expect(operator.overtimeHours).toBe(0);
+            expect(operator.holidayHours).toBe(12);
+            expect(operator.calculatedAmount).toBe(1200); // 12*50*2.0
+        });
+
+        it("weekday: vehicle also never gets an overtime bucket, even beyond fullDayHours", () => {
+            const log = { ...makeLog("NORMAL"), date: "2026-07-06", isWeekend: false }; // a Monday
+            const results = aggregateLogsIntoLines([log], { ...weekendSettings, weekendTreatedAs: "OVERTIME" });
+
+            const vehicle = results.find(r => r.blockType === "VEHICLE");
+            expect(vehicle.regularHours).toBe(12);
+            expect(vehicle.overtimeHours).toBe(0);
+            expect(vehicle.calculatedAmount).toBe(1200); // 12 * 100
+        });
+    });
 });

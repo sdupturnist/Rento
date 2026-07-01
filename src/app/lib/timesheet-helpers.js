@@ -105,13 +105,10 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
             const vehicleEntry = groupedLines.get(vehicleKey);
             const worked = Number(log.workedHours || 0);
 
+            // VEHICLE: weekday and weekend behave identically — no overtime, just worked hours x rate
             let logRegular = 0, logOvertime = 0, logHoliday = 0;
             if (log.isHoliday) logHoliday = worked;
-            else if (log.isWeekend) logOvertime = worked;
-            else {
-                logRegular = Math.min(worked, fullDayHours);
-                logOvertime = Math.max(0, worked - fullDayHours);
-            }
+            else logRegular = worked;
             vehicleEntry.regularHours += logRegular;
             vehicleEntry.overtimeHours += logOvertime;
             vehicleEntry.holidayHours += logHoliday;
@@ -216,22 +213,20 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
                 entry.calculatedAmount += rate * qty;
             } else {
                 let logRegular = 0, logOvertime = 0, logHoliday = 0;
-                const limit = blockType === "OPERATOR" ? otStarts : fullDayHours;
-                if (blockType === "OPERATOR" && (log.isHoliday || (log.isWeekend && weekendTreatedAs === "HOLIDAY"))) {
-                    logHoliday = worked;
-                } else if (blockType === "OPERATOR" && log.isWeekend && weekendTreatedAs === "OVERTIME") {
-                    logOvertime = worked;
-                } else if (blockType === "OPERATOR") {
-                    // weekday, or weekend treated as NORMAL
-                    logRegular = Math.min(worked, limit);
-                    logOvertime = Math.max(0, worked - limit);
-                } else if (log.isHoliday) {
-                    logHoliday = worked;
-                } else if (log.isWeekend) {
-                    logOvertime = worked;
+                if (blockType === "OPERATOR") {
+                    if (log.isHoliday || (log.isWeekend && weekendTreatedAs === "HOLIDAY")) {
+                        logHoliday = worked;
+                    } else if (log.isWeekend && weekendTreatedAs === "OVERTIME") {
+                        logOvertime = worked;
+                    } else {
+                        // weekday, or weekend treated as NORMAL
+                        logRegular = Math.min(worked, otStarts);
+                        logOvertime = Math.max(0, worked - otStarts);
+                    }
                 } else {
-                    logRegular = Math.min(worked, limit);
-                    logOvertime = Math.max(0, worked - limit);
+                    // VEHICLE: weekday and weekend behave identically — no overtime, just worked hours x rate
+                    if (log.isHoliday) logHoliday = worked;
+                    else logRegular = worked;
                 }
                 entry.regularHours += logRegular;
                 entry.overtimeHours += logOvertime;

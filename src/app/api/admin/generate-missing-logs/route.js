@@ -168,14 +168,18 @@ export async function POST(request) {
                     } else {
                         const plannedOT = Number(plannedOvertimeHours || 0);
                         const workedHours = fullDayLimit + plannedOT;
-                        const limit = blockType === "OPERATOR" ? otLimit : fullDayLimit;
+                        const limit = otLimit;
                         let regularHours, overtimeHours, holidayHours = 0, isHolidayFlag = 0;
-                        if (blockType === "OPERATOR" && isWknd && weekendTreatedAs === "HOLIDAY") {
+                        if (blockType === "VEHICLE") {
+                            // VEHICLE: weekday and weekend behave identically — no overtime, just worked hours x rate
+                            regularHours = workedHours;
+                            overtimeHours = 0;
+                        } else if (isWknd && weekendTreatedAs === "HOLIDAY") {
                             regularHours = 0;
                             overtimeHours = 0;
                             holidayHours = workedHours;
                             isHolidayFlag = 1;
-                        } else if (blockType === "OPERATOR" && isWknd && weekendTreatedAs === "NORMAL") {
+                        } else if (isWknd && weekendTreatedAs === "NORMAL") {
                             regularHours = Math.min(workedHours, limit);
                             overtimeHours = Math.max(0, workedHours - limit);
                         } else {

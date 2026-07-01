@@ -117,8 +117,8 @@ export async function generateDailyTimeLogs(params = new Date()) {
                     workType = "Full Day";
                     const plannedOT = Number(plannedOvertimeHours || 0);
                     workedHours = fullDayLimit + plannedOT;
-                    regularHours = isWknd ? 0 : Math.min(workedHours, fullDayLimit);
-                    overtimeHours = isWknd ? workedHours : Math.max(0, workedHours - fullDayLimit);
+                    // VEHICLE: weekday and weekend behave identically — no overtime, just worked hours x rate
+                    regularHours = workedHours;
                     if (block.vehicleId) {
                         const [vRows] = await tx.execute(
                             `SELECT regNo, baseRentAmount FROM \`vehicles\` WHERE id = ? LIMIT 1`,
