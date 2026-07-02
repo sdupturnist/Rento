@@ -48,7 +48,7 @@ export async function POST(request, { params }) {
         `, [bId, now]);
 
         const [updRows] = await dbTenant(`SELECT * FROM \`assignment_blocks\` WHERE id = ? LIMIT 1`, [bId]);
-        await logActivity("ASSIGNMENT", assignmentId, "UPDATE", `Stopped vehicle block for vehicle ID ${block.vehicleId}`);
+        await logActivity("ASSIGNMENT", assignmentId, "UPDATE", `Stopped vehicle block for vehicle ID ${block.vehicleId} — end date changed from ${new Date(block.endDate).toLocaleDateString()} to ${now.toLocaleDateString()}`);
 
         return NextResponse.json({ message: "Vehicle block stopped successfully", block: updRows[0] });
     } catch (error) {

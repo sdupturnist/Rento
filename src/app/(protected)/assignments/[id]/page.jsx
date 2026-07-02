@@ -318,6 +318,10 @@ export default async function AssignmentViewPage({ params }) {
                                         isStopped={block.status === "STOPPED"}
                                         assignmentStatus={assignment.status}
                                         endDate={block.endDate}
+                                        blockType={block.blockType}
+                                        quantity={block.quantity}
+                                        assignmentStartDate={assignment.startDate}
+                                        assignmentEndDate={assignment.endDate}
                                     />
                                 </div>
                             )}

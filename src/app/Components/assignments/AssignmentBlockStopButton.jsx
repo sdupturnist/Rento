@@ -16,19 +16,33 @@ import {
     AlertDialogTitle,
     AlertDialogTrigger,
 } from "@/app/Components/ui/alert-dialog";
+import { ReactivateBlockModal } from "@/app/Components/assignments/ReactivateBlockModal";
 
-export function AssignmentBlockStopButton({ assignmentId, blockId, isStopped, assignmentStatus, endDate }) {
+export function AssignmentBlockStopButton({ assignmentId, blockId, isStopped, assignmentStatus, endDate, blockType, quantity, assignmentStartDate, assignmentEndDate }) {
     const [loading, setLoading] = useState(false);
     const router = useRouter();
 
     const isPast = endDate ? new Date(endDate) < new Date() : false;
     const isCompleted = assignmentStatus === "COMPLETED" || isPast;
 
-    if (isStopped) {
+    if (isStopped && assignmentStatus === "COMPLETED") {
         return (
             <Button variant="outline" size="sm" disabled className="text-red-500 border-red-200 bg-red-50">
                 <Ban className="mr-2 h-4 w-4" /> Stopped
             </Button>
+        );
+    }
+
+    if (isStopped) {
+        return (
+            <ReactivateBlockModal
+                assignmentId={assignmentId}
+                blockId={blockId}
+                blockType={blockType}
+                quantity={quantity}
+                assignmentStartDate={assignmentStartDate}
+                assignmentEndDate={assignmentEndDate}
+            />
         );
     }
 
