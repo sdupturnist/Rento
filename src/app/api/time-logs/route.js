@@ -164,6 +164,8 @@ export async function POST(request) {
         const assignment = assignRows?.[0];
         if (!assignment)
             return NextResponse.json({ message: "Assignment not found" }, { status: 400 });
+        if (assignment.status === "DRAFT")
+            return NextResponse.json({ message: "Cannot add time logs to a Draft assignment. Activate the assignment first." }, { status: 400 });
 
         const logDateStr = toLocalDateStr(data.date);
         const normalizedDate = `${logDateStr} 00:00:00`;

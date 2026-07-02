@@ -44,7 +44,7 @@ export async function POST(request) {
             for (const id of ids) {
                 const [aRows] = await tx.execute("SELECT * FROM `assignments` WHERE id = ?", [id]);
                 const assignment = aRows?.[0];
-                if (!assignment) continue;
+                if (!assignment || assignment.status === "DRAFT") continue;
 
                 const [blocks] = await tx.execute("SELECT * FROM `assignment_blocks` WHERE assignmentId = ?", [id]);
                 if (!blocks || blocks.length === 0) continue;
