@@ -96,6 +96,7 @@ export async function GET(request) {
     const projectId = searchParams.get("projectId");
     const isInternal = searchParams.get("isInternal");
     const hasDTL = searchParams.get("hasDTL");
+    const hideFullyBilled = searchParams.get("hideFullyBilled") === "true";
 
     let whereClause = "WHERE 1=1";
     const params = [];
@@ -173,9 +174,58 @@ export async function GET(request) {
             blocks: (blocksByAssignment[a.id] || []).map(enrichBlock),
         }));
 
+        // Optional: hide assignments whose ENTIRE billable DTL history is already covered by some
+        // existing timesheet(s) for that assignment — i.e. nothing left to bill, regardless of what
+        // period the caller is about to pick next. Deliberately period-independent (compares against
+        // all DTL dates and all timesheet coverage for the assignment) so it works the moment the
+        // assignment list loads, without requiring a period to be selected first. Only runs when
+        // explicitly requested (opt-in via the "Hide Fully-Completed Assignments" setting) — does not
+        // affect any other caller of this endpoint.
+        let finalAssignments = enriched;
+        if (hideFullyBilled && assignmentIds.length > 0) {
+            const excludePlaceholders = assignmentIds.map(() => "?").join(",");
+
+            const [dtlDateRows] = await dbTenant(`
+                SELECT DISTINCT assignmentId, date FROM \`daily_time_logs\`
+                WHERE assignmentId IN (${excludePlaceholders}) AND isBillable = 1
+            `, assignmentIds);
+
+            const [coverageRows] = await dbTenant(`
+                SELECT ta.assignmentId, t.periodStart, t.periodEnd
+                FROM \`timesheet_assignments\` ta
+                JOIN \`timesheets\` t ON t.id = ta.timesheetId
+                WHERE ta.assignmentId IN (${excludePlaceholders})
+            `, assignmentIds);
+
+            const dtlDatesByAssignment = {};
+            for (const row of dtlDateRows || []) {
+                (dtlDatesByAssignment[row.assignmentId] ||= []).push(row.date);
+            }
+            const coverageByAssignment = {};
+            for (const row of coverageRows || []) {
+                (coverageByAssignment[row.assignmentId] ||= []).push([
+                    new Date(row.periodStart).getTime(),
+                    new Date(row.periodEnd).getTime(),
+                ]);
+            }
+
+            const isFullyCovered = (id) => {
+                const dates = dtlDatesByAssignment[id];
+                if (!dates || dates.length === 0) return false; // nothing generated yet — not "completed"
+                const ranges = coverageByAssignment[id] || [];
+                if (ranges.length === 0) return false;
+                return dates.every((d) => {
+                    const t = new Date(d).getTime();
+                    return ranges.some(([s, e]) => t >= s && t <= e);
+                });
+            };
+
+            finalAssignments = enriched.filter((a) => !isFullyCovered(a.id));
+        }
+
         return NextResponse.json({
-            assignments: enriched,
-            total: countResult[0].total,
+            assignments: finalAssignments,
+            total: finalAssignments === enriched ? countResult[0].total : finalAssignments.length,
             page,
             perPage,
         });

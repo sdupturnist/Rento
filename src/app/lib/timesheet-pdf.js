@@ -223,7 +223,7 @@ function applyViewMode(lines, mode) {
     });
 }
 
-function formatPDFRow(line, activeViewMode) {
+function formatPDFRow(line, activeViewMode, includeVehicleDetails) {
     const bt = line.blockType || "VEHICLE";
     const dateLabel = line._dateLabel || formatPDFDate(line.date, "dd/MM/yyyy");
 
@@ -286,9 +286,13 @@ function formatPDFRow(line, activeViewMode) {
         ];
     }
 
-    const vehicleLabel = line.vehicle
-        ? `${line.vehicle.regNo || line.vehicle.vehicleCode || "-"}${line.vehicle.model?.name ? " • " + line.vehicle.model.name : ""}`
-        : (line.resourceNameSnapshot || "-");
+    const vehicleId = line.vehicle ? (line.vehicle.vehicleCode || `VEH-${line.vehicle.id}`) : (line.resourceNameSnapshot || "-");
+    const vehicleSubtext = line.vehicle
+        ? `${line.vehicle.brand?.name || "No Brand"}${line.vehicle.model?.name ? " " + line.vehicle.model.name : ""} • ${line.vehicle.regNo || "No Reg"}`
+        : null;
+    const vehicleLabel = line.vehicle && includeVehicleDetails
+        ? `${vehicleId}\n${vehicleSubtext}`
+        : vehicleId;
     const opLabel = line.operator?.name || line.operatorName || "-";
 
     return [
@@ -308,7 +312,7 @@ const VIEW_MODE_LABELS = {
     GROUP_BY_DETOUR: "Detour Service Summary",
 };
 
-export async function generateTimesheetPDF(timesheet, viewModeOverride = null) {
+export async function generateTimesheetPDF(timesheet, viewModeOverride = null, includeVehicleDetails = false, includeOperator = false) {
     const doc = new jsPDF();
     const activeViewMode = viewModeOverride || timesheet.viewMode || "DETAILED";
     const rawLines = Array.isArray(timesheet.lines) ? timesheet.lines : [];
@@ -346,6 +350,9 @@ export async function generateTimesheetPDF(timesheet, viewModeOverride = null) {
     doc.text(`Timesheet #:  ${timesheet.timesheetCode}`, headerRightX, 30, { align: "right" });
     doc.text(`Period:  ${formatPDFDate(timesheet.periodStart, "dd MMM yyyy")} – ${formatPDFDate(timesheet.periodEnd, "dd MMM yyyy")}`, headerRightX, 35, { align: "right" });
     doc.text(`Generated:  ${format(new Date(), "dd MMM yyyy")}`, headerRightX, 40, { align: "right" });
+    if (timesheet.assignments?.length > 0) {
+        doc.text(`Assignment:  ${timesheet.assignments.map((a) => a.assignmentCode).join(", ")}`, headerRightX, 45, { align: "right" });
+    }
     // Company block starts after logo bottom (+8pt gap) or headerTop+10 if no logo
     let companyY = logoDataUrl ? (headerTop - 2 + logoRenderedH + 8) : (headerTop + 10);
     companyY = Math.max(companyY, headerTop + 10);
@@ -460,11 +467,18 @@ export async function generateTimesheetPDF(timesheet, viewModeOverride = null) {
     const headingText = VIEW_MODE_LABELS[activeViewMode] || "Detailed Logs";
     doc.text(headingText, 14, linesStartY - 4);
     
-    const tableRows = lines.map((line) => formatPDFRow(line, activeViewMode));
-    
+    const hideOperatorColumn = activeViewMode === "DETAILED" && !includeOperator;
+    const tableRows = lines.map((line) => {
+        const row = formatPDFRow(line, activeViewMode, includeVehicleDetails);
+        return hideOperatorColumn ? row.filter((_, i) => i !== 2) : row;
+    });
+
     const tableHeaders = activeViewMode === "GROUP_BY_DETOUR" || activeViewMode === "BUNDLE_SUMMARY"
         ? [['Date', 'Description', 'Type', 'Normal', 'OT', 'Hol', 'Days']]
         : [['Date', 'Vehicle/Resource', 'Operator/Type', 'Normal', 'OT', 'Hol', 'Total/Qty']];
+    if (hideOperatorColumn) {
+        tableHeaders[0] = tableHeaders[0].filter((_, i) => i !== 2);
+    }
 
     autoTable(doc, {
         startY: linesStartY,
@@ -485,7 +499,7 @@ export async function generateTimesheetPDF(timesheet, viewModeOverride = null) {
     doc.save(`${timesheet.timesheetCode}.pdf`);
 }
 
-export async function generateTimesheetPDFBuffer(timesheet) {
+export async function generateTimesheetPDFBuffer(timesheet, includeVehicleDetails = false, includeOperator = false) {
     const doc = new jsPDF();
     const activeViewMode = timesheet.viewMode || "DETAILED";
     const rawLines = Array.isArray(timesheet.lines) ? timesheet.lines : [];
@@ -521,6 +535,9 @@ export async function generateTimesheetPDFBuffer(timesheet) {
     doc.text(`Timesheet #:  ${timesheet.timesheetCode}`, headerRightX, 30, { align: "right" });
     doc.text(`Period:  ${formatPDFDate(timesheet.periodStart, "dd MMM yyyy")} – ${formatPDFDate(timesheet.periodEnd, "dd MMM yyyy")}`, headerRightX, 35, { align: "right" });
     doc.text(`Generated:  ${format(new Date(), "dd MMM yyyy")}`, headerRightX, 40, { align: "right" });
+    if (timesheet.assignments?.length > 0) {
+        doc.text(`Assignment:  ${timesheet.assignments.map((a) => a.assignmentCode).join(", ")}`, headerRightX, 45, { align: "right" });
+    }
     // Company block starts after logo bottom (+8pt gap) or headerTop+10 if no logo
     let companyY = logoDataUrl ? (headerTop - 2 + logoRenderedH + 8) : (headerTop + 10);
     companyY = Math.max(companyY, headerTop + 10);
@@ -633,11 +650,18 @@ export async function generateTimesheetPDFBuffer(timesheet) {
     const headingText = VIEW_MODE_LABELS[activeViewMode] || "Detailed Logs";
     doc.text(headingText, 14, linesStartY - 5);
     
-    const tableRows = lines.map((line) => formatPDFRow(line, activeViewMode));
-    
+    const hideOperatorColumn = activeViewMode === "DETAILED" && !includeOperator;
+    const tableRows = lines.map((line) => {
+        const row = formatPDFRow(line, activeViewMode, includeVehicleDetails);
+        return hideOperatorColumn ? row.filter((_, i) => i !== 2) : row;
+    });
+
     const tableHeaders = activeViewMode === "GROUP_BY_DETOUR" || activeViewMode === "BUNDLE_SUMMARY"
         ? [['Date', 'Description', 'Type', 'Normal', 'OT', 'Hol', 'Days']]
         : [['Date', 'Vehicle/Resource', 'Operator/Type', 'Normal', 'OT', 'Hol', 'Total/Qty']];
+    if (hideOperatorColumn) {
+        tableHeaders[0] = tableHeaders[0].filter((_, i) => i !== 2);
+    }
 
     autoTable(doc, {
         startY: linesStartY,

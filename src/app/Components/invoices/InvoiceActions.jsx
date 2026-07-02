@@ -9,7 +9,7 @@ import { PermissionGate } from "@/app/Components/auth/PermissionGate";
 import { PERMISSIONS } from "@/app/lib/permissions-constants";
 import { generateInvoicePDF } from "@/app/lib/pdfGenerator";
 
-export function InvoiceActions({ invoice, companySettings, branding }) {
+export function InvoiceActions({ invoice, companySettings, branding, showOperator = false, groupDetour = false }) {
     const router = useRouter();
     const [recalculating, setRecalculating] = useState(false);
     const [downloading, setDownloading] = useState(false);
@@ -19,7 +19,7 @@ export function InvoiceActions({ invoice, companySettings, branding }) {
     const handleDownload = async () => {
         setDownloading(true);
         try {
-            await generateInvoicePDF(invoice, companySettings, branding);
+            await generateInvoicePDF(invoice, companySettings, branding, { showOperator, groupDetour });
             toast.success("Invoice PDF downloaded successfully");
         } catch (e) {
             console.error(e);

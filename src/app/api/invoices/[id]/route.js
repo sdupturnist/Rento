@@ -5,6 +5,7 @@ import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 
 import { ensureInvoiceColumns } from "@/app/lib/invoice-schema";
+import { fetchInvoiceItems } from "@/app/lib/invoice-helpers";
 
 export async function GET(request, { params }) {
     const { id: paramId } = await params;
@@ -38,7 +39,7 @@ export async function GET(request, { params }) {
         }
 
         const invoice = rows[0];
-        const [items] = await dbTenant(`SELECT * FROM \`invoice_items\` WHERE invoiceId = ?`, [invoiceId]);
+        const items = await fetchInvoiceItems(invoiceId);
         const [detourCheck] = await dbTenant("SELECT COUNT(*) as count FROM `timesheet_lines` WHERE timesheetId = ? AND detourBlockId IS NOT NULL", [invoice.timesheetId]);
         const hasDetourBlocks = detourCheck?.[0]?.count > 0;
         
@@ -159,6 +160,17 @@ export async function PATCH(request, { params }) {
             return NextResponse.json(updRows[0]);
         }
 
+        // PDF display preferences (Show Operator / Group Detour Service)
+        if (action === "update-pdf-preferences") {
+            const { showOperatorInPdf, groupDetourInPdf } = body;
+            await dbTenant(`
+                UPDATE \`invoices\` SET showOperatorInPdf = ?, groupDetourInPdf = ?, updatedAt = NOW()
+                WHERE id = ?
+            `, [showOperatorInPdf ? 1 : 0, groupDetourInPdf ? 1 : 0, id]);
+            const [updRows] = await dbTenant("SELECT * FROM `invoices` WHERE id = ? LIMIT 1", [id]);
+            return NextResponse.json(updRows[0]);
+        }
+
         // Adjustment update (existing behaviour)
         let { adjustmentAmount, adjustmentNote } = body;
         const [settingsRows] = await dbTenant("SELECT enableVat, vatPercentage FROM `company_settings` LIMIT 1");
@@ -219,7 +231,7 @@ export async function PUT(request, { params }) {
             lpoNumber, lpoAttachmentPath, lpoAttachmentName,
             attachmentPath, attachmentName, isSignedTimesheet, signatureDate,
             adjustmentAmount, adjustmentNote,
-            terms,
+            terms, showOperatorInPdf, groupDetourInPdf,
             items
         } = body;
 
@@ -252,9 +264,9 @@ export async function PUT(request, { params }) {
                     subtotal += total;
 
                     await tx.execute(`
-                        INSERT INTO \`invoice_items\` 
-                        (invoiceId, description, quantity, unitPrice, total, regularHours, overtimeHours, holidayHours)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                        INSERT INTO \`invoice_items\`
+                        (invoiceId, description, quantity, unitPrice, total, regularHours, overtimeHours, holidayHours, days, blockType, vehicleId, detourBlockId)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     `, [
                         id,
                         item.description,
@@ -263,7 +275,11 @@ export async function PUT(request, { params }) {
                         total,
                         Number(item.regularHours || 0),
                         Number(item.overtimeHours || 0),
-                        Number(item.holidayHours || 0)
+                        Number(item.holidayHours || 0),
+                        Number(item.days || 0),
+                        item.blockType || null,
+                        item.vehicleId || null,
+                        item.detourBlockId || null,
                     ]);
                 }
             }
@@ -293,6 +309,8 @@ export async function PUT(request, { params }) {
                     isSignedTimesheet = ?,
                     signatureDate = ?,
                     terms = ?,
+                    showOperatorInPdf = ?,
+                    groupDetourInPdf = ?,
                     updatedAt = NOW()
                 WHERE id = ?
             `, [
@@ -315,6 +333,8 @@ export async function PUT(request, { params }) {
                 isSignedTimesheet !== undefined ? (isSignedTimesheet ? 1 : 0) : (invoice.isSignedTimesheet ?? 0),
                 signatureDate ? new Date(signatureDate) : (invoice.signatureDate ? new Date(invoice.signatureDate) : null),
                 terms !== undefined ? terms : invoice.terms,
+                showOperatorInPdf !== undefined ? (showOperatorInPdf ? 1 : 0) : (invoice.showOperatorInPdf ?? 0),
+                groupDetourInPdf !== undefined ? (groupDetourInPdf ? 1 : 0) : (invoice.groupDetourInPdf ?? 0),
                 id
             ]);
 

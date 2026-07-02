@@ -3,6 +3,7 @@ import { dbTenant } from "@/app/lib/db";
 import { verifySession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
+import { ensureInvoiceSettingsColumns } from "@/app/lib/invoice-schema";
 
 const defaults = {
     codePrefix: "INV",
@@ -11,6 +12,8 @@ const defaults = {
     defaultDueDays: 30,
     showTimesheetReference: true,
     lockTimesheetOnCreate: true,
+    defaultShowOperatorInPdf: false,
+    defaultGroupDetourInPdf: false,
 };
 
 export async function GET() {
@@ -19,6 +22,7 @@ export async function GET() {
     if (!session || !canView) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
     try {
+        await ensureInvoiceSettingsColumns();
         const [rows] = await dbTenant("SELECT * FROM `invoice_settings` LIMIT 1");
         const settings = rows?.[0];
         if (!settings) return NextResponse.json(defaults);
@@ -35,8 +39,9 @@ export async function PUT(request) {
     if (!session || !canEdit) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
     try {
+        await ensureInvoiceSettingsColumns();
         const body = await request.json();
-        const { codePrefix, startingNumber, numberPadding, defaultDueDays, showTimesheetReference, lockTimesheetOnCreate } = body;
+        const { codePrefix, startingNumber, numberPadding, defaultDueDays, showTimesheetReference, lockTimesheetOnCreate, defaultShowOperatorInPdf, defaultGroupDetourInPdf } = body;
 
         const [existingRows] = await dbTenant("SELECT id FROM `invoice_settings` LIMIT 1");
         const existing = existingRows?.[0];
@@ -45,21 +50,25 @@ export async function PUT(request) {
             await dbTenant(`
                 UPDATE \`invoice_settings\` SET
                     codePrefix = ?, startingNumber = ?, numberPadding = ?, defaultDueDays = ?,
-                    showTimesheetReference = ?, lockTimesheetOnCreate = ?, updatedAt = NOW()
+                    showTimesheetReference = ?, lockTimesheetOnCreate = ?,
+                    defaultShowOperatorInPdf = ?, defaultGroupDetourInPdf = ?, updatedAt = NOW()
                 WHERE id = ?
             `, [
                 codePrefix, Number(startingNumber), Number(numberPadding), Number(defaultDueDays),
-                showTimesheetReference ? 1 : 0, lockTimesheetOnCreate ? 1 : 0, existing.id
+                showTimesheetReference ? 1 : 0, lockTimesheetOnCreate ? 1 : 0,
+                defaultShowOperatorInPdf ? 1 : 0, defaultGroupDetourInPdf ? 1 : 0, existing.id
             ]);
         } else {
             await dbTenant(`
                 INSERT INTO \`invoice_settings\` (
                     codePrefix, startingNumber, numberPadding, defaultDueDays,
-                    showTimesheetReference, lockTimesheetOnCreate, updatedAt
-                ) VALUES (?, ?, ?, ?, ?, ?, NOW())
+                    showTimesheetReference, lockTimesheetOnCreate,
+                    defaultShowOperatorInPdf, defaultGroupDetourInPdf, updatedAt
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())
             `, [
                 codePrefix, Number(startingNumber), Number(numberPadding), Number(defaultDueDays),
-                showTimesheetReference ? 1 : 0, lockTimesheetOnCreate ? 1 : 0
+                showTimesheetReference ? 1 : 0, lockTimesheetOnCreate ? 1 : 0,
+                defaultShowOperatorInPdf ? 1 : 0, defaultGroupDetourInPdf ? 1 : 0
             ]);
         }
 

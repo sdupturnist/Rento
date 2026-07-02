@@ -4,7 +4,8 @@ import { verifySession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { format } from "date-fns";
-import { ensureInvoiceColumns } from "@/app/lib/invoice-schema";
+import { ensureInvoiceColumns, ensureInvoiceSettingsColumns } from "@/app/lib/invoice-schema";
+import { fetchInvoiceItems } from "@/app/lib/invoice-helpers";
 
 function cleanDescription(desc) {
     if (!desc) return "";
@@ -78,12 +79,18 @@ export async function POST(request) {
             lpoNumber, lpoAttachmentPath, lpoAttachmentName,
             adjustmentAmount, adjustmentNote,
             attachmentPath, attachmentName, isSignedTimesheet, signatureDate,
-            terms
+            terms, showOperatorInPdf, groupDetourInPdf
         } = body;
 
         if (!timesheetId) return NextResponse.json({ error: "timesheetId is required" }, { status: 400 });
         if (!date || isNaN(new Date(date).getTime())) return NextResponse.json({ error: "Valid invoice date is required" }, { status: 400 });
         if (dueDate && isNaN(new Date(dueDate).getTime())) return NextResponse.json({ error: "Valid due date is required" }, { status: 400 });
+
+        await ensureInvoiceSettingsColumns();
+        const [invSettingsRows] = await dbTenant("SELECT defaultShowOperatorInPdf, defaultGroupDetourInPdf FROM `invoice_settings` LIMIT 1");
+        const invSettingsDefaults = invSettingsRows?.[0];
+        const resolvedShowOperatorInPdf = showOperatorInPdf !== undefined ? showOperatorInPdf : !!invSettingsDefaults?.defaultShowOperatorInPdf;
+        const resolvedGroupDetourInPdf = groupDetourInPdf !== undefined ? groupDetourInPdf : !!invSettingsDefaults?.defaultGroupDetourInPdf;
 
         // 1. Fetch Timesheet with Relations for Aggregation
         const [timesheetRows] = await dbTenant(`
@@ -130,6 +137,9 @@ export async function POST(request) {
                 const total = qty * price;
                 invoiceItemsData.push({
                     description: item.description,
+                    blockType: item.blockType || null,
+                    vehicleId: item.vehicleId || null,
+                    detourBlockId: item.detourBlockId || null,
                     quantity: qty,
                     unitPrice: price,
                     total: total,
@@ -194,6 +204,8 @@ export async function POST(request) {
                     groups[key] = {
                         description,
                         blockType: isBundled ? "BUNDLE" : bt,
+                        vehicleId: (bt === "VEHICLE" || bt === "OPERATOR") ? (line.vehicleId || null) : null,
+                        detourBlockId: (!isBundled && line.detourBlockId) ? line.detourBlockId : null,
                         baseRentType: line.baseRentType || null,
                         rateSnapshot: Number(line.rateSnapshot || 0),
                         vehicleBaseRent: Number(line.vehicleBaseRent || 0),
@@ -242,6 +254,7 @@ export async function POST(request) {
                     const total = days * price;
                     invoiceItemsData.push({
                         description: desc,
+                        blockType: bt, vehicleId: g.vehicleId, detourBlockId: g.detourBlockId,
                         quantity: 1,
                         days: days,
                         unitPrice: parseFloat(price.toFixed(4)),
@@ -258,6 +271,7 @@ export async function POST(request) {
                     const total = qty * days * price;
                     invoiceItemsData.push({
                         description: desc,
+                        blockType: bt, vehicleId: g.vehicleId, detourBlockId: g.detourBlockId,
                         quantity: parseFloat(qty.toFixed(4)),
                         days: days,
                         unitPrice: parseFloat(price.toFixed(4)),
@@ -269,7 +283,7 @@ export async function POST(request) {
                     totalInvoiceAmount += total;
                 } else if (bt === "VEHICLE") {
                     const days = daysCount > 0 ? daysCount : 1;
-                    const unitPrice = g.baseRentType === "DAILY" ? basePrice / fullDayHours 
+                    const unitPrice = g.baseRentType === "DAILY" ? basePrice / fullDayHours
                                    : (g.baseRentType === "MONTHLY" ? basePrice / 30 / fullDayHours : basePrice);
                     const regularHours = g.baseRentType === "DAILY" ? Math.max(g.regularHours, days * fullDayHours) : g.regularHours;
                     const qty = regularHours + g.overtimeHours + g.holidayHours;
@@ -277,6 +291,7 @@ export async function POST(request) {
 
                     invoiceItemsData.push({
                         description: desc,
+                        blockType: bt, vehicleId: g.vehicleId, detourBlockId: g.detourBlockId,
                         quantity: parseFloat(qty.toFixed(4)),
                         days: days,
                         unitPrice: parseFloat(unitPrice.toFixed(4)),
@@ -301,6 +316,7 @@ export async function POST(request) {
 
                     invoiceItemsData.push({
                         description: desc,
+                        blockType: bt, vehicleId: g.vehicleId, detourBlockId: g.detourBlockId,
                         quantity: parseFloat(qty.toFixed(4)),
                         days: days,
                         unitPrice: parseFloat(unitPrice.toFixed(4)),
@@ -316,6 +332,7 @@ export async function POST(request) {
                     const days = daysCount > 0 ? daysCount : 1;
                     invoiceItemsData.push({
                         description: desc,
+                        blockType: bt, vehicleId: g.vehicleId, detourBlockId: g.detourBlockId,
                         quantity: parseFloat(qty.toFixed(4)),
                         days: days,
                         unitPrice: parseFloat((g.totalAmount / qty).toFixed(4)),
@@ -361,8 +378,8 @@ export async function POST(request) {
                  lpoNumber, lpoAttachmentPath, lpoAttachmentName,
                  adjustmentAmount, adjustmentNote,
                  attachmentPath, attachmentName, isSignedTimesheet, signatureDate,
-                 terms, createdAt, updatedAt)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+                 terms, showOperatorInPdf, groupDetourInPdf, createdAt, updatedAt)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
             `, [
                 invoiceNumber, new Date(date), dueDate ? new Date(dueDate) : null, reference || null, notes || null,
                 timesheet.customerId, timesheet.projectId, timesheetId,
@@ -373,17 +390,17 @@ export async function POST(request) {
                 lpoAttachmentName !== undefined ? (lpoAttachmentName || null) : (timesheet.lpoAttachmentName || null),
                 Number(adjustmentAmount || 0), adjustmentNote || null,
                 attachmentPath || null, attachmentName || null, isSignedTimesheet ? 1 : 0, signatureDate ? new Date(signatureDate) : null,
-                terms || null,
+                terms || null, resolvedShowOperatorInPdf ? 1 : 0, resolvedGroupDetourInPdf ? 1 : 0,
             ]);
 
             const newInvoiceId = invResult.insertId;
 
             for (const item of invoiceItemsData) {
                 await tx.execute(`
-                    INSERT INTO \`invoice_items\` 
-                    (invoiceId, description, quantity, unitPrice, total, regularHours, overtimeHours, holidayHours, days)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                `, [newInvoiceId, item.description, item.quantity, item.unitPrice, item.total, item.regularHours, item.overtimeHours, item.holidayHours, item.days || 0]);
+                    INSERT INTO \`invoice_items\`
+                    (invoiceId, description, quantity, unitPrice, total, regularHours, overtimeHours, holidayHours, days, blockType, vehicleId, detourBlockId)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                `, [newInvoiceId, item.description, item.quantity, item.unitPrice, item.total, item.regularHours, item.overtimeHours, item.holidayHours, item.days || 0, item.blockType || null, item.vehicleId || null, item.detourBlockId || null]);
             }
 
             if (invSettings[0]?.lockTimesheetOnCreate !== false) {
@@ -432,7 +449,7 @@ async function sendInvoiceNotification(invoiceId) {
     try {
         const { generateInvoicePDFBuffer } = await import("@/app/lib/pdfGenerator");
         const [compRows] = await dbTenant("SELECT * FROM `company_settings` LIMIT 1");
-        const [itemRows] = await dbTenant("SELECT * FROM `invoice_items\` WHERE invoiceId = ?", [invoiceId]);
+        const itemRows = await fetchInvoiceItems(invoiceId);
         const [detourCheck] = await dbTenant("SELECT COUNT(*) as count FROM `timesheet_lines` WHERE timesheetId = ? AND detourBlockId IS NOT NULL", [invoice.timesheetId]);
         const hasDetourBlocks = detourCheck?.[0]?.count > 0;
         
@@ -450,7 +467,7 @@ async function sendInvoiceNotification(invoiceId) {
             }, 
             project: { name: invoice.projectName } 
         };
-        const invoiceBuffer = await generateInvoicePDFBuffer(fullInvoice, compRows[0], brandingRows[0]);
+        const invoiceBuffer = await generateInvoicePDFBuffer(fullInvoice, compRows[0], brandingRows[0], { showOperator: !!invoice.showOperatorInPdf, groupDetour: !!invoice.groupDetourInPdf });
         attachments.push({ filename: `${invoice.invoiceNumber}.pdf`, content: invoiceBuffer });
 
         if (notif.attachTimesheetWithInvoice && invoice.timesheetId) {

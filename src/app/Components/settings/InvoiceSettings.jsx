@@ -19,6 +19,8 @@ export function InvoiceSettings({ onDirtyStateChange }) {
         defaultDueDays: 30,
         showTimesheetReference: true,
         lockTimesheetOnCreate: true,
+        defaultShowOperatorInPdf: false,
+        defaultGroupDetourInPdf: false,
     });
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -110,6 +112,35 @@ export function InvoiceSettings({ onDirtyStateChange }) {
                     <Label htmlFor="dueDays">Default Due Days</Label>
                     <Input id="dueDays" type="number" min={0} value={settings.defaultDueDays} onChange={(e) => setSettings({ ...settings, defaultDueDays: parseInt(e.target.value) })} />
                     <p className="text-xs text-muted-foreground">Default days until payment is due.</p>
+                </div>
+            </div>
+
+            <Separator />
+
+            <div className="space-y-4">
+                <h3 className="text-lg font-medium">PDF Display Defaults</h3>
+                <p className="text-sm text-muted-foreground -mt-2">
+                    Default state for the PDF checkboxes when a new invoice is created. Each invoice can still be toggled individually afterward — this only sets the starting point.
+                </p>
+
+                <div className="flex items-center justify-between rounded-lg border p-4">
+                    <div className="space-y-0.5">
+                        <Label className="text-base">Show Operator in PDF</Label>
+                        <p className="text-sm text-muted-foreground">
+                            Default for new invoices: show vehicle+operator pairs as separate lines instead of combined.
+                        </p>
+                    </div>
+                    <Switch checked={settings.defaultShowOperatorInPdf} onCheckedChange={(checked) => setSettings({ ...settings, defaultShowOperatorInPdf: checked })} />
+                </div>
+
+                <div className="flex items-center justify-between rounded-lg border p-4">
+                    <div className="space-y-0.5">
+                        <Label className="text-base">Group Detour Service in PDF</Label>
+                        <p className="text-sm text-muted-foreground">
+                            Default for new invoices: collapse non-bundled detour service items into one line (detour name only).
+                        </p>
+                    </div>
+                    <Switch checked={settings.defaultGroupDetourInPdf} onCheckedChange={(checked) => setSettings({ ...settings, defaultGroupDetourInPdf: checked })} />
                 </div>
             </div>
 

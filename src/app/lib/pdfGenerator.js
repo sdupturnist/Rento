@@ -1,6 +1,7 @@
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { format } from "date-fns";
+import { buildInvoiceDisplayItems } from "@/app/lib/invoice-display";
 
 function formatPDFDate(dateVal, formatType = "dd/MM/yyyy") {
     if (!dateVal) return "-";
@@ -153,32 +154,33 @@ function getLogoDimensions(dataUrl, maxW, maxH) {
     return { w: maxW, h: fallbackH };
 }
 
-export async function generateInvoicePDF(invoice, companySettingsParams, brandingParams) {
+export async function generateInvoicePDF(invoice, companySettingsParams, brandingParams, options) {
     const doc = new jsPDF();
     const companySettings = companySettingsParams || {};
     const branding = brandingParams || {};
     const logoUrl = companySettings.pdfLogoUrl || branding.logoUrl;
     const logoData = await loadImageData(logoUrl);
 
-    buildInvoicePDF(doc, invoice, companySettings, branding, logoData);
+    buildInvoicePDF(doc, invoice, companySettings, branding, logoData, options);
 
     doc.save(`${invoice.invoiceNumber}.pdf`);
 }
 
-export async function generateInvoicePDFBuffer(invoice, companySettingsParams, brandingParams) {
+export async function generateInvoicePDFBuffer(invoice, companySettingsParams, brandingParams, options) {
     const doc = new jsPDF();
     const companySettings = companySettingsParams || {};
     const branding = brandingParams || {};
     const logoUrl = companySettings.pdfLogoUrl || branding.logoUrl;
     const logoData = await loadImageData(logoUrl);
 
-    buildInvoicePDF(doc, invoice, companySettings, branding, logoData);
+    buildInvoicePDF(doc, invoice, companySettings, branding, logoData, options);
 
     const buffer = Buffer.from(doc.output("arraybuffer"));
     return buffer;
 }
 
-function buildInvoicePDF(doc, invoice, companySettings, branding, logoData) {
+function buildInvoicePDF(doc, invoice, companySettings, branding, logoData, options) {
+    const { showOperator = false, groupDetour = false } = options || {};
     const themeColor = hexToRgbArray(companySettings.pdfThemeColor || branding.primaryColor);
     const currency = companySettings.currencySymbol || "AED";
     const isAed = currency === "AED";
@@ -303,7 +305,8 @@ function buildInvoicePDF(doc, invoice, companySettings, branding, logoData) {
         { content: "Days", styles: { halign: "center" } },
         { content: "Amount", styles: { halign: "right" } }
     ];
-    const tableRows = (invoice.items || []).map((item) => [
+    const displayItems = buildInvoiceDisplayItems(invoice.items, { showOperator, groupDetour });
+    const tableRows = displayItems.map((item) => [
         item.description || "-",
         Number(item.days || 0) > 0 ? Number(item.days).toFixed(0) : "-",
         `${currencyPrefix}${Number(item.total || 0).toFixed(2)}`,

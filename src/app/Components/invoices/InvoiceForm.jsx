@@ -24,6 +24,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { CurrencySymbol } from "@/app/Components/ui/CurrencySymbol";
 import { useSettings } from "@/app/Components/providers/SettingsProvider";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { hasOnlyBundledDetourItems, hasUnbundledDetourItems } from "@/app/lib/invoice-display";
 
 const invoiceSchema = z.object({
     timesheetId: z.string().min(1, "Timesheet is required"),
@@ -70,6 +71,12 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
     const [isLoadingPreview, setIsLoadingPreview] = useState(false);
     const [hasDetourBlocks, setHasDetourBlocks] = useState(
         () => mode === "edit" && initialData ? !!initialData.hasDetourBlocks : false
+    );
+    const [showOperator, setShowOperator] = useState(
+        () => mode === "edit" && initialData ? !!initialData.showOperatorInPdf : false
+    );
+    const [groupDetour, setGroupDetour] = useState(
+        () => mode === "edit" && initialData ? !!initialData.groupDetourInPdf : false
     );
 
     const form = useForm({
@@ -166,6 +173,14 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
             form.setValue("dueDate", addDays(new Date(), invoiceSettings.defaultDueDays));
         }
     }, [invoiceSettings, form, mode]);
+
+    // Seed the PDF checkboxes from the global defaults when creating a new invoice
+    useEffect(() => {
+        if (invoiceSettings && mode === "create") {
+            setShowOperator(!!invoiceSettings.defaultShowOperatorInPdf);
+            setGroupDetour(!!invoiceSettings.defaultGroupDetourInPdf);
+        }
+    }, [invoiceSettings, mode]);
 
     const selectedTimesheetId = form.watch("timesheetId");
     const selectedTimesheet = mode === "edit" && initialData?.timesheet 
@@ -322,8 +337,13 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
                 isSignedTimesheet: isSignedTimesheet ? 1 : 0,
                 signatureDate: signatureDate ? signatureDate.toISOString() : null,
                 terms: values.terms || null,
+                showOperatorInPdf: showOperator ? 1 : 0,
+                groupDetourInPdf: groupDetour ? 1 : 0,
                 items: items.map(item => ({
                     description: item.description,
+                    blockType: item.blockType || null,
+                    vehicleId: item.vehicleId || null,
+                    detourBlockId: item.detourBlockId || null,
                     quantity: Number(item.quantity || 0),
                     unitPrice: Number(item.unitPrice || 0),
                     regularHours: Number(item.regularHours || 0),
@@ -501,12 +521,32 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
                     {/* Invoice Preview & Items */}
                     <Card className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm rounded-2xl">
                         <CardHeader className="pb-3 border-b">
-                            <CardTitle className="text-base flex items-center gap-2">
-                                <FileText className="h-4 w-4" />
-                                Invoice Preview & Items
-                            </CardTitle>
+                            <div className="flex items-center justify-between gap-4">
+                                <CardTitle className="text-base flex items-center gap-2">
+                                    <FileText className="h-4 w-4" />
+                                    Invoice Preview & Items
+                                </CardTitle>
+                                <div className="flex items-center gap-4">
+                                    {!hasOnlyBundledDetourItems(items) && (
+                                        <div className="flex items-center gap-2">
+                                            <Checkbox id="show-operator-pdf" checked={showOperator} onCheckedChange={setShowOperator} />
+                                            <Label htmlFor="show-operator-pdf" className="text-sm font-normal cursor-pointer select-none whitespace-nowrap">
+                                                Show Operator in PDF
+                                            </Label>
+                                        </div>
+                                    )}
+                                    {hasUnbundledDetourItems(items) && (
+                                        <div className="flex items-center gap-2">
+                                            <Checkbox id="group-detour-pdf" checked={groupDetour} onCheckedChange={setGroupDetour} />
+                                            <Label htmlFor="group-detour-pdf" className="text-sm font-normal cursor-pointer select-none whitespace-nowrap">
+                                                Group Detour Service in PDF
+                                            </Label>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
                             <CardDescription>
-                                {selectedTimesheet ? "Review and adjust unit prices." : "Select a timesheet to load preview."}
+                                {selectedTimesheet ? "Review and adjust unit prices. Items below are always shown individually so you can edit rates — the PDF checkboxes above only affect the downloaded/emailed invoice." : (mode === "edit" ? "Items are shown individually so you can edit rates." : "Select a timesheet to load preview.")}
                             </CardDescription>
                         </CardHeader>
                         <CardContent className="pt-6">

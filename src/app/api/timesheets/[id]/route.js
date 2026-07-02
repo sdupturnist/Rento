@@ -4,6 +4,7 @@ import { verifySession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { fetchTimesheetLines } from "@/app/lib/timesheet-helpers";
+import { ensureTimesheetColumns } from "@/app/lib/timesheet-schema";
 
 export async function GET(request, props) {
     const params = await props.params;
@@ -12,6 +13,7 @@ export async function GET(request, props) {
     if (!session || !canView) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
     try {
+        await ensureTimesheetColumns();
         const id = parseInt(params.id);
         const [tsRows] = await dbTenant(`
             SELECT t.*, 
@@ -25,6 +27,14 @@ export async function GET(request, props) {
 
         const timesheet = tsRows?.[0];
         if (!timesheet) return NextResponse.json({ error: "Timesheet not found" }, { status: 404 });
+
+        const [assignRows] = await dbTenant(`
+            SELECT a.id, a.assignmentCode
+            FROM \`timesheet_assignments\` ta
+            JOIN \`assignments\` a ON a.id = ta.assignmentId
+            WHERE ta.timesheetId = ?
+        `, [id]);
+        timesheet.assignments = assignRows || [];
 
         timesheet.lines = await fetchTimesheetLines(id);
 
@@ -137,9 +147,10 @@ export async function PATCH(request, props) {
     if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
     try {
+        await ensureTimesheetColumns();
         const id = parseInt(params.id);
         const body = await request.json();
-        const { status, action, approvalNote, approvedAt, notes, viewMode } = body;
+        const { status, action, approvalNote, approvedAt, notes, viewMode, includeVehicleDetailsInPdf, includeOperatorInPdf } = body;
 
         let permissionAction = "Edit";
         if (action === "approve" || action === "unapprove") {
@@ -176,6 +187,12 @@ export async function PATCH(request, props) {
         } else if (action === "update-view-mode") {
             await dbTenant("UPDATE `timesheets` SET viewMode = ?, updatedAt = NOW() WHERE id = ?", [viewMode || "DETAILED", id]);
             await logActivity("Timesheet", id, "UPDATE", `Timesheet viewMode updated to ${viewMode}`);
+        } else if (action === "update-pdf-preferences") {
+            await dbTenant(
+                "UPDATE `timesheets` SET includeVehicleDetailsInPdf = ?, includeOperatorInPdf = ?, updatedAt = NOW() WHERE id = ?",
+                [includeVehicleDetailsInPdf ? 1 : 0, includeOperatorInPdf ? 1 : 0, id]
+            );
+            await logActivity("Timesheet", id, "UPDATE", "Timesheet PDF preferences updated");
         } else if (action === "update-notes") {
             await dbTenant("UPDATE `timesheets` SET notes = ?, updatedAt = NOW() WHERE id = ?", [notes || null, id]);
             await logActivity("Timesheet", id, "UPDATE", "Timesheet notes updated");

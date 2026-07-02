@@ -4,6 +4,7 @@ import { verifySession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { Forbidden } from "@/app/Components/common/Forbidden";
 import { dbTenant } from "@/app/lib/db";
+import { ensureInvoiceColumns } from "@/app/lib/invoice-schema";
 import { notFound, redirect } from "next/navigation";
 
 export default async function InvoiceEditPage({ params }) {
@@ -18,6 +19,8 @@ export default async function InvoiceEditPage({ params }) {
     const { id: paramId } = await params;
     const id = parseInt(paramId);
     if (isNaN(id)) notFound();
+
+    await ensureInvoiceColumns();
 
     // Fetch Invoice
     const [invRows] = await dbTenant(`

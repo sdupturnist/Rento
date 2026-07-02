@@ -40,6 +40,7 @@ export function TimesheetTable({ data }) {
                 toast.success("Timesheet deleted successfully.");
                 queryClient.invalidateQueries({ queryKey: ["timesheets"] });
                 queryClient.invalidateQueries({ queryKey: ["uninvoiced-timesheets"] });
+                queryClient.invalidateQueries({ queryKey: ["assignments-for-timesheet"] });
                 router.refresh();
             }
             else {
@@ -131,6 +132,12 @@ export function TimesheetTable({ data }) {
                                     <span className="font-medium text-slate-800 dark:text-slate-200">{item.project.name}</span>
                                 </div>
                             )}
+                            {item.assignmentCodes && (
+                                <div>
+                                    <span className="text-muted-foreground font-normal">Assignment:</span>{" "}
+                                    <span className="font-medium text-slate-800 dark:text-slate-200">{item.assignmentCodes}</span>
+                                </div>
+                            )}
                             <div>
                                 <span className="text-muted-foreground font-normal">Period:</span>{" "}
                                 <span className="font-medium text-slate-850 dark:text-slate-150">
@@ -179,7 +186,7 @@ export function TimesheetTable({ data }) {
                                                 if (!res.ok) throw new Error("Failed to fetch timesheet details");
                                                 const fullTimesheet = await res.json();
 
-                                                await generateTimesheetPDF(fullTimesheet);
+                                                await generateTimesheetPDF(fullTimesheet, fullTimesheet.viewMode, fullTimesheet.includeVehicleDetailsInPdf, fullTimesheet.includeOperatorInPdf);
 
                                                 if (item.status === "DRAFT") {
                                                     await fetch(`/api/timesheets/${item.id}`, {
@@ -222,6 +229,7 @@ export function TimesheetTable({ data }) {
                         <TableHead>Timesheet ID</TableHead>
                         <TableHead>Customer</TableHead>
                         <TableHead>Project</TableHead>
+                        <TableHead>Assignment</TableHead>
                         <TableHead>Period</TableHead>
                         <TableHead className="text-center">Vehicles</TableHead>
                         <TableHead className="text-center">Operators</TableHead>
@@ -233,7 +241,7 @@ export function TimesheetTable({ data }) {
                 </TableHeader>
                 <TableBody>
                     {data.length === 0 ? (<TableRow>
-                        <TableCell colSpan={10} className="h-24 text-center">
+                        <TableCell colSpan={11} className="h-24 text-center">
                             No timesheets found.
                         </TableCell>
                     </TableRow>) : (paginated.map((item) => (<TableRow key={item.id}>
@@ -249,6 +257,7 @@ export function TimesheetTable({ data }) {
                             }
                         </TableCell>
                         <TableCell title={item.project?.name}>{truncateString(item.project?.name, 20) || "-"}</TableCell>
+                        <TableCell title={item.assignmentCodes}>{truncateString(item.assignmentCodes, 20) || "-"}</TableCell>
                         <TableCell>
                             <div className="text-xs">
                                 {format(new Date(item.periodStart), "dd MMM yyyy")}
@@ -303,7 +312,7 @@ export function TimesheetTable({ data }) {
                                             if (!res.ok) throw new Error("Failed to fetch timesheet details");
                                             const fullTimesheet = await res.json();
 
-                                            await generateTimesheetPDF(fullTimesheet);
+                                            await generateTimesheetPDF(fullTimesheet, fullTimesheet.viewMode, fullTimesheet.includeVehicleDetailsInPdf, fullTimesheet.includeOperatorInPdf);
 
                                             if (item.status === "DRAFT") {
                                                 await fetch(`/api/timesheets/${item.id}`, {

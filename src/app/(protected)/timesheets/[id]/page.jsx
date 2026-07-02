@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { getTimesheetById } from "@/app/lib/services/timesheet-service";
+import { ensureTimesheetColumns } from "@/app/lib/timesheet-schema";
 import { TimesheetDetail } from "@/app/Components/timesheets/TimesheetDetail";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
@@ -13,6 +14,7 @@ export default async function TimesheetDetailPage({ params }) {
         return <Forbidden module="timesheets" action="view" />;
     }
     const { id: paramId } = await params;
+    await ensureTimesheetColumns();
     const timesheet = await getTimesheetById(parseInt(paramId));
     if (!timesheet) {
         notFound();

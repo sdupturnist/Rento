@@ -83,6 +83,9 @@ export function InvoiceGenerator({ onSuccess }) {
                     status: "GENERATED",
                     items: items.map(item => ({
                         description: item.description,
+                        blockType: item.blockType || null,
+                        vehicleId: item.vehicleId || null,
+                        detourBlockId: item.detourBlockId || null,
                         quantity: item.quantity,
                         unitPrice: item.unitPrice,
                         regularHours: item.regularHours || 0,

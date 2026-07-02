@@ -8,6 +8,7 @@ import { Button } from "@/app/Components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/app/Components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/app/Components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/Components/ui/select";
+import { Checkbox } from "@/app/Components/ui/checkbox";
 import { toast } from "sonner";
 import { AlertTriangle, Download, RefreshCw, Trash2, ArrowLeft, Send, CheckCircle, Pencil, FileText, Paperclip, ExternalLink } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/app/Components/ui/alert";
@@ -138,6 +139,8 @@ export function TimesheetDetail({ timesheet }) {
     const [notesText, setNotesText] = useState(timesheet.notes || "");
     const [savingNotes, setSavingNotes] = useState(false);
     const [viewMode, setViewMode] = useState(timesheet.viewMode || "DETAILED");
+    const [includeVehicleDetailsInPdf, setIncludeVehicleDetailsInPdf] = useState(!!timesheet.includeVehicleDetailsInPdf);
+    const [includeOperatorInPdf, setIncludeOperatorInPdf] = useState(!!timesheet.includeOperatorInPdf);
 
     const viewedLines = useMemo(() => applyViewMode(timesheet.lines, viewMode), [timesheet.lines, viewMode]);
 
@@ -153,6 +156,23 @@ export function TimesheetDetail({ timesheet }) {
             router.refresh();
         } catch {
             toast.error("Failed to save view mode");
+        }
+    };
+    const handlePdfPreferencesChange = async (newIncludeVehicleDetails, newIncludeOperator) => {
+        setIncludeVehicleDetailsInPdf(newIncludeVehicleDetails);
+        setIncludeOperatorInPdf(newIncludeOperator);
+        try {
+            await fetch(`/api/timesheets/${timesheet.id}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    action: "update-pdf-preferences",
+                    includeVehicleDetailsInPdf: newIncludeVehicleDetails,
+                    includeOperatorInPdf: newIncludeOperator,
+                })
+            });
+        } catch {
+            toast.error("Failed to save PDF preferences");
         }
     };
     const handleRegenerate = async () => {
@@ -192,6 +212,7 @@ export function TimesheetDetail({ timesheet }) {
                 toast.success("Deleted", { description: "Timesheet deleted." });
                 queryClient.invalidateQueries({ queryKey: ["timesheets"] });
                 queryClient.invalidateQueries({ queryKey: ["uninvoiced-timesheets"] });
+                queryClient.invalidateQueries({ queryKey: ["assignments-for-timesheet"] });
                 router.push("/timesheets");
             }
             else {
@@ -343,6 +364,14 @@ export function TimesheetDetail({ timesheet }) {
                         }
                         <span>•</span>
                         <span>{format(new Date(timesheet.periodStart), "dd MMM yyyy")} - {format(new Date(timesheet.periodEnd), "dd MMM yyyy")}</span>
+                        {timesheet.assignments?.length > 0 && (
+                            <>
+                                <span>•</span>
+                                <span className="font-medium text-foreground">
+                                    {timesheet.assignments.map((a) => a.assignmentCode).join(", ")}
+                                </span>
+                            </>
+                        )}
                         <span>•</span>
                         {timesheet.status === "INVOICED" ? (
                             getStatusBadge("INVOICED")
@@ -395,7 +424,7 @@ export function TimesheetDetail({ timesheet }) {
                     </PermissionGate>
                 </>)}
                 <Button onClick={async () => {
-                    await generateTimesheetPDF(timesheet, viewMode);
+                    await generateTimesheetPDF(timesheet, viewMode, includeVehicleDetailsInPdf, includeOperatorInPdf);
                     if (timesheet.status === "DRAFT") {
                         await fetch(`/api/timesheets/${timesheet.id}`, {
                             method: "PATCH",
@@ -551,14 +580,32 @@ export function TimesheetDetail({ timesheet }) {
         <Card className="bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm border border-slate-200/60 dark:border-slate-800/60">
             <CardHeader className="flex flex-row items-center justify-between">
                 <CardTitle>Timesheet Lines</CardTitle>
-                <Select value={viewMode} onValueChange={handleViewModeChange}>
-                    <SelectTrigger className="w-[200px]">
-                        <SelectValue placeholder="View mode" />
-                    </SelectTrigger>
-                    <SelectContent>
-                        {VIEW_MODES.map(m => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}
-                    </SelectContent>
-                </Select>
+                <div className="flex items-center gap-4">
+                    {viewMode !== "GROUP_BY_DETOUR" && (
+                        <div className="flex items-center gap-2">
+                            <Checkbox id="include-vehicle-details-pdf" checked={includeVehicleDetailsInPdf} onCheckedChange={(checked) => handlePdfPreferencesChange(checked, includeOperatorInPdf)} />
+                            <label htmlFor="include-vehicle-details-pdf" className="text-sm text-muted-foreground cursor-pointer select-none">
+                                Include Vehicle Details in PDF
+                            </label>
+                        </div>
+                    )}
+                    {viewMode === "DETAILED" && (
+                        <div className="flex items-center gap-2">
+                            <Checkbox id="include-operator-pdf" checked={includeOperatorInPdf} onCheckedChange={(checked) => handlePdfPreferencesChange(includeVehicleDetailsInPdf, checked)} />
+                            <label htmlFor="include-operator-pdf" className="text-sm text-muted-foreground cursor-pointer select-none">
+                                Include Operator in PDF
+                            </label>
+                        </div>
+                    )}
+                    <Select value={viewMode} onValueChange={handleViewModeChange}>
+                        <SelectTrigger className="w-[200px]">
+                            <SelectValue placeholder="View mode" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {VIEW_MODES.map(m => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}
+                        </SelectContent>
+                    </Select>
+                </div>
             </CardHeader>
             <CardContent>
                 <Table>
@@ -625,9 +672,14 @@ export function TimesheetDetail({ timesheet }) {
                                     </TableCell>
                                     <TableCell>
                                         {blockType === "VEHICLE" && line.vehicle ? (
-                                            <Link href={`/vehicles/${line.vehicle.id}`} className="text-primary hover:underline text-sm">
-                                                {line.vehicle.regNo || line.vehicle.vehicleCode || "—"}{line.vehicle.model?.name ? ` • ${line.vehicle.model.name}` : ""}
-                                            </Link>
+                                            <div>
+                                                <Link href={`/vehicles/${line.vehicle.id}`} className="text-primary hover:underline text-sm">
+                                                    {line.vehicle.vehicleCode || `VEH-${line.vehicle.id}`}
+                                                </Link>
+                                                <div className="text-xs text-muted-foreground mt-0.5">
+                                                    {line.vehicle.brand?.name || "No Brand"}{line.vehicle.model?.name ? ` ${line.vehicle.model.name}` : ""} · {line.vehicle.regNo || "No Reg"}
+                                                </div>
+                                            </div>
                                         ) : blockType === "OPERATOR" && line.operator ? (
                                             <Link href={`/operators/${line.operator.id}`} className="text-primary hover:underline text-sm">
                                                 {line.operator.name}

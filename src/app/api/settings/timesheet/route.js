@@ -3,6 +3,7 @@ import { dbTenant } from "@/app/lib/db";
 import { verifySession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
+import { ensureTimesheetSettingsColumns } from "@/app/lib/timesheet-settings-schema";
 
 const defaults = {
     codePrefix: "TS",
@@ -10,6 +11,9 @@ const defaults = {
     numberPadding: 5,
     allowRegenerationBeforeInvoice: true,
     lockTimesheetAfterInvoice: true,
+    hideCompletedAssignments: false,
+    defaultIncludeVehicleDetailsInPdf: false,
+    defaultIncludeOperatorInPdf: false,
 };
 
 export async function GET() {
@@ -18,6 +22,7 @@ export async function GET() {
     if (!session || !canView) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
     try {
+        await ensureTimesheetSettingsColumns();
         const [rows] = await dbTenant("SELECT * FROM `timesheet_settings` LIMIT 1");
         return NextResponse.json(rows?.[0] || defaults);
     } catch (error) {
@@ -32,8 +37,9 @@ export async function PUT(request) {
     if (!session || !canEdit) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
     try {
+        await ensureTimesheetSettingsColumns();
         const body = await request.json();
-        const { codePrefix, startingNumber, numberPadding, allowRegenerationBeforeInvoice, lockTimesheetAfterInvoice } = body;
+        const { codePrefix, startingNumber, numberPadding, allowRegenerationBeforeInvoice, lockTimesheetAfterInvoice, hideCompletedAssignments, defaultIncludeVehicleDetailsInPdf, defaultIncludeOperatorInPdf } = body;
 
         const [rows] = await dbTenant("SELECT id FROM `timesheet_settings` LIMIT 1");
         const existing = rows?.[0];
@@ -41,22 +47,26 @@ export async function PUT(request) {
         if (existing) {
             await dbTenant(`
                 UPDATE \`timesheet_settings\` SET
-                    codePrefix = ?, startingNumber = ?, numberPadding = ?, 
-                    allowRegenerationBeforeInvoice = ?, lockTimesheetAfterInvoice = ?, updatedAt = NOW()
+                    codePrefix = ?, startingNumber = ?, numberPadding = ?,
+                    allowRegenerationBeforeInvoice = ?, lockTimesheetAfterInvoice = ?, hideCompletedAssignments = ?,
+                    defaultIncludeVehicleDetailsInPdf = ?, defaultIncludeOperatorInPdf = ?, updatedAt = NOW()
                 WHERE id = ?
             `, [
-                codePrefix, Number(startingNumber), Number(numberPadding), 
-                allowRegenerationBeforeInvoice ? 1 : 0, lockTimesheetAfterInvoice ? 1 : 0, existing.id
+                codePrefix, Number(startingNumber), Number(numberPadding),
+                allowRegenerationBeforeInvoice ? 1 : 0, lockTimesheetAfterInvoice ? 1 : 0, hideCompletedAssignments ? 1 : 0,
+                defaultIncludeVehicleDetailsInPdf ? 1 : 0, defaultIncludeOperatorInPdf ? 1 : 0, existing.id
             ]);
         } else {
             await dbTenant(`
                 INSERT INTO \`timesheet_settings\` (
                     codePrefix, startingNumber, numberPadding,
-                    allowRegenerationBeforeInvoice, lockTimesheetAfterInvoice, updatedAt
-                ) VALUES (?, ?, ?, ?, ?, NOW())
+                    allowRegenerationBeforeInvoice, lockTimesheetAfterInvoice, hideCompletedAssignments,
+                    defaultIncludeVehicleDetailsInPdf, defaultIncludeOperatorInPdf, updatedAt
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())
             `, [
                 codePrefix, Number(startingNumber), Number(numberPadding),
-                allowRegenerationBeforeInvoice ? 1 : 0, lockTimesheetAfterInvoice ? 1 : 0
+                allowRegenerationBeforeInvoice ? 1 : 0, lockTimesheetAfterInvoice ? 1 : 0, hideCompletedAssignments ? 1 : 0,
+                defaultIncludeVehicleDetailsInPdf ? 1 : 0, defaultIncludeOperatorInPdf ? 1 : 0
             ]);
         }
 

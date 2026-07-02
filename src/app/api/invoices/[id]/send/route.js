@@ -6,6 +6,8 @@ import { sendMail } from "@/app/lib/email";
 import { format } from "date-fns";
 import { logActivity } from "@/app/lib/logger";
 import { ensureInvoiceColumns } from "@/app/lib/invoice-schema";
+import { fetchInvoiceItems } from "@/app/lib/invoice-helpers";
+import { buildInvoiceDisplayItems } from "@/app/lib/invoice-display";
 
 export async function POST(_, { params }) {
     const session = await verifySession();
@@ -35,7 +37,7 @@ export async function POST(_, { params }) {
     if (!invoice.customer_email)
         return NextResponse.json({ message: "Customer has no email" }, { status: 400 });
 
-    const [items] = await dbTenant(`SELECT * FROM \`invoice_items\` WHERE invoiceId = ?`, [id]);
+    const items = await fetchInvoiceItems(id);
     const [detourCheck] = await dbTenant("SELECT COUNT(*) as count FROM `timesheet_lines` WHERE timesheetId = ? AND detourBlockId IS NOT NULL", [invoice.timesheetId]);
     const hasDetourBlocks = detourCheck?.[0]?.count > 0;
 
@@ -64,10 +66,13 @@ export async function POST(_, { params }) {
     const [notifRows] = await dbTenant("SELECT attachTimesheetWithInvoice FROM `notification_settings` LIMIT 1");
     const notif = notifRows?.[0] || {};
 
+    const showOperator = !!invoice.showOperatorInPdf;
+    const groupDetour = !!invoice.groupDetourInPdf;
+
     let invoiceBuffer = null;
     try {
         const { generateInvoicePDFBuffer } = await import("@/app/lib/pdfGenerator");
-        invoiceBuffer = await generateInvoicePDFBuffer(invoice, companySettings, branding);
+        invoiceBuffer = await generateInvoicePDFBuffer(invoice, companySettings, branding, { showOperator, groupDetour });
     } catch (e) {
         console.error("Failed to generate PDF for manual invoice email:", e);
     }
@@ -136,8 +141,9 @@ export async function POST(_, { params }) {
     // Render the InvoiceTemplate to HTML for the email body
     const { renderToStaticMarkup } = await import("react-dom/server");
     const { InvoiceTemplate } = await import("@/app/Components/invoices/InvoiceTemplate");
+    const displayInvoice = { ...invoice, items: buildInvoiceDisplayItems(invoice.items, { showOperator, groupDetour }) };
     const invoiceHtml = renderToStaticMarkup(
-        InvoiceTemplate({ invoice, settings: invoiceSettings, companySettings, branding })
+        InvoiceTemplate({ invoice: displayInvoice, settings: invoiceSettings, companySettings, branding })
     );
 
     const emailHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;margin:0;padding:20px;background:#f9fafb;}table{border-collapse:collapse;width:100%;}th,td{padding:8px 12px;text-align:left;}</style></head><body>${invoiceHtml}</body></html>`;

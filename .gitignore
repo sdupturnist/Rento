@@ -8,6 +8,7 @@ scripts/
 usermanual_all/
 node_modules/
 .next/
+docs/
 
 # Files
 .DS_Store

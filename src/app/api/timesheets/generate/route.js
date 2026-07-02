@@ -7,6 +7,8 @@ import { logActivity } from "@/app/lib/logger";
 import { sendMail } from "@/app/lib/email";
 import { reserveSequentialCode } from "@/app/lib/sequential-code";
 import { fetchTimesheetLines, buildDTLQuery, aggregateLogsIntoLines, insertTimesheetLines } from "@/app/lib/timesheet-helpers";
+import { ensureTimesheetSettingsColumns } from "@/app/lib/timesheet-settings-schema";
+import { ensureTimesheetColumns } from "@/app/lib/timesheet-schema";
 
 export async function POST(request) {
     const session = await verifySession();
@@ -129,6 +131,12 @@ export async function POST(request) {
             if (proj) projectLpo = proj;
         }
 
+        await ensureTimesheetSettingsColumns();
+        await ensureTimesheetColumns();
+        const [[tsSettings]] = await dbTenant("SELECT defaultIncludeVehicleDetailsInPdf, defaultIncludeOperatorInPdf FROM `timesheet_settings` LIMIT 1");
+        const defaultIncludeVehicleDetailsInPdf = tsSettings?.defaultIncludeVehicleDetailsInPdf ? 1 : 0;
+        const defaultIncludeOperatorInPdf = tsSettings?.defaultIncludeOperatorInPdf ? 1 : 0;
+
         // 5. Transaction
         const resultId = await withTenantTransaction(async (tx) => {
             const { code } = await reserveSequentialCode(tx, {
@@ -150,8 +158,9 @@ export async function POST(request) {
                     standardRateMultiplier, overtimeMultiplier, holidayMultiplier,
                     generatedBy, status,
                     lpoNumber, lpoAttachmentPath, lpoAttachmentName,
+                    includeVehicleDetailsInPdf, includeOperatorInPdf,
                     generatedAt, createdAt, updatedAt
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW(), NOW())
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW(), NOW())
             `, [
                 code,
                 isInternal ? null : (customerId || null),
@@ -163,6 +172,7 @@ export async function POST(request) {
                 projectLpo.lpoNumber || null,
                 projectLpo.lpoAttachmentPath || null,
                 projectLpo.lpoAttachmentName || null,
+                defaultIncludeVehicleDetailsInPdf, defaultIncludeOperatorInPdf,
             ]);
 
             const tsId = tsRes.insertId;

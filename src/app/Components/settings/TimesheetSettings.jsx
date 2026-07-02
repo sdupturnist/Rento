@@ -18,6 +18,9 @@ export function TimesheetSettings({ onDirtyStateChange }) {
         numberPadding: 5,
         allowRegenerationBeforeInvoice: true,
         lockTimesheetAfterInvoice: true,
+        hideCompletedAssignments: false,
+        defaultIncludeVehicleDetailsInPdf: false,
+        defaultIncludeOperatorInPdf: false,
     });
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -108,6 +111,35 @@ export function TimesheetSettings({ onDirtyStateChange }) {
             <Separator />
 
             <div className="space-y-4">
+                <h3 className="text-lg font-medium">PDF Display Defaults</h3>
+                <p className="text-sm text-muted-foreground -mt-2">
+                    Default state for the PDF checkboxes on a timesheet's view page when it's first generated. Each timesheet can still be toggled individually afterward — this only sets the starting point.
+                </p>
+
+                <div className="flex items-center justify-between rounded-lg border p-4">
+                    <div className="space-y-0.5">
+                        <Label className="text-base">Include Vehicle Details in PDF</Label>
+                        <p className="text-sm text-muted-foreground">
+                            Default for new timesheets: include brand, model, and registration alongside the vehicle ID.
+                        </p>
+                    </div>
+                    <Switch checked={settings.defaultIncludeVehicleDetailsInPdf} onCheckedChange={(checked) => setSettings({ ...settings, defaultIncludeVehicleDetailsInPdf: checked })} />
+                </div>
+
+                <div className="flex items-center justify-between rounded-lg border p-4">
+                    <div className="space-y-0.5">
+                        <Label className="text-base">Include Operator in PDF</Label>
+                        <p className="text-sm text-muted-foreground">
+                            Default for new timesheets: show the Operator column in the Detailed view.
+                        </p>
+                    </div>
+                    <Switch checked={settings.defaultIncludeOperatorInPdf} onCheckedChange={(checked) => setSettings({ ...settings, defaultIncludeOperatorInPdf: checked })} />
+                </div>
+            </div>
+
+            <Separator />
+
+            <div className="space-y-4">
                 <h3 className="text-lg font-medium">Rules & Restrictions</h3>
 
                 <div className="flex items-center justify-between rounded-lg border p-4">
@@ -120,6 +152,15 @@ export function TimesheetSettings({ onDirtyStateChange }) {
                     <Switch checked={settings.allowRegenerationBeforeInvoice} onCheckedChange={(checked) => setSettings({ ...settings, allowRegenerationBeforeInvoice: checked })} />
                 </div>
 
+                <div className="flex items-center justify-between rounded-lg border p-4">
+                    <div className="space-y-0.5">
+                        <Label className="text-base">Hide Fully-Completed Assignments</Label>
+                        <p className="text-sm text-muted-foreground">
+                            In the timesheet generator, once a period is selected, hide assignments whose logs for that period are already fully covered by an existing timesheet. Partially covered assignments still show.
+                        </p>
+                    </div>
+                    <Switch checked={settings.hideCompletedAssignments} onCheckedChange={(checked) => setSettings({ ...settings, hideCompletedAssignments: checked })} />
+                </div>
 
             </div>
 

@@ -73,17 +73,29 @@ export function TimesheetGenerator({ currentUserRole }) {
         enabled: open,
     });
 
-    const { data: assignments = [], isLoading: assignmentsLoading } = useQuery({
-        queryKey: ["assignments-for-timesheet", projectId, isInternal],
+    const { data: timesheetSettings } = useQuery({
+        queryKey: ["timesheet-settings"],
         queryFn: async () => {
+            const res = await fetch("/api/settings/timesheet");
+            if (!res.ok) throw new Error("Failed to fetch timesheet settings");
+            return res.json();
+        },
+        enabled: open,
+    });
+    const hideCompletedAssignments = !!timesheetSettings?.hideCompletedAssignments;
+
+    const { data: assignments = [], isLoading: assignmentsLoading } = useQuery({
+        queryKey: ["assignments-for-timesheet", projectId, isInternal, hideCompletedAssignments],
+        queryFn: async () => {
+            const excludeParams = hideCompletedAssignments ? `&hideFullyBilled=true` : "";
             if (isInternal) {
-                const res = await fetch("/api/assignments?isInternal=true&perPage=100&hasDTL=true");
+                const res = await fetch(`/api/assignments?isInternal=true&perPage=100&hasDTL=true${excludeParams}`);
                 if (!res.ok) throw new Error("Failed to fetch internal assignments");
                 const data = await res.json();
                 return (data.assignments || []).filter(a => a.status === "ACTIVE" || a.status === "COMPLETED");
             }
             if (!projectId || projectId === "0") return [];
-            const res = await fetch(`/api/assignments?projectId=${projectId}&perPage=100&hasDTL=true`);
+            const res = await fetch(`/api/assignments?projectId=${projectId}&perPage=100&hasDTL=true${excludeParams}`);
             if (!res.ok) throw new Error("Failed to fetch project assignments");
             const data = await res.json();
             return (data.assignments || []).filter(a => a.status === "ACTIVE" || a.status === "COMPLETED");

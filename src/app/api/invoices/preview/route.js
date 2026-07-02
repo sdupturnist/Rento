@@ -118,6 +118,8 @@ export async function GET(request) {
                 groups[key] = {
                     description,
                     blockType: isBundled ? "BUNDLE" : bt,
+                    vehicleId: (bt === "VEHICLE" || bt === "OPERATOR") ? (line.vehicleId || null) : null,
+                    detourBlockId: (!isBundled && line.detourBlockId) ? line.detourBlockId : null,
                     baseRentType: line.baseRentType || null,
                     rateSnapshot: Number(line.rateSnapshot || 0),
                     vehicleBaseRent: Number(line.vehicleBaseRent || 0),
@@ -166,6 +168,7 @@ export async function GET(request) {
                 const total = days * price;
                 items.push({
                     description: desc,
+                    blockType: bt, vehicleId: g.vehicleId, detourBlockId: g.detourBlockId,
                     quantity: 1,
                     days: days,
                     unitPrice: parseFloat(price.toFixed(4)),
@@ -182,6 +185,7 @@ export async function GET(request) {
                 const total = qty * days * price;
                 items.push({
                     description: desc,
+                    blockType: bt, vehicleId: g.vehicleId, detourBlockId: g.detourBlockId,
                     quantity: parseFloat(qty.toFixed(4)),
                     days: days,
                     unitPrice: parseFloat(price.toFixed(4)),
@@ -193,7 +197,7 @@ export async function GET(request) {
                 totalInvoiceAmount += total;
             } else if (bt === "VEHICLE") {
                 const days = daysCount > 0 ? daysCount : 1;
-                const unitPrice = g.baseRentType === "DAILY" ? basePrice / fullDayHours 
+                const unitPrice = g.baseRentType === "DAILY" ? basePrice / fullDayHours
                                : (g.baseRentType === "MONTHLY" ? basePrice / 30 / fullDayHours : basePrice);
                 const regularHours = g.baseRentType === "DAILY" ? Math.max(g.regularHours, days * fullDayHours) : g.regularHours;
                 const qty = regularHours + g.overtimeHours + g.holidayHours;
@@ -201,6 +205,7 @@ export async function GET(request) {
 
                 items.push({
                     description: desc,
+                    blockType: bt, vehicleId: g.vehicleId, detourBlockId: g.detourBlockId,
                     quantity: parseFloat(qty.toFixed(4)),
                     days: days,
                     unitPrice: parseFloat(unitPrice.toFixed(4)),
@@ -225,6 +230,7 @@ export async function GET(request) {
 
                 items.push({
                     description: desc,
+                    blockType: bt, vehicleId: g.vehicleId, detourBlockId: g.detourBlockId,
                     quantity: parseFloat(qty.toFixed(4)),
                     days: days,
                     unitPrice: parseFloat(unitPrice.toFixed(4)),
@@ -240,6 +246,7 @@ export async function GET(request) {
                 const days = daysCount > 0 ? daysCount : 1;
                 items.push({
                     description: desc,
+                    blockType: bt, vehicleId: g.vehicleId, detourBlockId: g.detourBlockId,
                     quantity: parseFloat(qty.toFixed(4)),
                     days: days,
                     unitPrice: parseFloat((g.totalAmount / qty).toFixed(4)),

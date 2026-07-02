@@ -49,6 +49,22 @@ export async function getTimesheets(filters = {}) {
         }
     }
 
+    let assignmentCodesMap = {};
+    if (tsIds.length > 0) {
+        const placeholders = tsIds.map(() => "?").join(",");
+        const [assignRows] = await dbTenant(`
+            SELECT ta.timesheetId,
+                   GROUP_CONCAT(a.assignmentCode SEPARATOR ', ') as assignmentCodesStr
+            FROM \`timesheet_assignments\` ta
+            JOIN \`assignments\` a ON a.id = ta.assignmentId
+            WHERE ta.timesheetId IN (${placeholders})
+            GROUP BY ta.timesheetId
+        `, tsIds);
+        for (const row of assignRows || []) {
+            assignmentCodesMap[row.timesheetId] = row.assignmentCodesStr;
+        }
+    }
+
     const enriched = (timesheets || []).map((ts) => {
         const a = aggMap[ts.id] || {};
         return {
@@ -59,6 +75,7 @@ export async function getTimesheets(filters = {}) {
             totalOperators: Number(a.uniqueOperators || 0),
             totalHours: Number(a.totalHours || 0),
             totalAmount: Number(a.totalAmount || 0),
+            assignmentCodes: assignmentCodesMap[ts.id] || null,
         };
     });
 
@@ -78,11 +95,20 @@ export async function getTimesheetById(id) {
     const ts = tsRows?.[0];
     if (!ts) return null;
 
+    const [assignRows] = await dbTenant(`
+        SELECT a.id, a.assignmentCode
+        FROM \`timesheet_assignments\` ta
+        JOIN \`assignments\` a ON a.id = ta.assignmentId
+        WHERE ta.timesheetId = ?
+    `, [id]);
+    const assignments = assignRows || [];
+
     const [lineRows] = await dbTenant(`
         SELECT tl.*,
                v.vehicleCode, v.regNo, v.baseRentAmount, v.capacity, v.defaultRentCycle,
                vm.name as vehicle_model,
                vt.name as vehicle_type_name,
+               vb.name as vehicle_brand,
                o.name as operator_name, o.hourlyRate as operator_hourlyRate,
                mat.name as material_name,
                lab.labourType as labour_type_name,
@@ -92,6 +118,7 @@ export async function getTimesheetById(id) {
         LEFT JOIN \`vehicles\` v ON v.id = tl.vehicleId
         LEFT JOIN \`vehicle_models\` vm ON vm.id = v.modelId
         LEFT JOIN \`vehicle_types\` vt ON vt.id = v.typeId
+        LEFT JOIN \`vehicle_brands\` vb ON vb.id = v.brandId
         LEFT JOIN \`operators\` o ON o.id = tl.operatorId
         LEFT JOIN \`materials\` mat ON mat.id = tl.materialId
         LEFT JOIN \`labours\` lab ON lab.id = tl.labourTypeId
@@ -150,6 +177,7 @@ export async function getTimesheetById(id) {
             defaultRentCycle: line.defaultRentCycle,
             model: { name: line.vehicle_model },
             vehicleType: { name: line.vehicle_type_name },
+            brand: { name: line.vehicle_brand },
         } : null,
         operator: line.operatorId ? {
             id: line.operatorId,
@@ -166,6 +194,7 @@ export async function getTimesheetById(id) {
         ...ts,
         customer: ts.companyName ? { companyName: ts.companyName, address: ts.customer_address, email: ts.customer_email } : null,
         project: ts.project_name ? { name: ts.project_name } : null,
+        assignments,
         lines: sanitizedLines,
         isOutdated,
         totalHours: sanitizedLines.reduce((s, l) => {
