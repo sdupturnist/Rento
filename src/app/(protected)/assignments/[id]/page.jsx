@@ -18,6 +18,7 @@ import { ChangeOperatorModal } from "@/app/Components/assignments/ChangeOperator
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { Forbidden } from "@/app/Components/common/Forbidden";
+import { TimesheetCoverageRing } from "@/app/Components/common/TimesheetCoverageRing";
 
 // ... existing imports
 
@@ -74,6 +75,30 @@ export default async function AssignmentViewPage({ params }) {
     `, [id]);
     const [attachments] = await dbTenant(`SELECT * FROM \`assignment_attachments\` WHERE assignmentId = ?`, [id]);
 
+    // Timesheet coverage: how many of this assignment's billable DTL dates fall within a
+    // linked timesheet's period range. Same logic as the batched version in /api/assignments.
+    const [dtlDateRows] = await dbTenant(
+        `SELECT DISTINCT date FROM \`daily_time_logs\` WHERE assignmentId = ? AND isBillable = 1`,
+        [id]
+    );
+    const [coverageRangeRows] = await dbTenant(`
+        SELECT t.periodStart, t.periodEnd
+        FROM \`timesheet_assignments\` ta
+        JOIN \`timesheets\` t ON t.id = ta.timesheetId
+        WHERE ta.assignmentId = ?
+    `, [id]);
+    const coverageRanges = (coverageRangeRows || []).map((r) => [
+        new Date(r.periodStart).getTime(),
+        new Date(r.periodEnd).getTime(),
+    ]);
+    const timesheetCoverage = {
+        totalDays: (dtlDateRows || []).length,
+        coveredDays: (dtlDateRows || []).filter((r) => {
+            const t = new Date(r.date).getTime();
+            return coverageRanges.some(([s, e]) => t >= s && t <= e);
+        }).length,
+    };
+
     const topLevelBlocks = (blocks || []).filter(b => b.detourBlockId === null);
     const childBlocks = (blocks || []).filter(b => b.detourBlockId !== null);
 
@@ -128,6 +153,9 @@ export default async function AssignmentViewPage({ params }) {
             }`}>
                 {assignment.status}
             </Badge>
+            <span className="ml-1.5 inline-flex align-middle">
+                <TimesheetCoverageRing coveredDays={timesheetCoverage.coveredDays} totalDays={timesheetCoverage.totalDays} size={18} />
+            </span>
         </span>
     </div>} description={assignment.assignmentCode || `ASG-${assignment.id}`} actions={<>
         <AssignmentSendButton assignmentId={assignment.id} />

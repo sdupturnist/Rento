@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/app/Components/ui/ca
 import { Info } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/app/Components/ui/tooltip";
 import { useSettings } from "@/app/Components/providers/SettingsProvider";
+import { CurrencySymbol } from "@/app/Components/ui/CurrencySymbol";
 
 function formatAmountShort(val) {
     if (val >= 1_000_000) return `${(val / 1_000_000).toFixed(1)}M`;
@@ -77,8 +78,8 @@ export function DashboardGraphs({ vehicleUtilization, revenueByCustomer }) {
                                     <div className="flex-1 h-3 bg-slate-100 dark:bg-slate-700/50 rounded-full overflow-hidden">
                                         <div className="h-full bg-gradient-to-r from-emerald-500 to-teal-500 rounded-full transition-all duration-500 group-hover:opacity-90" style={{ width: `${(item.total / maxRevenue) * 100}%` }} />
                                     </div>
-                                    <div className="w-20 text-sm text-right font-medium text-slate-500 dark:text-slate-400 tabular-nums">
-                                        <span className="text-xs text-slate-400 mr-0.5">{currencySymbol}</span>{formatAmountShort(item.total)}
+                                    <div className="w-20 flex items-center justify-end gap-0.5 text-sm font-medium text-slate-500 dark:text-slate-400 tabular-nums">
+                                        <CurrencySymbol symbol={currencySymbol} className="text-sm font-medium text-slate-500 dark:text-slate-400" />{formatAmountShort(item.total)}
                                     </div>
                                 </div>
                             ))}

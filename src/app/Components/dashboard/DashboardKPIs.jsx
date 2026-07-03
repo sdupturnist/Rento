@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/app/Components/ui/ca
 import { Truck, CalendarCheck, Clock, AlertCircle, TrendingUp, Info } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/app/Components/ui/tooltip";
 import { useSettings } from "@/app/Components/providers/SettingsProvider";
+import { CurrencySymbol } from "@/app/Components/ui/CurrencySymbol";
 
 function formatAmount(val) {
     if (val >= 1_000_000) return `${(val / 1_000_000).toFixed(1)}M`;
@@ -92,8 +93,8 @@ export function DashboardKPIs({ metrics }) {
                         </CardHeader>
                         <CardContent className="pt-2">
                             {item.isAmount ? (
-                                <div className="mt-1">
-                                    <span className="text-xs font-semibold text-slate-400 dark:text-slate-500 mr-0.5">{currencySymbol}</span>
+                                <div className="mt-1 flex items-center gap-0.5">
+                                    <CurrencySymbol symbol={currencySymbol} className="text-xl font-extrabold text-slate-900 dark:text-white" />
                                     <span className="text-2xl font-extrabold text-slate-900 dark:text-white">{item.value}</span>
                                 </div>
                             ) : (

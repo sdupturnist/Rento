@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import Link from "next/link";
 import { PaginationControls } from "@/app/Components/common/PaginationControls";
 import { StatusBadge } from "@/app/Components/common/StatusBadge";
+import { TimesheetCoverageRing } from "@/app/Components/common/TimesheetCoverageRing";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 
 export function AssignmentList({ onEdit, canEdit = true, canDelete = true }) {
@@ -138,7 +139,13 @@ export function AssignmentList({ onEdit, canEdit = true, canDelete = true }) {
                                     {assignment.assignmentCode || `ASG-${assignment.id}`}
                                 </div>
                             </div>
-                            <StatusBadge status={assignment.status} />
+                            <div className="flex items-center gap-1.5 shrink-0">
+                                <TimesheetCoverageRing
+                                    coveredDays={assignment.timesheetCoverage?.coveredDays ?? 0}
+                                    totalDays={assignment.timesheetCoverage?.totalDays ?? 0}
+                                />
+                                <StatusBadge status={assignment.status} />
+                            </div>
                         </div>
 
                         {/* Details */}
@@ -240,7 +247,13 @@ export function AssignmentList({ onEdit, canEdit = true, canDelete = true }) {
                             </TableCell>
                             <TableCell className="text-center">{assignment.totalVehicles}</TableCell>
                             <TableCell>
-                                <StatusBadge status={assignment.status} />
+                                <div className="flex items-center gap-1.5">
+                                    <TimesheetCoverageRing
+                                        coveredDays={assignment.timesheetCoverage?.coveredDays ?? 0}
+                                        totalDays={assignment.timesheetCoverage?.totalDays ?? 0}
+                                    />
+                                    <StatusBadge status={assignment.status} />
+                                </div>
                             </TableCell>
                             <TableCell className="text-right">
                                 <div className="flex justify-end gap-2">

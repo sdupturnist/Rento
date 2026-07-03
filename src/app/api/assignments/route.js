@@ -174,15 +174,14 @@ export async function GET(request) {
             blocks: (blocksByAssignment[a.id] || []).map(enrichBlock),
         }));
 
-        // Optional: hide assignments whose ENTIRE billable DTL history is already covered by some
-        // existing timesheet(s) for that assignment — i.e. nothing left to bill, regardless of what
-        // period the caller is about to pick next. Deliberately period-independent (compares against
-        // all DTL dates and all timesheet coverage for the assignment) so it works the moment the
-        // assignment list loads, without requiring a period to be selected first. Only runs when
-        // explicitly requested (opt-in via the "Hide Fully-Completed Assignments" setting) — does not
-        // affect any other caller of this endpoint.
+        // Compute per-assignment DTL-vs-timesheet coverage — powers the "timesheet coverage" ring
+        // shown per assignment, and (opt-in) lets us hide assignments whose entire billable DTL
+        // history is already covered by some existing timesheet(s), i.e. nothing left to bill.
+        // Deliberately period-independent (compares against all DTL dates and all timesheet coverage
+        // for the assignment) so it works the moment the assignment list loads, without requiring a
+        // period to be selected first.
         let finalAssignments = enriched;
-        if (hideFullyBilled && assignmentIds.length > 0) {
+        if (assignmentIds.length > 0) {
             const excludePlaceholders = assignmentIds.map(() => "?").join(",");
 
             const [dtlDateRows] = await dbTenant(`
@@ -209,18 +208,27 @@ export async function GET(request) {
                 ]);
             }
 
-            const isFullyCovered = (id) => {
-                const dates = dtlDatesByAssignment[id];
-                if (!dates || dates.length === 0) return false; // nothing generated yet — not "completed"
+            const coveredDaysFor = (id) => {
+                const dates = dtlDatesByAssignment[id] || [];
                 const ranges = coverageByAssignment[id] || [];
-                if (ranges.length === 0) return false;
-                return dates.every((d) => {
+                if (dates.length === 0 || ranges.length === 0) return 0;
+                return dates.filter((d) => {
                     const t = new Date(d).getTime();
                     return ranges.some(([s, e]) => t >= s && t <= e);
-                });
+                }).length;
             };
 
-            finalAssignments = enriched.filter((a) => !isFullyCovered(a.id));
+            for (const a of enriched) {
+                const totalDays = (dtlDatesByAssignment[a.id] || []).length;
+                a.timesheetCoverage = { coveredDays: coveredDaysFor(a.id), totalDays };
+            }
+
+            if (hideFullyBilled) {
+                finalAssignments = enriched.filter((a) => {
+                    const { coveredDays, totalDays } = a.timesheetCoverage;
+                    return !(totalDays > 0 && coveredDays === totalDays);
+                });
+            }
         }
 
         return NextResponse.json({
