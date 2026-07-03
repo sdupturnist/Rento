@@ -132,72 +132,102 @@ function getLogoDimensions(dataUrl, maxW, maxH) {
     return { w: maxW, h: fallbackH };
 }
 
+function buildDetailedRows(lines) {
+    const detailedMap = new Map();
+    const remainingLines = [];
+
+    for (const line of lines) {
+        const dVal = new Date(line.date);
+        const dateStr = !isNaN(dVal.getTime())
+            ? `${dVal.getFullYear()}-${String(dVal.getMonth() + 1).padStart(2, '0')}-${String(dVal.getDate()).padStart(2, '0')}`
+            : "";
+        const bt = line.blockType || "VEHICLE";
+
+        if (bt === "VEHICLE") {
+            const key = `${dateStr}-${line.vehicleId}`;
+            detailedMap.set(key, { ...line, _dateLabel: formatPDFDate(dVal, "dd MMM") });
+        } else {
+            remainingLines.push(line);
+        }
+    }
+
+    for (const line of remainingLines) {
+        const dVal = new Date(line.date);
+        const dateStr = !isNaN(dVal.getTime())
+            ? `${dVal.getFullYear()}-${String(dVal.getMonth() + 1).padStart(2, '0')}-${String(dVal.getDate()).padStart(2, '0')}`
+            : "";
+        const bt = line.blockType || "VEHICLE";
+
+        if (bt === "OPERATOR" && line.vehicleId) {
+            const key = `${dateStr}-${line.vehicleId}`;
+            if (detailedMap.has(key)) {
+                const vehicleEntry = detailedMap.get(key);
+                vehicleEntry.operator = line.operator || { name: line.resourceNameSnapshot, id: line.operatorId };
+                vehicleEntry.operatorName = line.operatorName || line.resourceNameSnapshot;
+                continue;
+            }
+        }
+        const uniqueKey = `OTHER-${line.id || Math.random()}`;
+        detailedMap.set(uniqueKey, { ...line, _dateLabel: formatPDFDate(dVal, "dd MMM") });
+    }
+
+    return Array.from(detailedMap.values());
+}
+
 function applyViewMode(lines, mode) {
     if (mode !== "GROUP_BY_RESOURCE" && mode !== "GROUP_BY_DETOUR" && mode !== "DETAILED") {
         mode = "DETAILED";
     }
     if (mode === "DETAILED") {
-        const detailedMap = new Map();
-        const remainingLines = [];
-
-        for (const line of lines) {
-            const dVal = new Date(line.date);
-            const dateStr = !isNaN(dVal.getTime())
-                ? `${dVal.getFullYear()}-${String(dVal.getMonth() + 1).padStart(2, '0')}-${String(dVal.getDate()).padStart(2, '0')}`
-                : "";
-            const bt = line.blockType || "VEHICLE";
-
-            if (bt === "VEHICLE") {
-                const key = `${dateStr}-${line.vehicleId}`;
-                detailedMap.set(key, { ...line, _dateLabel: formatPDFDate(dVal, "dd MMM") });
-            } else {
-                remainingLines.push(line);
-            }
-        }
-
-        for (const line of remainingLines) {
-            const dVal = new Date(line.date);
-            const dateStr = !isNaN(dVal.getTime())
-                ? `${dVal.getFullYear()}-${String(dVal.getMonth() + 1).padStart(2, '0')}-${String(dVal.getDate()).padStart(2, '0')}`
-                : "";
-            const bt = line.blockType || "VEHICLE";
-
-            if (bt === "OPERATOR" && line.vehicleId) {
-                const key = `${dateStr}-${line.vehicleId}`;
-                if (detailedMap.has(key)) {
-                    const vehicleEntry = detailedMap.get(key);
-                    vehicleEntry.operator = line.operator || { name: line.resourceNameSnapshot, id: line.operatorId };
-                    vehicleEntry.operatorName = line.operatorName || line.resourceNameSnapshot;
-                    continue;
-                }
-            }
-            const uniqueKey = `OTHER-${line.id || Math.random()}`;
-            detailedMap.set(uniqueKey, { ...line, _dateLabel: formatPDFDate(dVal, "dd MMM") });
-        }
-
-        return Array.from(detailedMap.values()).sort((a, b) => new Date(a.date) - new Date(b.date));
+        return buildDetailedRows(lines).sort((a, b) => new Date(a.date) - new Date(b.date));
     }
 
+    if (mode === "GROUP_BY_DETOUR") {
+        // Only lines that actually belong to a detour get grouped into one row per
+        // detour. Everything else (a plain vehicle-with-operator, standalone
+        // material, etc.) has nothing to do with detours and stays exactly as it
+        // would look in Detailed — it must not collapse into one blob.
+        const detourLines = lines.filter((l) => l.detourBlockId);
+        const nonDetourLines = lines.filter((l) => !l.detourBlockId);
+
+        const detourGroups = new Map();
+        for (const line of detourLines) {
+            const key = `DET-${line.detourBlockId}`;
+            if (!detourGroups.has(key)) {
+                detourGroups.set(key, { ...line, _dates: [], regularHours: 0, overtimeHours: 0, holidayHours: 0, totalHours: 0, quantity: 0, calculatedAmount: 0, _isDetourGroup: true });
+            }
+            const entry = detourGroups.get(key);
+            entry._dates.push(line.date);
+            entry.regularHours += Number(line.regularHours || 0);
+            entry.overtimeHours += Number(line.overtimeHours || 0);
+            entry.holidayHours += Number(line.holidayHours || 0);
+            entry.totalHours += Number(line.totalHours || 0);
+            entry.quantity += Number(line.quantity || 0);
+            entry.calculatedAmount += Number(line.calculatedAmount || 0);
+        }
+        const detourRows = Array.from(detourGroups.values()).map((entry) => {
+            const timestamps = entry._dates.map((d) => new Date(d).getTime()).filter(Boolean);
+            const minDate = timestamps.length ? new Date(Math.min(...timestamps)) : null;
+            const maxDate = timestamps.length ? new Date(Math.max(...timestamps)) : null;
+            const _dateLabel = minDate && maxDate && minDate.getTime() !== maxDate.getTime()
+                ? `${formatPDFDate(minDate, "dd MMM")} – ${formatPDFDate(maxDate, "dd MMM")}`
+                : minDate ? formatPDFDate(minDate, "dd MMM") : "—";
+            return { ...entry, _dateLabel, date: minDate || entry.date };
+        });
+
+        const nonDetourRows = buildDetailedRows(nonDetourLines);
+        return [...nonDetourRows, ...detourRows].sort((a, b) => new Date(a.date) - new Date(b.date));
+    }
+
+    // GROUP_BY_RESOURCE
     const grouped = new Map();
     for (const line of lines) {
         const blockType = line.blockType || "VEHICLE";
         let key;
-        if (mode === "GROUP_BY_RESOURCE") {
-            if (blockType === "VEHICLE") key = `V-${line.vehicleId}`;
-            else if (blockType === "OPERATOR") key = `O-${line.operatorId}`;
-            else if (blockType === "MATERIAL") key = `M-${line.materialId}`;
-            else key = `L-${line.labourTypeId}`;
-        } else if (mode === "GROUP_BY_VEHICLE_TYPE") {
-            key = `VT-${line.vehicleTypeName || "other"}`;
-        } else if (mode === "GROUP_BY_OPERATOR") {
-            key = `OP-${line.operatorId || "none"}`;
-        } else if (mode === "GROUP_BY_DETOUR") {
-            key = `DET-${line.detourBlockId || "direct"}`;
-        } else if (mode === "BUNDLE_SUMMARY") {
-            key = `BDL-${line.detourTemplateName || line.resourceNameSnapshot || blockType}`;
-        } else {
-            key = `${blockType}-${line.vehicleId || line.operatorId || line.materialId || line.labourTypeId}`;
-        }
+        if (blockType === "VEHICLE") key = `V-${line.vehicleId}`;
+        else if (blockType === "OPERATOR") key = `O-${line.operatorId}`;
+        else if (blockType === "MATERIAL") key = `M-${line.materialId}`;
+        else key = `L-${line.labourTypeId}`;
 
         if (!grouped.has(key)) {
             grouped.set(key, { ...line, _dates: [], regularHours: 0, overtimeHours: 0, holidayHours: 0, totalHours: 0, quantity: 0, calculatedAmount: 0 });
@@ -227,7 +257,7 @@ function formatPDFRow(line, activeViewMode, includeVehicleDetails) {
     const bt = line.blockType || "VEHICLE";
     const dateLabel = line._dateLabel || formatPDFDate(line.date, "dd/MM/yyyy");
 
-    if (activeViewMode === "GROUP_BY_DETOUR") {
+    if (line._isDetourGroup) {
         return [
             dateLabel,
             line.detourTemplateName || "Detour Service",
@@ -473,7 +503,7 @@ export async function generateTimesheetPDF(timesheet, viewModeOverride = null, i
         return hideOperatorColumn ? row.filter((_, i) => i !== 2) : row;
     });
 
-    const tableHeaders = activeViewMode === "GROUP_BY_DETOUR" || activeViewMode === "BUNDLE_SUMMARY"
+    const tableHeaders = activeViewMode === "BUNDLE_SUMMARY"
         ? [['Date', 'Description', 'Type', 'Normal', 'OT', 'Hol', 'Days']]
         : [['Date', 'Vehicle/Resource', 'Operator/Type', 'Normal', 'OT', 'Hol', 'Total/Qty']];
     if (hideOperatorColumn) {
@@ -656,7 +686,7 @@ export async function generateTimesheetPDFBuffer(timesheet, includeVehicleDetail
         return hideOperatorColumn ? row.filter((_, i) => i !== 2) : row;
     });
 
-    const tableHeaders = activeViewMode === "GROUP_BY_DETOUR" || activeViewMode === "BUNDLE_SUMMARY"
+    const tableHeaders = activeViewMode === "BUNDLE_SUMMARY"
         ? [['Date', 'Description', 'Type', 'Normal', 'OT', 'Hol', 'Days']]
         : [['Date', 'Vehicle/Resource', 'Operator/Type', 'Normal', 'OT', 'Hol', 'Total/Qty']];
     if (hideOperatorColumn) {

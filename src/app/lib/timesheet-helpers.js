@@ -8,13 +8,16 @@ import { format } from "date-fns";
 export async function fetchTimesheetLines(timesheetId) {
     const [lines] = await dbTenant(`
         SELECT l.*, v.vehicleCode, m.name as modelName, o.name as operatorName,
-               mat.name as materialName, lab.labourType as labourTypeName
+               mat.name as materialName, lab.labourType as labourTypeName,
+               dst.name as detourTemplateName
         FROM \`timesheet_lines\` l
         LEFT JOIN \`vehicles\` v ON v.id = l.vehicleId
         LEFT JOIN \`vehicle_models\` m ON m.id = v.modelId
         LEFT JOIN \`operators\` o ON o.id = l.operatorId
         LEFT JOIN \`materials\` mat ON mat.id = l.materialId
         LEFT JOIN \`labours\` lab ON lab.id = l.labourTypeId
+        LEFT JOIN \`assignment_blocks\` ab ON ab.id = l.detourBlockId
+        LEFT JOIN \`detour_service_templates\` dst ON dst.id = ab.detourTemplateId
         WHERE l.timesheetId = ?
         ORDER BY l.date ASC
     `, [timesheetId]);

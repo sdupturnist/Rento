@@ -28,73 +28,103 @@ const VIEW_MODES = [
     { value: "GROUP_BY_DETOUR", label: "Group by Detour" },
 ];
 
+function buildDetailedRows(lines) {
+    const detailedMap = new Map();
+    const remainingLines = [];
+
+    for (const line of lines) {
+        const dVal = new Date(line.date);
+        const dateStr = !isNaN(dVal.getTime())
+            ? `${dVal.getFullYear()}-${String(dVal.getMonth() + 1).padStart(2, '0')}-${String(dVal.getDate()).padStart(2, '0')}`
+            : "";
+        const bt = line.blockType || "VEHICLE";
+
+        if (bt === "VEHICLE") {
+            const key = `${dateStr}-${line.vehicleId}`;
+            detailedMap.set(key, { ...line, _dateLabel: format(dVal, "dd MMM") });
+        } else {
+            remainingLines.push(line);
+        }
+    }
+
+    for (const line of remainingLines) {
+        const dVal = new Date(line.date);
+        const dateStr = !isNaN(dVal.getTime())
+            ? `${dVal.getFullYear()}-${String(dVal.getMonth() + 1).padStart(2, '0')}-${String(dVal.getDate()).padStart(2, '0')}`
+            : "";
+        const bt = line.blockType || "VEHICLE";
+
+        if (bt === "OPERATOR" && line.vehicleId) {
+            const key = `${dateStr}-${line.vehicleId}`;
+            if (detailedMap.has(key)) {
+                const vehicleEntry = detailedMap.get(key);
+                vehicleEntry.operator = line.operator || { name: line.resourceNameSnapshot, id: line.operatorId };
+                // Set operatorName snapshot fallback
+                vehicleEntry.operatorName = line.operatorName || line.resourceNameSnapshot;
+                continue;
+            }
+        }
+        const uniqueKey = `OTHER-${line.id || Math.random()}`;
+        detailedMap.set(uniqueKey, { ...line, _dateLabel: format(dVal, "dd MMM") });
+    }
+
+    return Array.from(detailedMap.values());
+}
+
 function applyViewMode(lines, mode) {
     if (mode !== "GROUP_BY_RESOURCE" && mode !== "GROUP_BY_DETOUR" && mode !== "DETAILED") {
         mode = "DETAILED";
     }
     if (mode === "DETAILED") {
-        const detailedMap = new Map();
-        const remainingLines = [];
-
-        for (const line of lines) {
-            const dVal = new Date(line.date);
-            const dateStr = !isNaN(dVal.getTime())
-                ? `${dVal.getFullYear()}-${String(dVal.getMonth() + 1).padStart(2, '0')}-${String(dVal.getDate()).padStart(2, '0')}`
-                : "";
-            const bt = line.blockType || "VEHICLE";
-
-            if (bt === "VEHICLE") {
-                const key = `${dateStr}-${line.vehicleId}`;
-                detailedMap.set(key, { ...line, _dateLabel: format(dVal, "dd MMM") });
-            } else {
-                remainingLines.push(line);
-            }
-        }
-
-        for (const line of remainingLines) {
-            const dVal = new Date(line.date);
-            const dateStr = !isNaN(dVal.getTime())
-                ? `${dVal.getFullYear()}-${String(dVal.getMonth() + 1).padStart(2, '0')}-${String(dVal.getDate()).padStart(2, '0')}`
-                : "";
-            const bt = line.blockType || "VEHICLE";
-
-            if (bt === "OPERATOR" && line.vehicleId) {
-                const key = `${dateStr}-${line.vehicleId}`;
-                if (detailedMap.has(key)) {
-                    const vehicleEntry = detailedMap.get(key);
-                    vehicleEntry.operator = line.operator || { name: line.resourceNameSnapshot, id: line.operatorId };
-                    // Set operatorName snapshot fallback
-                    vehicleEntry.operatorName = line.operatorName || line.resourceNameSnapshot;
-                    continue;
-                }
-            }
-            const uniqueKey = `OTHER-${line.id || Math.random()}`;
-            detailedMap.set(uniqueKey, { ...line, _dateLabel: format(dVal, "dd MMM") });
-        }
-
-        return Array.from(detailedMap.values()).sort((a, b) => new Date(a.date) - new Date(b.date));
+        return buildDetailedRows(lines).sort((a, b) => new Date(a.date) - new Date(b.date));
     }
 
+    if (mode === "GROUP_BY_DETOUR") {
+        // Only lines that actually belong to a detour get grouped into one row per
+        // detour. Everything else (a plain vehicle-with-operator, standalone
+        // material, etc.) has nothing to do with detours and stays exactly as it
+        // would look in Detailed — it must not collapse into one blob.
+        const detourLines = lines.filter((l) => l.detourBlockId);
+        const nonDetourLines = lines.filter((l) => !l.detourBlockId);
+
+        const detourGroups = new Map();
+        for (const line of detourLines) {
+            const key = `DET-${line.detourBlockId}`;
+            if (!detourGroups.has(key)) {
+                detourGroups.set(key, { ...line, _dates: [], regularHours: 0, overtimeHours: 0, holidayHours: 0, totalHours: 0, quantity: 0, calculatedAmount: 0, _isDetourGroup: true });
+            }
+            const entry = detourGroups.get(key);
+            entry._dates.push(line.date);
+            entry.regularHours += Number(line.regularHours || 0);
+            entry.overtimeHours += Number(line.overtimeHours || 0);
+            entry.holidayHours += Number(line.holidayHours || 0);
+            entry.totalHours += Number(line.totalHours || 0);
+            entry.quantity += Number(line.quantity || 0);
+            entry.calculatedAmount += Number(line.calculatedAmount || 0);
+        }
+        const detourRows = Array.from(detourGroups.values()).map((entry) => {
+            const timestamps = entry._dates.map((d) => new Date(d).getTime()).filter(Boolean);
+            const minDate = timestamps.length ? new Date(Math.min(...timestamps)) : null;
+            const maxDate = timestamps.length ? new Date(Math.max(...timestamps)) : null;
+            const _dateLabel = minDate && maxDate && minDate.getTime() !== maxDate.getTime()
+                ? `${format(minDate, "dd MMM")} – ${format(maxDate, "dd MMM")}`
+                : minDate ? format(minDate, "dd MMM") : "—";
+            return { ...entry, _dateLabel, date: minDate || entry.date };
+        });
+
+        const nonDetourRows = buildDetailedRows(nonDetourLines);
+        return [...nonDetourRows, ...detourRows].sort((a, b) => new Date(a.date) - new Date(b.date));
+    }
+
+    // GROUP_BY_RESOURCE
     const grouped = new Map();
     for (const line of lines) {
         const blockType = line.blockType || "VEHICLE";
         let key;
-        if (mode === "GROUP_BY_RESOURCE") {
-            if (blockType === "VEHICLE") key = `V-${line.vehicleId}`;
-            else if (blockType === "OPERATOR") key = `O-${line.operatorId}`;
-            else if (blockType === "MATERIAL") key = `M-${line.materialId}`;
-            else key = `L-${line.labourTypeId}`;
-        } else if (mode === "GROUP_BY_VEHICLE_TYPE") {
-            key = `VT-${line.vehicleTypeName || "other"}`;
-        } else if (mode === "GROUP_BY_OPERATOR") {
-            key = `OP-${line.operatorId || "none"}`;
-        } else if (mode === "GROUP_BY_DETOUR") {
-            key = `DET-${line.detourBlockId || "direct"}`;
-        } else if (mode === "BUNDLE_SUMMARY") {
-            key = `BDL-${line.detourTemplateName || line.resourceNameSnapshot || blockType}`;
-        } else {
-            key = `${blockType}-${line.vehicleId || line.operatorId || line.materialId || line.labourTypeId}`;
-        }
+        if (blockType === "VEHICLE") key = `V-${line.vehicleId}`;
+        else if (blockType === "OPERATOR") key = `O-${line.operatorId}`;
+        else if (blockType === "MATERIAL") key = `M-${line.materialId}`;
+        else key = `L-${line.labourTypeId}`;
 
         if (!grouped.has(key)) {
             grouped.set(key, { ...line, _dates: [], regularHours: 0, overtimeHours: 0, holidayHours: 0, totalHours: 0, quantity: 0, calculatedAmount: 0 });
@@ -610,49 +640,39 @@ export function TimesheetDetail({ timesheet }) {
             <CardContent>
                 <Table>
                     <TableHeader>
-                        {viewMode === "GROUP_BY_DETOUR" ? (
-                            <TableRow>
-                                <TableHead>Date</TableHead>
-                                <TableHead>Description</TableHead>
-                                <TableHead>Type</TableHead>
-                                <TableHead className="text-right">Normal</TableHead>
-                                <TableHead className="text-right">OT</TableHead>
-                                <TableHead className="text-right">Hol</TableHead>
-                                <TableHead className="text-right font-bold">Days</TableHead>
-                            </TableRow>
-                        ) : (
-                            <TableRow>
-                                <TableHead>Date</TableHead>
-                                <TableHead>Type</TableHead>
-                                <TableHead>Resource</TableHead>
-                                <TableHead>Operator</TableHead>
-                                <TableHead className="text-right">Normal</TableHead>
-                                <TableHead className="text-right">OT</TableHead>
-                                <TableHead className="text-right">Hol</TableHead>
-                                <TableHead className="text-right">Qty</TableHead>
-                                <TableHead className="text-right font-bold">Total</TableHead>
-                            </TableRow>
-                        )}
+                        <TableRow>
+                            <TableHead>Date</TableHead>
+                            <TableHead>Type</TableHead>
+                            <TableHead>Resource</TableHead>
+                            <TableHead>Operator</TableHead>
+                            <TableHead className="text-right">Normal</TableHead>
+                            <TableHead className="text-right">OT</TableHead>
+                            <TableHead className="text-right">Hol</TableHead>
+                            <TableHead className="text-right">Qty</TableHead>
+                            <TableHead className="text-right font-bold">Total</TableHead>
+                        </TableRow>
                     </TableHeader>
                     <TableBody>
                         {viewedLines.map((line, idx) => {
                             const blockType = line.blockType || "VEHICLE";
                             const isQtyBased = blockType === "MATERIAL" || blockType === "LABOUR";
-                            if (viewMode === "GROUP_BY_DETOUR") {
+                            if (line._isDetourGroup) {
                                 const daysCount = new Set(line._dates).size || 1;
                                 return (
                                     <TableRow key={line.id ?? idx}>
                                         <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
                                             {line._dateLabel}
                                         </TableCell>
-                                        <TableCell className="text-sm font-medium">
-                                            {line.detourTemplateName || "Detour Service"}
-                                        </TableCell>
                                         <TableCell>
                                             <Badge variant="outline" className="text-[10px] px-1 h-5 font-normal">
                                                 DETOUR
                                             </Badge>
                                         </TableCell>
+                                        <TableCell className="text-sm font-medium">
+                                            {line.detourTemplateName || "Detour Service"}
+                                        </TableCell>
+                                        <TableCell className="text-sm">—</TableCell>
+                                        <TableCell className="text-right text-sm">—</TableCell>
                                         <TableCell className="text-right text-sm">—</TableCell>
                                         <TableCell className="text-right text-sm">—</TableCell>
                                         <TableCell className="text-right text-sm">—</TableCell>

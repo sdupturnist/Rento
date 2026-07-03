@@ -7,12 +7,10 @@ import { format } from "date-fns";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/app/Components/ui/table";
 import { Badge } from "@/app/Components/ui/badge";
 import { Button } from "@/app/Components/ui/button";
-import { MoreHorizontal, FileText, Trash2, Eye } from "lucide-react";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/app/Components/ui/dropdown-menu";
+import { Trash2, Eye } from "lucide-react";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, } from "@/app/Components/ui/alert-dialog";
-import { generateTimesheetPDF } from "@/app/lib/timesheet-pdf";
 import { usePermissions } from "@/app/Components/auth/PermissionsProvider";
 import { PaginationControls } from "@/app/Components/common/PaginationControls";
 
@@ -166,54 +164,16 @@ export function TimesheetTable({ data }) {
                                 Gen: {format(new Date(item.generatedAt), "MMM dd, HH:mm")}
                             </span>
                             <div className="flex items-center gap-1">
-                                <Button variant="ghost" size="sm" asChild className="h-8 text-xs px-2.5">
+                                <Button variant="ghost" size="icon" asChild className="h-8 w-8" title="View">
                                     <Link href={`/timesheets/${item.id}`}>
-                                        <Eye className="h-3.5 w-3.5 mr-1" /> View
+                                        <Eye className="h-4 w-4" />
                                     </Link>
                                 </Button>
-                                <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                        <Button variant="ghost" size="sm" className="h-8 text-xs px-2.5">
-                                            More <MoreHorizontal className="h-3.5 w-3.5 ml-1" />
-                                        </Button>
-                                    </DropdownMenuTrigger>
-                                    <DropdownMenuContent align="end">
-                                        <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                                        <DropdownMenuItem onClick={async () => {
-                                            const loadingToast = toast.loading("Generating PDF...");
-                                            try {
-                                                const res = await fetch(`/api/timesheets/${item.id}`);
-                                                if (!res.ok) throw new Error("Failed to fetch timesheet details");
-                                                const fullTimesheet = await res.json();
-
-                                                await generateTimesheetPDF(fullTimesheet, fullTimesheet.viewMode, fullTimesheet.includeVehicleDetailsInPdf, fullTimesheet.includeOperatorInPdf);
-
-                                                if (item.status === "DRAFT") {
-                                                    await fetch(`/api/timesheets/${item.id}`, {
-                                                        method: "PATCH",
-                                                        body: JSON.stringify({ status: "EXPORTED" })
-                                                    });
-                                                    queryClient.invalidateQueries({ queryKey: ["timesheets"] });
-                                                    queryClient.invalidateQueries({ queryKey: ["uninvoiced-timesheets"] });
-                                                    router.refresh();
-                                                }
-                                                toast.dismiss(loadingToast);
-                                                toast.success("PDF Downloaded");
-                                            } catch (error) {
-                                                console.error(error);
-                                                toast.dismiss(loadingToast);
-                                                toast.error("Failed to generate PDF");
-                                            }
-                                        }}>
-                                            <FileText className="mr-2 h-4 w-4" /> Export PDF
-                                        </DropdownMenuItem>
-                                        {canDelete && item.status !== "INVOICED" && (
-                                            <DropdownMenuItem className="text-red-605 focus:text-red-600" onClick={() => setDeleteId(item.id)}>
-                                                <Trash2 className="mr-2 h-4 w-4" /> Delete
-                                            </DropdownMenuItem>
-                                        )}
-                                    </DropdownMenuContent>
-                                </DropdownMenu>
+                                {canDelete && item.status !== "INVOICED" && (
+                                    <Button variant="ghost" size="icon" className="h-8 w-8 text-red-600 hover:text-red-700 hover:bg-red-50" title="Delete" onClick={() => setDeleteId(item.id)}>
+                                        <Trash2 className="h-4 w-4" />
+                                    </Button>
+                                )}
                             </div>
                         </div>
                     </div>
@@ -293,51 +253,16 @@ export function TimesheetTable({ data }) {
                             {format(new Date(item.generatedAt), "MMM dd, HH:mm")}
                         </TableCell>
                         <TableCell className="text-right">
-                            <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                    <Button variant="ghost" className="h-8 w-8 p-0">
-                                        <span className="sr-only">Open menu</span>
-                                        <MoreHorizontal className="h-4 w-4" />
+                            <div className="flex items-center justify-end gap-1">
+                                <Button variant="ghost" size="icon" className="h-8 w-8" title="View Details" onClick={() => router.push(`/timesheets/${item.id}`)}>
+                                    <Eye className="h-4 w-4" />
+                                </Button>
+                                {canDelete && item.status !== "INVOICED" && (
+                                    <Button variant="ghost" size="icon" className="h-8 w-8 text-red-600 hover:text-red-700 hover:bg-red-50" title="Delete" onClick={() => setDeleteId(item.id)}>
+                                        <Trash2 className="h-4 w-4" />
                                     </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end">
-                                    <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                                    <DropdownMenuItem onClick={() => router.push(`/timesheets/${item.id}`)}>
-                                        <Eye className="mr-2 h-4 w-4" /> View Details
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem onClick={async () => {
-                                        const loadingToast = toast.loading("Generating PDF...");
-                                        try {
-                                            const res = await fetch(`/api/timesheets/${item.id}`);
-                                            if (!res.ok) throw new Error("Failed to fetch timesheet details");
-                                            const fullTimesheet = await res.json();
-
-                                            await generateTimesheetPDF(fullTimesheet, fullTimesheet.viewMode, fullTimesheet.includeVehicleDetailsInPdf, fullTimesheet.includeOperatorInPdf);
-
-                                            if (item.status === "DRAFT") {
-                                                await fetch(`/api/timesheets/${item.id}`, {
-                                                    method: "PATCH",
-                                                    body: JSON.stringify({ status: "EXPORTED" })
-                                                });
-                                                queryClient.invalidateQueries({ queryKey: ["timesheets"] });
-                                                queryClient.invalidateQueries({ queryKey: ["uninvoiced-timesheets"] });
-                                                router.refresh();
-                                            }
-                                            toast.dismiss(loadingToast);
-                                            toast.success("PDF Downloaded");
-                                        } catch (error) {
-                                            console.error(error);
-                                            toast.dismiss(loadingToast);
-                                            toast.error("Failed to generate PDF");
-                                        }
-                                    }}>
-                                        <FileText className="mr-2 h-4 w-4" /> Export PDF
-                                    </DropdownMenuItem>
-                                    {canDelete && item.status !== "INVOICED" && (<DropdownMenuItem className="text-red-600 focus:text-red-600" onClick={() => setDeleteId(item.id)}>
-                                        <Trash2 className="mr-2 h-4 w-4" /> Delete
-                                    </DropdownMenuItem>)}
-                                </DropdownMenuContent>
-                            </DropdownMenu>
+                                )}
+                            </div>
                         </TableCell>
                     </TableRow>)))}
                 </TableBody>
