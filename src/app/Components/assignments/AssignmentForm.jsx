@@ -68,6 +68,7 @@ const blockSchema = z.object({
     plannedOvertimeHours: z.coerce.number().min(0).max(24).default(0),
     includeWeekendsForAutoLogs: z.coerce.boolean().default(false),
     hasTimeLogs: z.boolean().optional(),
+    status: z.string().optional(),
 });
 
 const assignmentSchema = z.object({
@@ -241,6 +242,7 @@ export function AssignmentForm({ initialData, canSplit = false }) {
                 plannedOvertimeHours: b.plannedOvertimeHours ?? 0,
                 includeWeekendsForAutoLogs: b.includeWeekendsForAutoLogs ?? false,
                 hasTimeLogs: b.hasTimeLogs ?? false,
+                status: b.status ?? undefined,
             })),
             attachments: initialData.attachments || [],
         } : {

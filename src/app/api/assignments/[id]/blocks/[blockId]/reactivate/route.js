@@ -18,6 +18,43 @@ const reactivateSchema = z.object({
     quantity: z.coerce.number().min(1).optional(),
 });
 
+// Returns a human-readable conflict message, or null if the resource is available.
+async function checkResourceConflict(blockType, resource, startDate, endDate, includeWeekends, assignmentId, quantity) {
+    if (blockType === "VEHICLE" && resource.vehicleId) {
+        const check = await checkVehicleAvailability(resource.vehicleId, startDate, endDate, includeWeekends, assignmentId);
+        if (!check.available) {
+            const conf = check.conflicts[0];
+            return `Vehicle is already assigned to another assignment (ASG-${conf.assignmentId}, Customer: ${conf.customer}) during ${new Date(conf.startDate).toLocaleDateString()} - ${new Date(conf.endDate).toLocaleDateString()}.`;
+        }
+        if (resource.withOperator && resource.operatorId) {
+            const opCheck = await checkOperatorAvailability(resource.operatorId, startDate, endDate, includeWeekends, assignmentId);
+            if (!opCheck.available) {
+                const conf = opCheck.conflicts[0];
+                return `Operator is already assigned to another assignment (ASG-${conf.assignmentId}, Customer: ${conf.customer}) during ${new Date(conf.startDate).toLocaleDateString()} - ${new Date(conf.endDate).toLocaleDateString()}.`;
+            }
+        }
+    } else if (blockType === "OPERATOR" && resource.operatorId) {
+        const check = await checkOperatorAvailability(resource.operatorId, startDate, endDate, includeWeekends, assignmentId);
+        if (!check.available) {
+            const conf = check.conflicts[0];
+            return `Operator is already assigned to another assignment (ASG-${conf.assignmentId}, Customer: ${conf.customer}) during ${new Date(conf.startDate).toLocaleDateString()} - ${new Date(conf.endDate).toLocaleDateString()}.`;
+        }
+    } else if (blockType === "MATERIAL" && resource.materialId) {
+        const qty = quantity ?? resource.quantity;
+        const check = await checkMaterialAvailability(resource.materialId, startDate, endDate, qty, assignmentId);
+        if (!check.available) {
+            return `Only ${check.availableQuantity} of this material available for the selected period (requested ${qty}, total ${check.totalQuantity}).`;
+        }
+    } else if (blockType === "LABOUR" && resource.labourTypeId) {
+        const qty = quantity ?? resource.quantity;
+        const check = await checkLabourAvailability(resource.labourTypeId, startDate, endDate, qty, assignmentId);
+        if (!check.available) {
+            return `Only ${check.availableQuantity} of this labour type available for the selected period (requested ${qty}, total ${check.totalQuantity}).`;
+        }
+    }
+    return null;
+}
+
 export async function POST(request, { params }) {
     try {
         const session = await getSession();
@@ -62,46 +99,23 @@ export async function POST(request, { params }) {
         const blockType = block.blockType || "VEHICLE";
         const includeWeekends = !!block.includeWeekendsForAutoLogs;
 
-        if (blockType === "VEHICLE" && block.vehicleId) {
-            const check = await checkVehicleAvailability(block.vehicleId, data.startDate, data.endDate, includeWeekends, assignmentId);
-            if (!check.available) {
-                const conf = check.conflicts[0];
-                return NextResponse.json({
-                    message: `Cannot reactivate: Vehicle is already assigned to another assignment (ASG-${conf.assignmentId}, Customer: ${conf.customer}) during ${new Date(conf.startDate).toLocaleDateString()} - ${new Date(conf.endDate).toLocaleDateString()}.`
-                }, { status: 409 });
-            }
-            if (block.withOperator && block.operatorId) {
-                const opCheck = await checkOperatorAvailability(block.operatorId, data.startDate, data.endDate, includeWeekends, assignmentId);
-                if (!opCheck.available) {
-                    const conf = opCheck.conflicts[0];
-                    return NextResponse.json({
-                        message: `Cannot reactivate: Operator is already assigned to another assignment (ASG-${conf.assignmentId}, Customer: ${conf.customer}) during ${new Date(conf.startDate).toLocaleDateString()} - ${new Date(conf.endDate).toLocaleDateString()}.`
-                    }, { status: 409 });
+        let children = [];
+        if (blockType === "DETOUR") {
+            const [childRows] = await dbTenant(`SELECT * FROM \`assignment_blocks\` WHERE detourBlockId = ?`, [bId]);
+            children = childRows || [];
+            for (const child of children) {
+                const childType = child.blockType || "VEHICLE";
+                const conflictMsg = await checkResourceConflict(
+                    childType, child, data.startDate, data.endDate, !!child.includeWeekendsForAutoLogs, assignmentId
+                );
+                if (conflictMsg) {
+                    return NextResponse.json({ message: `Cannot reactivate: ${conflictMsg} (${childType.toLowerCase()} slot in this detour)` }, { status: 409 });
                 }
             }
-        } else if (blockType === "OPERATOR" && block.operatorId) {
-            const check = await checkOperatorAvailability(block.operatorId, data.startDate, data.endDate, includeWeekends, assignmentId);
-            if (!check.available) {
-                const conf = check.conflicts[0];
-                return NextResponse.json({
-                    message: `Cannot reactivate: Operator is already assigned to another assignment (ASG-${conf.assignmentId}, Customer: ${conf.customer}) during ${new Date(conf.startDate).toLocaleDateString()} - ${new Date(conf.endDate).toLocaleDateString()}.`
-                }, { status: 409 });
-            }
-        } else if (blockType === "MATERIAL" && block.materialId) {
-            const qty = data.quantity ?? block.quantity;
-            const check = await checkMaterialAvailability(block.materialId, data.startDate, data.endDate, qty, assignmentId);
-            if (!check.available) {
-                return NextResponse.json({
-                    message: `Cannot reactivate: Only ${check.availableQuantity} of this material available for the selected period (requested ${qty}, total ${check.totalQuantity}).`
-                }, { status: 409 });
-            }
-        } else if (blockType === "LABOUR" && block.labourTypeId) {
-            const qty = data.quantity ?? block.quantity;
-            const check = await checkLabourAvailability(block.labourTypeId, data.startDate, data.endDate, qty, assignmentId);
-            if (!check.available) {
-                return NextResponse.json({
-                    message: `Cannot reactivate: Only ${check.availableQuantity} of this labour type available for the selected period (requested ${qty}, total ${check.totalQuantity}).`
-                }, { status: 409 });
+        } else {
+            const conflictMsg = await checkResourceConflict(blockType, block, data.startDate, data.endDate, includeWeekends, assignmentId, data.quantity);
+            if (conflictMsg) {
+                return NextResponse.json({ message: `Cannot reactivate: ${conflictMsg}` }, { status: 409 });
             }
         }
 
@@ -118,6 +132,16 @@ export async function POST(request, { params }) {
         values.push(bId);
 
         await dbTenant(`UPDATE \`assignment_blocks\` SET ${fields.join(", ")} WHERE id = ?`, values);
+
+        // Children mirror the parent detour's date range (they have no independent dates in the UI).
+        if (blockType === "DETOUR" && children.length > 0) {
+            for (const child of children) {
+                await dbTenant(
+                    `UPDATE \`assignment_blocks\` SET status = 'ACTIVE', startDate = ?, endDate = ?, enableAutoTimeLogs = ?, updatedAt = NOW() WHERE id = ?`,
+                    [data.startDate, data.endDate, data.enableAutoTimeLogs ? 1 : 0, child.id]
+                );
+            }
+        }
 
         const [updRows] = await dbTenant(`SELECT * FROM \`assignment_blocks\` WHERE id = ? LIMIT 1`, [bId]);
         await logActivity("ASSIGNMENT", assignmentId, "UPDATE", `Reactivated ${blockType.toLowerCase()} block (ID ${bId}) — dates changed from ${new Date(block.startDate).toLocaleDateString()} - ${new Date(block.endDate).toLocaleDateString()} to ${data.startDate.toLocaleDateString()} - ${data.endDate.toLocaleDateString()}`);

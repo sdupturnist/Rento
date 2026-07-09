@@ -619,7 +619,7 @@ export function TimesheetDetail({ timesheet }) {
                             </label>
                         </div>
                     )}
-                    {viewMode === "DETAILED" && (
+                    {(viewMode === "DETAILED" || viewMode === "GROUP_BY_RESOURCE" || viewMode === "GROUP_BY_DETOUR") && (
                         <div className="flex items-center gap-2">
                             <Checkbox id="include-operator-pdf" checked={includeOperatorInPdf} onCheckedChange={(checked) => handlePdfPreferencesChange(includeVehicleDetailsInPdf, checked)} />
                             <label htmlFor="include-operator-pdf" className="text-sm text-muted-foreground cursor-pointer select-none">

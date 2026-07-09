@@ -5,6 +5,7 @@ import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { reserveSequentialCode } from "@/app/lib/sequential-code";
+import { AppError } from "@/app/lib/errors";
 import {
     checkVehicleAvailability,
     checkOperatorAvailability,
@@ -387,12 +388,14 @@ export async function POST(request) {
         sendAssignmentNotifications(assignmentId).catch(err => console.error("Notification failed:", err));
         return NextResponse.json({ id: assignmentId, success: true }, { status: 201 });
     } catch (error) {
-        console.error("POST assignment error:", error);
         if (error instanceof z.ZodError) {
             return NextResponse.json({ message: "Validation error", errors: error.issues }, { status: 400 });
         }
-        const status = (error.message?.includes("not available") || error.message?.includes("quantity") || error.message?.includes("maintenance")) ? 400 : 500;
-        return NextResponse.json({ message: error.message || "Error creating assignment" }, { status });
+        if (error instanceof AppError) {
+            return NextResponse.json({ message: error.message }, { status: error.status });
+        }
+        console.error("POST assignment error:", error);
+        return NextResponse.json({ message: "Error creating assignment" }, { status: 500 });
     }
 }
 

@@ -142,7 +142,7 @@ export async function GET(request) {
         return NextResponse.json({ timeLogs: result, total: countResult[0]?.total || 0, page, perPage });
     } catch (error) {
         console.error("Error fetching time logs - Full Error:", error);
-        return NextResponse.json({ message: "Error fetching time logs", error: String(error) }, { status: 500 });
+        return NextResponse.json({ message: "Error fetching time logs" }, { status: 500 });
     }
 }
 
@@ -331,7 +331,7 @@ export async function POST(request) {
         if (error instanceof z.ZodError)
             return NextResponse.json({ message: "Validation error", errors: error.issues }, { status: 400 });
         console.error("Error creating time log:", error);
-        return NextResponse.json({ message: "Error creating time log", error: String(error) }, { status: 500 });
+        return NextResponse.json({ message: "Error creating time log" }, { status: 500 });
     }
 }
 
@@ -360,7 +360,7 @@ export async function DELETE(request) {
         return NextResponse.json({ message: `${ids.length} time logs deleted successfully` });
     } catch (error) {
         console.error("Error bulk deleting time logs:", error);
-        return NextResponse.json({ message: "Error deleting time logs", error: String(error) }, { status: 500 });
+        return NextResponse.json({ message: "Error deleting time logs" }, { status: 500 });
     }
 }
 

@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 import { Sidebar, SidebarNav } from "@/app/Components/layout/Sidebar";
+import { RouteProgressBar } from "@/app/Components/layout/RouteProgressBar";
 import { UserNav } from "@/app/Components/layout/UserNav";
 import { ExpiryNotificationBell } from "@/app/Components/layout/ExpiryNotificationBell";
 import { Sheet, SheetContent, SheetTrigger } from "@/app/Components/ui/sheet";
@@ -30,6 +31,7 @@ export default async function DashboardLayout({ children, }) {
     }
 
     return (<PermissionsProvider>
+        <RouteProgressBar />
         {primaryColor && (
             <style dangerouslySetInnerHTML={{ __html: `:root { --primary: ${primaryColor}; --ring: ${primaryColor}; }` }} />
         )}

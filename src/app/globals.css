@@ -172,6 +172,24 @@
     opacity: 0;
   }
 
+  @keyframes routeProgress {
+    0% {
+      transform: translateX(-100%);
+    }
+
+    50% {
+      transform: translateX(60%);
+    }
+
+    100% {
+      transform: translateX(300%);
+    }
+  }
+
+  .animate-route-progress {
+    animation: routeProgress 1s ease-in-out infinite;
+  }
+
   .glass-panel {
     /* Use custom mix to avoid Tailwind opacity shorthand on CSS vars */
     background: color-mix(in oklab, var(--card) 80%, transparent);

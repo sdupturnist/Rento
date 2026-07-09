@@ -9,6 +9,7 @@ import { reserveSequentialCode } from "@/app/lib/sequential-code";
 import { fetchTimesheetLines, buildDTLQuery, aggregateLogsIntoLines, insertTimesheetLines } from "@/app/lib/timesheet-helpers";
 import { ensureTimesheetSettingsColumns } from "@/app/lib/timesheet-settings-schema";
 import { ensureTimesheetColumns } from "@/app/lib/timesheet-schema";
+import { AppError } from "@/app/lib/errors";
 
 export async function POST(request) {
     const session = await verifySession();
@@ -196,8 +197,11 @@ export async function POST(request) {
 
         return NextResponse.json(result);
     } catch (error) {
+        if (error instanceof AppError) {
+            return NextResponse.json({ error: error.message }, { status: error.status });
+        }
         console.error("Failed to generate timesheet:", error);
-        return NextResponse.json({ error: "Failed to generate timesheet", details: error.message }, { status: 500 });
+        return NextResponse.json({ error: "Failed to generate timesheet" }, { status: 500 });
     }
 }
 

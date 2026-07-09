@@ -1,4 +1,5 @@
 import { dbTenant } from "@/app/lib/db";
+import { AppError } from "@/app/lib/errors";
 
 const DAY_NAME_TO_NUM = {
     Sunday: 0, Monday: 1, Tuesday: 2, Wednesday: 3, Thursday: 4, Friday: 5, Saturday: 6,
@@ -247,11 +248,16 @@ export async function validateAssignmentBlocks(blocks, excludeAssignmentId = nul
     for (let blockIndex = 0; blockIndex < blocks.length; blockIndex++) {
         const block = blocks[blockIndex];
         const blockType = block.blockType || "VEHICLE";
+        // Stopped/completed blocks no longer hold a live claim on their resource —
+        // exclude them from conflict checks (mirrors checkVehicleAvailability's own
+        // `status != 'STOPPED'` filter on the DB side). Required-field checks below
+        // still run regardless of status.
+        const isInactiveBlock = block.status === "STOPPED" || block.status === "COMPLETED";
 
         if (blockType === "DETOUR") {
             const children = block.detourChildren || [];
             if (children.length === 0) {
-                throw new Error(`Detour Service #${blockIndex + 1} must have at least one resource slot.`);
+                throw new AppError(`Detour Service #${blockIndex + 1} must have at least one resource slot.`, 400);
             }
 
             for (let childIndex = 0; childIndex < children.length; childIndex++) {
@@ -260,9 +266,9 @@ export async function validateAssignmentBlocks(blocks, excludeAssignmentId = nul
 
                 if (childType === "VEHICLE") {
                     if (!child.vehicleId) {
-                        throw new Error(`Resource selection is required: Detour Service #${blockIndex + 1} slot #${childIndex + 1} (Vehicle) has no vehicle selected.`);
+                        throw new AppError(`Resource selection is required: Detour Service #${blockIndex + 1} slot #${childIndex + 1} (Vehicle) has no vehicle selected.`, 400);
                     }
-                    allocations.push({
+                    if (!isInactiveBlock) allocations.push({
                         type: "VEHICLE",
                         id: Number(child.vehicleId),
                         startDate: block.startDate,
@@ -272,9 +278,9 @@ export async function validateAssignmentBlocks(blocks, excludeAssignmentId = nul
                     });
                     if (child.withOperator) {
                         if (!child.operatorId) {
-                            throw new Error(`Resource selection is required: Detour Service #${blockIndex + 1} slot #${childIndex + 1} (Vehicle with Operator) has no operator selected.`);
+                            throw new AppError(`Resource selection is required: Detour Service #${blockIndex + 1} slot #${childIndex + 1} (Vehicle with Operator) has no operator selected.`, 400);
                         }
-                        allocations.push({
+                        if (!isInactiveBlock) allocations.push({
                             type: "OPERATOR",
                             id: Number(child.operatorId),
                             startDate: block.startDate,
@@ -285,9 +291,9 @@ export async function validateAssignmentBlocks(blocks, excludeAssignmentId = nul
                     }
                 } else if (childType === "OPERATOR") {
                     if (!child.operatorId) {
-                        throw new Error(`Resource selection is required: Detour Service #${blockIndex + 1} slot #${childIndex + 1} (Operator) has no operator selected.`);
+                        throw new AppError(`Resource selection is required: Detour Service #${blockIndex + 1} slot #${childIndex + 1} (Operator) has no operator selected.`, 400);
                     }
-                    allocations.push({
+                    if (!isInactiveBlock) allocations.push({
                         type: "OPERATOR",
                         id: Number(child.operatorId),
                         startDate: block.startDate,
@@ -297,19 +303,19 @@ export async function validateAssignmentBlocks(blocks, excludeAssignmentId = nul
                     });
                 } else if (childType === "MATERIAL") {
                     if (!child.materialId) {
-                        throw new Error(`Resource selection is required: Detour Service #${blockIndex + 1} slot #${childIndex + 1} (Material) has no material selected.`);
+                        throw new AppError(`Resource selection is required: Detour Service #${blockIndex + 1} slot #${childIndex + 1} (Material) has no material selected.`, 400);
                     }
                 } else if (childType === "LABOUR") {
                     if (!child.labourTypeId) {
-                        throw new Error(`Resource selection is required: Detour Service #${blockIndex + 1} slot #${childIndex + 1} (Labour) has no labour type selected.`);
+                        throw new AppError(`Resource selection is required: Detour Service #${blockIndex + 1} slot #${childIndex + 1} (Labour) has no labour type selected.`, 400);
                     }
                 }
             }
         } else if (blockType === "VEHICLE") {
             if (!block.vehicleId) {
-                throw new Error(`Resource selection is required: Vehicle Block #${blockIndex + 1} has no vehicle selected.`);
+                throw new AppError(`Resource selection is required: Vehicle Block #${blockIndex + 1} has no vehicle selected.`, 400);
             }
-            allocations.push({
+            if (!isInactiveBlock) allocations.push({
                 type: "VEHICLE",
                 id: Number(block.vehicleId),
                 startDate: block.startDate,
@@ -319,9 +325,9 @@ export async function validateAssignmentBlocks(blocks, excludeAssignmentId = nul
             });
             if (block.withOperator) {
                 if (!block.operatorId) {
-                    throw new Error(`Resource selection is required: Vehicle Block #${blockIndex + 1} (With Operator) has no operator selected.`);
+                    throw new AppError(`Resource selection is required: Vehicle Block #${blockIndex + 1} (With Operator) has no operator selected.`, 400);
                 }
-                allocations.push({
+                if (!isInactiveBlock) allocations.push({
                     type: "OPERATOR",
                     id: Number(block.operatorId),
                     startDate: block.startDate,
@@ -332,9 +338,9 @@ export async function validateAssignmentBlocks(blocks, excludeAssignmentId = nul
             }
         } else if (blockType === "OPERATOR") {
             if (!block.operatorId) {
-                throw new Error(`Resource selection is required: Operator Block #${blockIndex + 1} has no operator selected.`);
+                throw new AppError(`Resource selection is required: Operator Block #${blockIndex + 1} has no operator selected.`, 400);
             }
-            allocations.push({
+            if (!isInactiveBlock) allocations.push({
                 type: "OPERATOR",
                 id: Number(block.operatorId),
                 startDate: block.startDate,
@@ -344,11 +350,11 @@ export async function validateAssignmentBlocks(blocks, excludeAssignmentId = nul
             });
         } else if (blockType === "MATERIAL") {
             if (!block.materialId) {
-                throw new Error(`Resource selection is required: Material Block #${blockIndex + 1} has no material selected.`);
+                throw new AppError(`Resource selection is required: Material Block #${blockIndex + 1} has no material selected.`, 400);
             }
         } else if (blockType === "LABOUR") {
             if (!block.labourTypeId) {
-                throw new Error(`Resource selection is required: Labour Block #${blockIndex + 1} has no labour type selected.`);
+                throw new AppError(`Resource selection is required: Labour Block #${blockIndex + 1} has no labour type selected.`, 400);
             }
         }
     }
@@ -364,7 +370,7 @@ export async function validateAssignmentBlocks(blocks, excludeAssignmentId = nul
                 const bDates = generateDateSet(b.startDate, b.endDate, b.includeWeekends, weekendNumbers);
                 const overlap = [...aDates].filter(d => bDates.has(d));
                 if (overlap.length > 0) {
-                    throw new Error(`Double Booking Conflict inside this assignment: The ${a.type.toLowerCase()} is selected for both "${a.source}" and "${b.source}" with overlapping dates on: ${overlap.join(', ')}.`);
+                    throw new AppError(`Double Booking Conflict inside this assignment: The ${a.type.toLowerCase()} is selected for both "${a.source}" and "${b.source}" with overlapping dates on: ${overlap.join(', ')}.`, 409);
                 }
             }
         }
@@ -376,13 +382,13 @@ export async function validateAssignmentBlocks(blocks, excludeAssignmentId = nul
             const check = await checkVehicleAvailability(a.id, a.startDate, a.endDate, a.includeWeekends, excludeAssignmentId);
             if (!check.available) {
                 const conf = check.conflicts[0];
-                throw new Error(`Double Booking Conflict: Vehicle is already active/assigned to another assignment (ASG-${conf.assignmentId}, Customer: ${conf.customer}) during the period ${new Date(conf.startDate).toLocaleDateString()} to ${new Date(conf.endDate).toLocaleDateString()}.`);
+                throw new AppError(`Double Booking Conflict: Vehicle is already active/assigned to another assignment (ASG-${conf.assignmentId}, Customer: ${conf.customer}) during the period ${new Date(conf.startDate).toLocaleDateString()} to ${new Date(conf.endDate).toLocaleDateString()}.`, 409);
             }
         } else if (a.type === "OPERATOR") {
             const check = await checkOperatorAvailability(a.id, a.startDate, a.endDate, a.includeWeekends, excludeAssignmentId);
             if (!check.available) {
                 const conf = check.conflicts[0];
-                throw new Error(`Double Booking Conflict: Operator is already active/assigned to another assignment (ASG-${conf.assignmentId}, Customer: ${conf.customer}) during the period ${new Date(conf.startDate).toLocaleDateString()} to ${new Date(conf.endDate).toLocaleDateString()}.`);
+                throw new AppError(`Double Booking Conflict: Operator is already active/assigned to another assignment (ASG-${conf.assignmentId}, Customer: ${conf.customer}) during the period ${new Date(conf.startDate).toLocaleDateString()} to ${new Date(conf.endDate).toLocaleDateString()}.`, 409);
             }
         }
     }

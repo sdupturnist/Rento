@@ -5,6 +5,7 @@ import { z } from "zod";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
+import { AppError } from "@/app/lib/errors";
 
 const changeOperatorSchema = z.object({
     changeDate: z.string().transform((val) => new Date(val)),
@@ -45,15 +46,15 @@ export async function POST(request, { params }) {
             });
 
             if (!originalBlock) {
-                throw new Error("Assignment block not found");
+                throw new AppError("Assignment block not found", 404);
             }
 
             if (originalBlock.status === "STOPPED") {
-                throw new Error("Cannot change operator on a stopped block");
+                throw new AppError("Cannot change operator on a stopped block", 400);
             }
 
             if (changeDate <= originalBlock.startDate || changeDate > originalBlock.endDate) {
-                throw new Error("Change date must be within the block's current period and strictly after the start date.");
+                throw new AppError("Change date must be within the block's current period and strictly after the start date.", 400);
             }
 
             // 2. Validate availability of the new operator
@@ -70,7 +71,7 @@ export async function POST(request, { params }) {
             });
 
             if (operatorConflict) {
-                throw new Error(`Replacement operator is already assigned to ${operatorConflict.assignment.customer.companyName} from ${operatorConflict.startDate.toDateString()} to ${operatorConflict.endDate.toDateString()}`);
+                throw new AppError(`Replacement operator is already assigned to ${operatorConflict.assignment.customer.companyName} from ${operatorConflict.startDate.toDateString()} to ${operatorConflict.endDate.toDateString()}`, 409);
             }
 
             // 3. Update original block (set end date to changeDate - 1 day)
@@ -119,10 +120,10 @@ export async function POST(request, { params }) {
         if (error instanceof z.ZodError) {
             return NextResponse.json({ message: "Validation error", errors: error.issues }, { status: 400 });
         }
-        if (error instanceof Error && (error.message.includes("already assigned") || error.message.includes("must be within") || error.message.includes("not found") || error.message.includes("stopped"))) {
-            return NextResponse.json({ message: error.message }, { status: 400 });
+        if (error instanceof AppError) {
+            return NextResponse.json({ message: error.message }, { status: error.status });
         }
         console.error("Error changing operator:", error);
-        return NextResponse.json({ message: "Error changing operator", error: String(error) }, { status: 500 });
+        return NextResponse.json({ message: "Error changing operator" }, { status: 500 });
     }
 }

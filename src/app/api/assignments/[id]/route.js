@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
+import { AppError } from "@/app/lib/errors";
 
 const attachmentSchema = z.object({
     id: z.coerce.number().optional(),
@@ -50,6 +51,7 @@ const assignmentBlockSchema = z.object({
     enableAutoTimeLogs: z.coerce.boolean().default(true),
     plannedOvertimeHours: z.coerce.number().default(0),
     includeWeekendsForAutoLogs: z.coerce.boolean().default(false),
+    status: z.enum(["ACTIVE", "COMPLETED", "STOPPED"]).optional(),
     attachments: z.array(attachmentSchema).nullable().optional(),
 });
 
@@ -241,7 +243,10 @@ export async function PUT(request, { params }) {
 
         // --- Block: Protect blocks with time logs from vehicle/operator change ---
         if (canSplit) {
-            for (const block of data.blocks) {
+            const blocksToProtect = data.blocks.flatMap(b =>
+                b.blockType === "DETOUR" ? (b.detourChildren || []) : [b]
+            );
+            for (const block of blocksToProtect) {
                 if (block.id) {
                     const oldBlock = existingBlocksWithLogs.find(b => b.id === block.id);
                     if (oldBlock && oldBlock.hasTimeLogs) {
@@ -324,14 +329,58 @@ export async function PUT(request, { params }) {
                         block.id,
                     ]);
 
-                    // For DETOUR: replace all children
+                    // For DETOUR: reconcile children in place (mirrors top-level block handling above) —
+                    // matched children are UPDATEd (preserving id/status so STOPPED/COMPLETED children
+                    // aren't silently reset and their daily_time_logs aren't cascade-deleted), only
+                    // children actually removed from the form are deleted, only new ones are inserted.
                     if (block.blockType === "DETOUR") {
-                        const [oldChildren] = await tx.execute(`SELECT id FROM \`assignment_blocks\` WHERE detourBlockId = ?`, [block.id]);
-                        for (const child of oldChildren || []) {
+                        const existingChildren = existingBlocksWithLogs.filter(b => b.detourBlockId === block.id);
+                        const incomingChildIds = (block.detourChildren || []).map(c => c.id).filter(Boolean);
+                        const childrenToDelete = existingChildren.filter(c => !incomingChildIds.includes(c.id));
+
+                        for (const child of childrenToDelete) {
+                            await tx.execute(`DELETE FROM \`daily_time_logs\` WHERE assignmentBlockId = ?`, [child.id]);
                             await tx.execute(`DELETE FROM \`assignment_blocks\` WHERE id = ?`, [child.id]);
                         }
+
                         for (const child of block.detourChildren || []) {
-                            await insertBlockInTx(tx, id, child, block.startDate, block.endDate, block.id);
+                            const oldChild = child.id ? existingChildren.find(c => c.id === child.id) : null;
+                            if (oldChild) {
+                                if (child.blockType === "VEHICLE") {
+                                    const tlFields = [];
+                                    const tlVals = [];
+                                    if (child.vehicleId !== oldChild.vehicleId && child.vehicleId != null) {
+                                        tlFields.push("vehicleId = ?"); tlVals.push(child.vehicleId);
+                                    }
+                                    if (child.operatorId !== oldChild.operatorId) {
+                                        tlFields.push("operatorId = ?"); tlVals.push(child.operatorId ?? null);
+                                    }
+                                    if (tlFields.length > 0) {
+                                        await tx.execute(
+                                            `UPDATE \`daily_time_logs\` SET ${tlFields.join(", ")} WHERE assignmentBlockId = ?`,
+                                            [...tlVals, oldChild.id]
+                                        );
+                                    }
+                                }
+                                await tx.execute(`
+                                    UPDATE \`assignment_blocks\` SET
+                                      blockType = ?, vehicleId = ?, operatorId = ?, withOperator = ?, workType = ?,
+                                      materialId = ?, labourTypeId = ?, quantity = ?,
+                                      startDate = ?, endDate = ?, billingCycle = ?,
+                                      enableAutoTimeLogs = ?, plannedOvertimeHours = ?, includeWeekendsForAutoLogs = ?,
+                                      updatedAt = NOW()
+                                    WHERE id = ?
+                                `, [
+                                    child.blockType ?? "VEHICLE",
+                                    child.vehicleId ?? null, child.operatorId ?? null, child.withOperator ? 1 : 0, child.workType ?? null,
+                                    child.materialId ?? null, child.labourTypeId ?? null, child.quantity ?? null,
+                                    block.startDate, block.endDate, child.billingCycle ?? null,
+                                    child.enableAutoTimeLogs ? 1 : 0, child.plannedOvertimeHours ?? 0, child.includeWeekendsForAutoLogs ? 1 : 0,
+                                    oldChild.id,
+                                ]);
+                            } else {
+                                await insertBlockInTx(tx, id, child, block.startDate, block.endDate, block.id);
+                            }
                         }
                     }
                 } else {
@@ -409,10 +458,10 @@ export async function PUT(request, { params }) {
     } catch (error) {
         if (error instanceof z.ZodError)
             return NextResponse.json({ message: "Validation error", errors: error.issues }, { status: 400 });
-        const isClientError = error.message?.includes("not available") || error.message?.includes("quantity") || error.message?.includes("maintenance");
-        if (isClientError) return NextResponse.json({ message: error.message }, { status: 400 });
+        if (error instanceof AppError)
+            return NextResponse.json({ message: error.message }, { status: error.status });
         console.error("Error updating assignment:", error);
-        return NextResponse.json({ message: "Error updating assignment", error: String(error) }, { status: 500 });
+        return NextResponse.json({ message: "Error updating assignment" }, { status: 500 });
     }
 }
 

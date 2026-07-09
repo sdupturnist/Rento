@@ -73,7 +73,7 @@ export function SidebarNav({ onNavigate, mobile }) {
                 };
 
                 const linkNode = (
-                    <Link key={item.href} href={item.href} prefetch={false} onClick={handleClick} data-active={isActive ? "true" : undefined} className={cn("group relative flex items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm font-semibold transition-all duration-300 overflow-hidden", isActive
+                    <Link key={item.href} href={item.href} onClick={handleClick} data-active={isActive ? "true" : undefined} className={cn("group relative flex items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm font-semibold transition-all duration-300 overflow-hidden", isActive
                         ? "bg-primary/10 text-primary dark:bg-primary/20 dark:text-primary-foreground border border-primary/30 shadow-[0_0_20px_-5px] shadow-primary/30 dark:shadow-primary/40"
                         : "text-slate-500 hover:bg-slate-100/60 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/40 dark:hover:text-slate-100 border border-transparent hover:translate-x-1")}
                     >

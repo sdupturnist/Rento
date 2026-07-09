@@ -73,6 +73,6 @@ export async function POST(_, props) {
         return NextResponse.json({ message: "Timesheet emailed successfully" });
     } catch (error) {
         console.error("Failed to email timesheet:", error);
-        return NextResponse.json({ message: "Error sending email", error: String(error) }, { status: 500 });
+        return NextResponse.json({ message: "Error sending email" }, { status: 500 });
     }
 }

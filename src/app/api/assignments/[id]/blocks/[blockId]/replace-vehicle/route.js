@@ -5,6 +5,7 @@ import { z } from "zod";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
+import { AppError } from "@/app/lib/errors";
 
 const replaceVehicleSchema = z.object({
     replacementDate: z.string().transform((val) => new Date(val)),
@@ -44,15 +45,15 @@ export async function POST(request, { params }) {
             });
 
             if (!originalBlock) {
-                throw new Error("Assignment block not found");
+                throw new AppError("Assignment block not found", 404);
             }
 
             if (originalBlock.status === "STOPPED") {
-                throw new Error("Cannot replace vehicle on a stopped block");
+                throw new AppError("Cannot replace vehicle on a stopped block", 400);
             }
 
             if (replacementDate <= originalBlock.startDate || replacementDate > originalBlock.endDate) {
-                throw new Error("Replacement date must be within the block's current period and strictly after the start date.");
+                throw new AppError("Replacement date must be within the block's current period and strictly after the start date.", 400);
             }
 
             // 2. Validate availability of the new vehicle
@@ -69,7 +70,7 @@ export async function POST(request, { params }) {
             });
 
             if (vehicleConflict) {
-                throw new Error(`Replacement vehicle is already assigned to ${vehicleConflict.assignment.customer.companyName} from ${vehicleConflict.startDate.toDateString()} to ${vehicleConflict.endDate.toDateString()}`);
+                throw new AppError(`Replacement vehicle is already assigned to ${vehicleConflict.assignment.customer.companyName} from ${vehicleConflict.startDate.toDateString()} to ${vehicleConflict.endDate.toDateString()}`, 409);
             }
 
             // Also check if vehicle is under maintenance
@@ -79,7 +80,7 @@ export async function POST(request, { params }) {
             });
 
             if (maintenanceVehicle?.status === "UNDER_MAINTENANCE") {
-                throw new Error(`Cannot assign replacement vehicle: ${maintenanceVehicle.vehicleCode} is under maintenance.`);
+                throw new AppError(`Cannot assign replacement vehicle: ${maintenanceVehicle.vehicleCode} is under maintenance.`, 400);
             }
 
             // 3. Update original block (set end date to replacementDate - 1 day)
@@ -128,10 +129,10 @@ export async function POST(request, { params }) {
         if (error instanceof z.ZodError) {
             return NextResponse.json({ message: "Validation error", errors: error.issues }, { status: 400 });
         }
-        if (error instanceof Error && (error.message.includes("already assigned") || error.message.includes("must be within") || error.message.includes("under maintenance") || error.message.includes("not found") || error.message.includes("stopped"))) {
-            return NextResponse.json({ message: error.message }, { status: 400 });
+        if (error instanceof AppError) {
+            return NextResponse.json({ message: error.message }, { status: error.status });
         }
         console.error("Error replacing vehicle:", error);
-        return NextResponse.json({ message: "Error replacing vehicle", error: String(error) }, { status: 500 });
+        return NextResponse.json({ message: "Error replacing vehicle" }, { status: 500 });
     }
 }

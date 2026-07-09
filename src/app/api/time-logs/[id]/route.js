@@ -174,7 +174,7 @@ export async function PUT(request, { params }) {
         console.error("Error updating time log:", error);
         if (error instanceof z.ZodError)
             return NextResponse.json({ message: "Validation error", errors: error.issues }, { status: 400 });
-        return NextResponse.json({ message: "Error updating time log", error: String(error) }, { status: 500 });
+        return NextResponse.json({ message: "Error updating time log" }, { status: 500 });
     }
 }
 

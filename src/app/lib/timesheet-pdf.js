@@ -336,6 +336,23 @@ function formatPDFRow(line, activeViewMode, includeVehicleDetails) {
     ];
 }
 
+function buildTotalsFooterRow(tableRows, tableHeaders) {
+    const headers = tableHeaders[0];
+    const sumCol = (idx) => tableRows.reduce((acc, row) => {
+        const v = parseFloat(row[idx]);
+        return acc + (isNaN(v) ? 0 : v);
+    }, 0);
+    const lastIdx = headers.length - 1;
+    const normalIdx = headers.indexOf("Normal");
+    const labelIdx = normalIdx > 0 ? normalIdx - 1 : 0;
+    return headers.map((h, i) => {
+        if (i === labelIdx) return "Total";
+        if (h === "Normal" || h === "OT" || h === "Hol") return sumCol(i).toFixed(1);
+        if (i === lastIdx) return sumCol(i).toFixed(1);
+        return "";
+    });
+}
+
 const VIEW_MODE_LABELS = {
     DETAILED: "Detailed Logs",
     GROUP_BY_RESOURCE: "Resource Summary",
@@ -497,7 +514,7 @@ export async function generateTimesheetPDF(timesheet, viewModeOverride = null, i
     const headingText = VIEW_MODE_LABELS[activeViewMode] || "Detailed Logs";
     doc.text(headingText, 14, linesStartY - 4);
     
-    const hideOperatorColumn = activeViewMode === "DETAILED" && !includeOperator;
+    const hideOperatorColumn = ["DETAILED", "GROUP_BY_RESOURCE", "GROUP_BY_DETOUR"].includes(activeViewMode) && !includeOperator;
     const tableRows = lines.map((line) => {
         const row = formatPDFRow(line, activeViewMode, includeVehicleDetails);
         return hideOperatorColumn ? row.filter((_, i) => i !== 2) : row;
@@ -514,8 +531,16 @@ export async function generateTimesheetPDF(timesheet, viewModeOverride = null, i
         startY: linesStartY,
         head: tableHeaders,
         body: tableRows,
+        foot: [buildTotalsFooterRow(tableRows, tableHeaders)],
+        showFoot: 'lastPage',
         theme: 'striped',
         headStyles: { fillColor: [55, 65, 81], textColor: [255, 255, 255] },
+        footStyles: { fillColor: [255, 255, 255], textColor: [0, 0, 0], fontStyle: 'bold' },
+        didParseCell: (data) => {
+            if (data.section === 'foot' && data.cell.raw !== '') {
+                data.cell.styles.fillColor = [230, 230, 230];
+            }
+        },
         styles: { fontSize: 9 },
         columnStyles: { 0: { cellWidth: 28 } }
     });
@@ -680,7 +705,7 @@ export async function generateTimesheetPDFBuffer(timesheet, includeVehicleDetail
     const headingText = VIEW_MODE_LABELS[activeViewMode] || "Detailed Logs";
     doc.text(headingText, 14, linesStartY - 5);
     
-    const hideOperatorColumn = activeViewMode === "DETAILED" && !includeOperator;
+    const hideOperatorColumn = ["DETAILED", "GROUP_BY_RESOURCE", "GROUP_BY_DETOUR"].includes(activeViewMode) && !includeOperator;
     const tableRows = lines.map((line) => {
         const row = formatPDFRow(line, activeViewMode, includeVehicleDetails);
         return hideOperatorColumn ? row.filter((_, i) => i !== 2) : row;
@@ -697,8 +722,16 @@ export async function generateTimesheetPDFBuffer(timesheet, includeVehicleDetail
         startY: linesStartY,
         head: tableHeaders,
         body: tableRows,
+        foot: [buildTotalsFooterRow(tableRows, tableHeaders)],
+        showFoot: 'lastPage',
         theme: 'striped',
         headStyles: { fillColor: [55, 65, 81], textColor: [255, 255, 255] },
+        footStyles: { fillColor: [255, 255, 255], textColor: [0, 0, 0], fontStyle: 'bold' },
+        didParseCell: (data) => {
+            if (data.section === 'foot' && data.cell.raw !== '') {
+                data.cell.styles.fillColor = [230, 230, 230];
+            }
+        },
         styles: { fontSize: 9 },
         columnStyles: { 0: { cellWidth: 28 } }
     });
