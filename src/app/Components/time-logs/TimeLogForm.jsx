@@ -82,7 +82,7 @@ export function TimeLogForm({ initialData }) {
                     b.detourChildren.forEach(child => {
                         let resourceLabel = "";
                         if (child.blockType === "VEHICLE" && child.vehicle) {
-                            resourceLabel = `Vehicle: ${child.vehicle.regNo || child.vehicle.vehicleCode}`;
+                            resourceLabel = `Vehicle: ${child.vehicle.vehicleCode}${child.vehicle.regNo ? ` - ${child.vehicle.regNo}` : ""}`;
                         } else if (child.blockType === "OPERATOR" && child.operator) {
                             resourceLabel = `Operator: ${child.operator.name}`;
                         } else if (child.blockType === "MATERIAL" && child.material) {
@@ -103,7 +103,7 @@ export function TimeLogForm({ initialData }) {
             } else {
                 let resourceLabel = "";
                 if (b.blockType === "VEHICLE" && b.vehicle) {
-                    resourceLabel = `Vehicle: ${b.vehicle.regNo || b.vehicle.vehicleCode}`;
+                    resourceLabel = `${b.vehicle.vehicleCode}${b.vehicle.regNo ? ` - ${b.vehicle.regNo}` : ""}`;
                 } else if (b.blockType === "OPERATOR" && b.operator) {
                     resourceLabel = `Operator: ${b.operator.name}`;
                 } else if (b.blockType === "MATERIAL" && b.material) {

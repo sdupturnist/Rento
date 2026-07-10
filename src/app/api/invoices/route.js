@@ -411,7 +411,7 @@ export async function POST(request) {
         });
 
         await logActivity("INVOICE", invoiceId, "CREATE", `Invoice created for timesheet ${timesheet.timesheetCode}`);
-        sendInvoiceNotification(invoiceId).catch(err => console.error("Notification failed:", err));
+        sendInvoiceNotification(invoiceId, session).catch(err => console.error("Notification failed:", err));
 
         return NextResponse.json({ success: true, invoiceId });
     }
@@ -421,13 +421,13 @@ export async function POST(request) {
     }
 }
 
-async function sendInvoiceNotification(invoiceId) {
+async function sendInvoiceNotification(invoiceId, actingUser) {
     const [notifRows] = await dbTenant("SELECT * FROM `notification_settings` LIMIT 1");
     const notif = notifRows[0];
     if (!notif?.sendInvoiceToCustomer) return;
 
     const [invRows] = await dbTenant(`
-        SELECT i.*, 
+        SELECT i.*,
                c.email as customerEmail, c.companyName as customerName,
                c.address as customerAddress, c.phone as customerPhone, c.phoneCountryCode as customerPhoneCountryCode,
                c.trn as customerTrn,
@@ -441,14 +441,15 @@ async function sendInvoiceNotification(invoiceId) {
     const invoice = invRows[0];
     if (!invoice?.customerEmail) return;
 
-    const [brandingRows] = await dbTenant("SELECT appName FROM `branding_settings` LIMIT 1");
+    const [brandingRows] = await dbTenant("SELECT * FROM `branding_settings` LIMIT 1");
     const appName = brandingRows[0]?.appName || "RentERP";
-    const initials = appName.split(" ").map(n => n[0]).join("").slice(0, 2).toUpperCase();
+    const appInitials = appName.split(" ").map(n => n[0]).join("").slice(0, 2).toUpperCase();
+    const [compRows] = await dbTenant("SELECT * FROM `company_settings` LIMIT 1");
+    const companySettings = compRows[0] || {};
 
     let attachments = [];
     try {
         const { generateInvoicePDFBuffer } = await import("@/app/lib/pdfGenerator");
-        const [compRows] = await dbTenant("SELECT * FROM `company_settings` LIMIT 1");
         const itemRows = await fetchInvoiceItems(invoiceId);
         const [detourCheck] = await dbTenant("SELECT COUNT(*) as count FROM `timesheet_lines` WHERE timesheetId = ? AND detourBlockId IS NOT NULL", [invoice.timesheetId]);
         const hasDetourBlocks = detourCheck?.[0]?.count > 0;
@@ -517,22 +518,28 @@ async function sendInvoiceNotification(invoiceId) {
         console.error("PDF attachment failed:", e);
     }
 
+    const [senderRows] = await dbTenant("SELECT name, phone FROM `users` WHERE id = ? LIMIT 1", [actingUser?.userId]);
+    const sender = senderRows?.[0] || {};
+    const logoUrl = companySettings.pdfLogoUrl || brandingRows[0]?.logoUrl || "";
+    const logoHtml = logoUrl
+        ? `<img src="${logoUrl}" alt="${appName}" style="height:42px; width:auto; object-fit:contain;" />`
+        : `<div style="display:flex; align-items:center; gap:10px;"><div style="width:42px; height:42px; border-radius:12px; background:#4f46e5; display:flex; align-items:center; justify-content:center; color:#fff; font-weight:700; font-size:16px;">${appInitials}</div><div style="font-size:18px; font-weight:700; color:#0f172a;">${appName}</div></div>`;
+
     const { sendMail } = await import("@/app/lib/email");
     await sendMail({
         to: invoice.customerEmail,
         subject: `${appName}: Invoice ${invoice.invoiceNumber}`,
         template: "invoice.html",
         variables: {
-            APP_NAME: appName,
-            APP_INITIALS: initials,
-            INVOICE_NUMBER: invoice.invoiceNumber,
-            CUSTOMER: invoice.customerName,
-            PROJECT: invoice.projectName || "No project",
-            INVOICE_DATE: new Date(invoice.date).toDateString(),
-            DUE_DATE: invoice.dueDate ? new Date(invoice.dueDate).toDateString() : "N/A",
-            TOTAL: String(invoice.grandTotal),
+            LOGO_HTML: logoHtml,
+            CUSTOMER_NAME: invoice.customerName || "Customer",
+            SENDER_NAME: sender.name || "",
+            COMPANY_NAME: companySettings.companyName || appName,
+            SENDER_PHONE: sender.phone || "",
         },
         attachments: attachments.length > 0 ? attachments : undefined,
+        fromEmail: actingUser?.email,
+        fromName: sender.name || undefined,
     });
 }
 

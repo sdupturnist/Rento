@@ -1,10 +1,12 @@
 "use client";
 import { useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { Button } from "@/app/Components/ui/button";
 import { Send } from "lucide-react";
 import { toast } from "sonner";
 export function InvoiceSendButton({ invoiceId }) {
     const [pending, startTransition] = useTransition();
+    const router = useRouter();
     const handleSend = () => {
         startTransition(async () => {
             try {
@@ -14,6 +16,7 @@ export function InvoiceSendButton({ invoiceId }) {
                     throw new Error(err.message || "Failed to send invoice");
                 }
                 toast.success("Invoice emailed");
+                router.refresh();
             }
             catch (err) {
                 toast.error(err.message || "Failed to send invoice");

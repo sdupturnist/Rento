@@ -128,8 +128,11 @@ export function InvoiceList() {
                                 {/* Header row */}
                                 <div className="flex items-start justify-between gap-2">
                                     <div className="min-w-0">
-                                        <div className="font-semibold text-slate-900 dark:text-slate-100 text-sm truncate">
+                                        <div className="font-semibold text-slate-900 dark:text-slate-100 text-sm truncate flex items-center gap-1.5">
                                             {invoice.customer?.companyName || <span className="italic text-muted-foreground">Internal</span>}
+                                            {invoice.sentAt && (
+                                                <Badge variant="outline" className="border-green-600 text-green-700 dark:text-green-400">Sent</Badge>
+                                            )}
                                         </div>
                                         <div className="text-xs text-muted-foreground mt-0.5 font-mono">
                                             {invoice.invoiceNumber}
@@ -237,7 +240,14 @@ export function InvoiceList() {
                                         No invoices found.
                                     </TableCell>
                                 </TableRow>) : (paginated.map((invoice) => (<TableRow key={invoice.id} className="group hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60 transition-colors">
-                                        <TableCell className="font-medium">{invoice.invoiceNumber}</TableCell>
+                                        <TableCell className="font-medium">
+                                            <div className="flex items-center gap-1.5">
+                                                {invoice.invoiceNumber}
+                                                {invoice.sentAt && (
+                                                    <Badge variant="outline" className="border-green-600 text-green-700 dark:text-green-400">Sent</Badge>
+                                                )}
+                                            </div>
+                                        </TableCell>
                                         <TableCell>{format(new Date(invoice.date), "MMM d, yyyy")}</TableCell>
                                         <TableCell title={invoice.customer?.companyName}>{truncateString(invoice.customer?.companyName, 20) || "—"}</TableCell>
                                         <TableCell title={invoice.project?.name}>{truncateString(invoice.project?.name, 20) || "-"}</TableCell>

@@ -13,7 +13,7 @@ export async function ensureInvoiceColumns(request) {
          FROM INFORMATION_SCHEMA.COLUMNS
          WHERE TABLE_SCHEMA = DATABASE()
            AND TABLE_NAME = 'invoices'
-           AND COLUMN_NAME IN ('terms', 'showOperatorInPdf', 'groupDetourInPdf')`
+           AND COLUMN_NAME IN ('terms', 'showOperatorInPdf', 'groupDetourInPdf', 'sentAt')`
     );
 
     const existingColumns = new Set((rows || []).map((row) => row.COLUMN_NAME));
@@ -26,6 +26,9 @@ export async function ensureInvoiceColumns(request) {
     }
     if (!existingColumns.has("groupDetourInPdf")) {
         await pool.query("ALTER TABLE `invoices` ADD COLUMN `groupDetourInPdf` TINYINT(1) NOT NULL DEFAULT 0");
+    }
+    if (!existingColumns.has("sentAt")) {
+        await pool.query("ALTER TABLE `invoices` ADD COLUMN `sentAt` DATETIME NULL DEFAULT NULL");
     }
 
     const [itemRows] = await pool.query(

@@ -22,10 +22,6 @@ const EXPIRY_OPTIONS = [
 ];
 
 const notificationSettingsSchema = z.object({
-    sendAssignmentToCustomer: z.coerce.boolean().optional(),
-    sendAssignmentToOwner: z.coerce.boolean().optional(),
-    sendAssignmentToThirdParty: z.coerce.boolean().optional(),
-    sendTimesheetToCustomer: z.coerce.boolean().optional(),
     sendInvoiceToCustomer: z.coerce.boolean().optional(),
     attachTimesheetWithInvoice: z.coerce.boolean().optional(),
     enableExpiryNotifications: z.coerce.boolean().optional(),
@@ -45,10 +41,6 @@ export function NotificationSettings({ onDirtyStateChange }) {
     const form = useForm({
         resolver: zodResolver(notificationSettingsSchema),
         defaultValues: {
-            sendAssignmentToCustomer: false,
-            sendAssignmentToOwner: false,
-            sendAssignmentToThirdParty: false,
-            sendTimesheetToCustomer: false,
             sendInvoiceToCustomer: false,
             attachTimesheetWithInvoice: false,
             enableExpiryNotifications: true,
@@ -131,58 +123,6 @@ export function NotificationSettings({ onDirtyStateChange }) {
                 <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
                     <fieldset disabled={isNotificationsLocked} className="space-y-6">
                         <div className="space-y-4">
-                        <FormField control={form.control} name="sendAssignmentToCustomer" render={({ field }) => (<FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
-                            <div className="space-y-0.5">
-                                <FormLabel className="text-base">
-                                    Send Assignment to Customer
-                                </FormLabel>
-                                <FormDescription>
-                                    Automatically email customer when a vehicle is assigned.
-                                </FormDescription>
-                            </div>
-                            <FormControl>
-                                <Switch checked={field.value} onCheckedChange={field.onChange} />
-                            </FormControl>
-                        </FormItem>)} />
-                        <FormField control={form.control} name="sendAssignmentToOwner" render={({ field }) => (<FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
-                            <div className="space-y-0.5">
-                                <FormLabel className="text-base">
-                                    Send Assignment to Owner
-                                </FormLabel>
-                                <FormDescription>
-                                    Automatically email owner when their vehicle is assigned.
-                                </FormDescription>
-                            </div>
-                            <FormControl>
-                                <Switch checked={field.value} onCheckedChange={field.onChange} />
-                            </FormControl>
-                        </FormItem>)} />
-                        <FormField control={form.control} name="sendAssignmentToThirdParty" render={({ field }) => (<FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
-                            <div className="space-y-0.5">
-                                <FormLabel className="text-base">
-                                    Send Assignment to Third Party
-                                </FormLabel>
-                                <FormDescription>
-                                    Automatically email third party when their vehicle is assigned.
-                                </FormDescription>
-                            </div>
-                            <FormControl>
-                                <Switch checked={field.value} onCheckedChange={field.onChange} />
-                            </FormControl>
-                        </FormItem>)} />
-                        <FormField control={form.control} name="sendTimesheetToCustomer" render={({ field }) => (<FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
-                            <div className="space-y-0.5">
-                                <FormLabel className="text-base">
-                                    Send Timesheet to Customer
-                                </FormLabel>
-                                <FormDescription>
-                                    Automatically email customer timesheet on the 1st of every month.
-                                </FormDescription>
-                            </div>
-                            <FormControl>
-                                <Switch checked={field.value} onCheckedChange={field.onChange} />
-                            </FormControl>
-                        </FormItem>)} />
                         <FormField control={form.control} name="sendInvoiceToCustomer" render={({ field }) => (<FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
                             <div className="space-y-0.5">
                                 <FormLabel className="text-base">

@@ -9,16 +9,33 @@ import { Button } from "@/app/Components/ui/button";
 import { Input } from "@/app/Components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/app/Components/ui/card";
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage, } from "@/app/Components/ui/form";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/Components/ui/select";
 import { Separator } from "@/app/Components/ui/separator";
-import { Switch } from "@/app/Components/ui/switch";
+
+const PROVIDERS = [
+    { value: "MAILEROO", label: "Maileroo" },
+    { value: "BREVO", label: "Brevo" },
+    { value: "SMTP", label: "SMTP" },
+];
+
 const formSchema = z.object({
-    host: z.string().min(1, "Hostname is required"),
-    port: z.string().min(1, "Port is required"),
-    username: z.string().min(1, "Username is required"),
-    password: z.string().min(1, "Password is required"),
+    provider: z.enum(["MAILEROO", "BREVO", "SMTP"]),
+    host: z.string().optional(),
+    port: z.string().optional(),
+    username: z.string().optional(),
+    password: z.string().optional(),
+    apiKey: z.string().optional(),
     fromEmail: z.string().email("Invalid email address"),
     fromName: z.string().min(1, "Sender name is required"),
-    secure: z.coerce.boolean(),
+}).superRefine((data, ctx) => {
+    if (data.provider === "BREVO") {
+        if (!data.apiKey) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "API key is required", path: ["apiKey"] });
+    } else {
+        if (!data.host) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Hostname is required", path: ["host"] });
+        if (!data.port) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Port is required", path: ["port"] });
+        if (!data.username) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Username is required", path: ["username"] });
+        if (!data.password) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Password is required", path: ["password"] });
+    }
 });
 export function SMTPSettings({ onDirtyStateChange }) {
     const [isLoading, setIsLoading] = useState(true);
@@ -28,16 +45,18 @@ export function SMTPSettings({ onDirtyStateChange }) {
     const form = useForm({
         resolver: zodResolver(formSchema),
         defaultValues: {
+            provider: "SMTP",
             host: "",
             port: "587",
             username: "",
             password: "",
+            apiKey: "",
             fromEmail: "",
             fromName: "",
-            secure: false,
         },
     });
     const { isDirty } = form.formState;
+    const provider = form.watch("provider");
     useEffect(() => {
         if (onDirtyStateChange) {
             onDirtyStateChange(isDirty);
@@ -50,13 +69,14 @@ export function SMTPSettings({ onDirtyStateChange }) {
                 if (response.ok) {
                     const data = await response.json();
                     form.reset({
+                        provider: data.provider || "SMTP",
                         host: data.host || "",
                         port: String(data.port || "587"),
                         username: data.username || "",
                         password: data.password || "",
+                        apiKey: data.apiKey || "",
                         fromEmail: data.fromEmail || "",
                         fromName: data.fromName || "",
-                        secure: data.secure || false,
                     });
                 }
             }
@@ -90,13 +110,14 @@ export function SMTPSettings({ onDirtyStateChange }) {
             }
             const data = await response.json();
             form.reset({
+                provider: data.provider || values.provider,
                 host: data.host || values.host,
                 port: String(data.port ?? values.port),
                 username: data.username || values.username,
                 password: data.password || values.password,
+                apiKey: data.apiKey || values.apiKey,
                 fromEmail: data.fromEmail || values.fromEmail,
                 fromName: data.fromName || values.fromName,
-                secure: data.secure ?? values.secure,
             }); // Reset form with saved data to clear dirty state
             toast.success("SMTP settings saved successfully");
         }
@@ -150,17 +171,42 @@ export function SMTPSettings({ onDirtyStateChange }) {
     }
     return (<Card>
             <CardHeader>
-                <CardTitle>SMTP Configuration</CardTitle>
+                <CardTitle>Email Provider</CardTitle>
                 <CardDescription>
-                    Configure your email server settings for sending transactional emails.
+                    Choose how RentERP sends transactional emails, and configure that provider.
                 </CardDescription>
             </CardHeader>
             <CardContent>
                 <Form {...form}>
                     <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+                        <FormField control={form.control} name="provider" render={({ field }) => (<FormItem>
+                                    <FormLabel>Provider</FormLabel>
+                                    <Select onValueChange={field.onChange} value={field.value}>
+                                        <FormControl>
+                                            <SelectTrigger>
+                                                <SelectValue placeholder="Select a provider" />
+                                            </SelectTrigger>
+                                        </FormControl>
+                                        <SelectContent>
+                                            {PROVIDERS.map((p) => (<SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>))}
+                                        </SelectContent>
+                                    </Select>
+                                    <FormMessage />
+                                </FormItem>)}/>
+
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            {provider === "BREVO" ? (
+                                <FormField control={form.control} name="apiKey" render={({ field }) => (<FormItem className="md:col-span-2">
+                                            <FormLabel>Brevo API Key</FormLabel>
+                                            <FormControl>
+                                                <Input type="password" placeholder="xkeysib-..." {...field}/>
+                                            </FormControl>
+                                            <FormDescription>Found in your Brevo account under SMTP &amp; API → API Keys.</FormDescription>
+                                            <FormMessage />
+                                        </FormItem>)}/>
+                            ) : (<>
                             <FormField control={form.control} name="host" render={({ field }) => (<FormItem>
-                                        <FormLabel>SMTP Host</FormLabel>
+                                        <FormLabel>{provider === "MAILEROO" ? "Maileroo Host" : "SMTP Host"}</FormLabel>
                                         <FormControl>
                                             <Input placeholder="smtp.example.com" {...field}/>
                                         </FormControl>
@@ -174,27 +220,32 @@ export function SMTPSettings({ onDirtyStateChange }) {
                                         <FormMessage />
                                     </FormItem>)}/>
                             <FormField control={form.control} name="username" render={({ field }) => (<FormItem>
-                                        <FormLabel>Username</FormLabel>
+                                        <FormLabel>{provider === "MAILEROO" ? "Maileroo SMTP Username" : "Username"}</FormLabel>
                                         <FormControl>
                                             <Input placeholder="user@example.com" {...field}/>
                                         </FormControl>
                                         <FormMessage />
                                     </FormItem>)}/>
 
-                             
+
                             <FormField control={form.control} name="password" render={({ field }) => (<FormItem>
-                                        <FormLabel>Password</FormLabel>
+                                        <FormLabel>{provider === "MAILEROO" ? "Maileroo SMTP Password" : "Password"}</FormLabel>
                                         <FormControl>
                                             <Input type="password" placeholder="Enter SMTP password" {...field}/>
                                         </FormControl>
                                         <FormMessage />
                                     </FormItem>)}/>
+                            </>)}
                             <FormField control={form.control} name="fromEmail" render={({ field }) => (<FormItem>
-                                        <FormLabel>From Email</FormLabel>
+                                        <FormLabel>{provider === "BREVO" ? "System Sender Email" : "From Email"}</FormLabel>
                                         <FormControl>
                                             <Input placeholder="noreply@example.com" {...field}/>
                                         </FormControl>
-                                        <FormDescription>The email address that will appear as sender.</FormDescription>
+                                        <FormDescription>
+                                            {provider === "BREVO"
+                                                ? "Used for system emails that have no logged-in sender — password reset, expiry reminders, etc. Invoices and timesheets are instead sent using the email address of whoever clicks Send."
+                                                : `${provider === "MAILEROO" ? "Maileroo" : "This account"} only supports a single sender — all emails are sent from this address.`}
+                                        </FormDescription>
                                         <FormMessage />
                                     </FormItem>)}/>
                             <FormField control={form.control} name="fromName" render={({ field }) => (<FormItem>
@@ -203,17 +254,6 @@ export function SMTPSettings({ onDirtyStateChange }) {
                                             <Input placeholder="RentERP Notifications" {...field}/>
                                         </FormControl>
                                         <FormMessage />
-                                    </FormItem>)}/>
-                            <FormField control={form.control} name="secure" render={({ field }) => (<FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
-                                        <div className="space-y-0.5">
-                                            <FormLabel className="text-base">Secure Connection (SSL/TLS)</FormLabel>
-                                            <FormDescription>
-                                                Enable if your SMTP server requires a secure connection (usually port 465).
-                                            </FormDescription>
-                                        </div>
-                                        <FormControl>
-                                            <Switch checked={field.value} onCheckedChange={field.onChange}/>
-                                        </FormControl>
                                     </FormItem>)}/>
                         </div>
 

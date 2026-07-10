@@ -5,10 +5,6 @@ import { getSession } from "@/app/lib/auth";
 import { logActivity } from "@/app/lib/logger";
 
 const notificationSettingsSchema = z.object({
-    sendAssignmentToCustomer: z.coerce.boolean().default(false),
-    sendAssignmentToOwner: z.coerce.boolean().default(false),
-    sendAssignmentToThirdParty: z.coerce.boolean().default(false),
-    sendTimesheetToCustomer: z.coerce.boolean().default(false),
     sendInvoiceToCustomer: z.coerce.boolean().default(false),
     attachTimesheetWithInvoice: z.coerce.boolean().default(false),
     enableExpiryNotifications: z.coerce.boolean().default(true),
@@ -24,10 +20,6 @@ function transformRow(settings, emailRemindersEnabled = true) {
     return {
         ...defaults,
         ...settings,
-        sendAssignmentToCustomer: !!settings.sendAssignmentToCustomer,
-        sendAssignmentToOwner: !!settings.sendAssignmentToOwner,
-        sendAssignmentToThirdParty: !!settings.sendAssignmentToThirdParty,
-        sendTimesheetToCustomer: !!settings.sendTimesheetToCustomer,
         sendInvoiceToCustomer: !!settings.sendInvoiceToCustomer,
         attachTimesheetWithInvoice: !!settings.attachTimesheetWithInvoice,
         enableExpiryNotifications: !!settings.enableExpiryNotifications,
@@ -45,10 +37,6 @@ function transformRow(settings, emailRemindersEnabled = true) {
 }
 
 const defaults = {
-    sendAssignmentToCustomer: false,
-    sendAssignmentToOwner: false,
-    sendAssignmentToThirdParty: false,
-    sendTimesheetToCustomer: false,
     sendInvoiceToCustomer: false,
     attachTimesheetWithInvoice: false,
     enableExpiryNotifications: true,
@@ -71,15 +59,13 @@ export async function GET() {
         if (!settings) {
             const [res] = await dbTenant(`
                 INSERT INTO \`notification_settings\` (
-                    sendAssignmentToCustomer, sendAssignmentToOwner, sendAssignmentToThirdParty,
-                    sendTimesheetToCustomer, sendInvoiceToCustomer, attachTimesheetWithInvoice,
+                    sendInvoiceToCustomer, attachTimesheetWithInvoice,
                     enableExpiryNotifications, vehicleExpiryThresholds, operatorExpiryThresholds,
                     enableExpiryEmailReminders, expiryReminderRecipients, expiryReminderFrequency,
                     expiryReminderSendTime, updatedAt
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())
             `, [
-                defaults.sendAssignmentToCustomer ? 1 : 0, defaults.sendAssignmentToOwner ? 1 : 0, defaults.sendAssignmentToThirdParty ? 1 : 0,
-                defaults.sendTimesheetToCustomer ? 1 : 0, defaults.sendInvoiceToCustomer ? 1 : 0, defaults.attachTimesheetWithInvoice ? 1 : 0,
+                defaults.sendInvoiceToCustomer ? 1 : 0, defaults.attachTimesheetWithInvoice ? 1 : 0,
                 defaults.enableExpiryNotifications ? 1 : 0, JSON.stringify(defaults.vehicleExpiryThresholds), JSON.stringify(defaults.operatorExpiryThresholds),
                 defaults.enableExpiryEmailReminders ? 1 : 0, JSON.stringify(defaults.expiryReminderRecipients), defaults.expiryReminderFrequency,
                 defaults.expiryReminderSendTime
@@ -111,15 +97,13 @@ export async function POST(request) {
         if (existing) {
             await dbTenant(`
                 UPDATE \`notification_settings\` SET
-                    sendAssignmentToCustomer = ?, sendAssignmentToOwner = ?, sendAssignmentToThirdParty = ?,
-                    sendTimesheetToCustomer = ?, sendInvoiceToCustomer = ?, attachTimesheetWithInvoice = ?,
+                    sendInvoiceToCustomer = ?, attachTimesheetWithInvoice = ?,
                     enableExpiryNotifications = ?, vehicleExpiryThresholds = ?, operatorExpiryThresholds = ?,
                     enableExpiryEmailReminders = ?, expiryReminderRecipients = ?, expiryReminderFrequency = ?,
                     expiryReminderSendTime = ?, updatedAt = NOW()
                 WHERE id = ?
             `, [
-                data.sendAssignmentToCustomer ? 1 : 0, data.sendAssignmentToOwner ? 1 : 0, data.sendAssignmentToThirdParty ? 1 : 0,
-                data.sendTimesheetToCustomer ? 1 : 0, data.sendInvoiceToCustomer ? 1 : 0, data.attachTimesheetWithInvoice ? 1 : 0,
+                data.sendInvoiceToCustomer ? 1 : 0, data.attachTimesheetWithInvoice ? 1 : 0,
                 data.enableExpiryNotifications ? 1 : 0, JSON.stringify(data.vehicleExpiryThresholds), JSON.stringify(data.operatorExpiryThresholds),
                 data.enableExpiryEmailReminders ? 1 : 0, JSON.stringify(data.expiryReminderRecipients), data.expiryReminderFrequency,
                 data.expiryReminderSendTime, existing.id
@@ -127,15 +111,13 @@ export async function POST(request) {
         } else {
             await dbTenant(`
                 INSERT INTO \`notification_settings\` (
-                    sendAssignmentToCustomer, sendAssignmentToOwner, sendAssignmentToThirdParty,
-                    sendTimesheetToCustomer, sendInvoiceToCustomer, attachTimesheetWithInvoice,
+                    sendInvoiceToCustomer, attachTimesheetWithInvoice,
                     enableExpiryNotifications, vehicleExpiryThresholds, operatorExpiryThresholds,
                     enableExpiryEmailReminders, expiryReminderRecipients, expiryReminderFrequency,
                     expiryReminderSendTime, updatedAt
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())
             `, [
-                data.sendAssignmentToCustomer ? 1 : 0, data.sendAssignmentToOwner ? 1 : 0, data.sendAssignmentToThirdParty ? 1 : 0,
-                data.sendTimesheetToCustomer ? 1 : 0, data.sendInvoiceToCustomer ? 1 : 0, data.attachTimesheetWithInvoice ? 1 : 0,
+                data.sendInvoiceToCustomer ? 1 : 0, data.attachTimesheetWithInvoice ? 1 : 0,
                 data.enableExpiryNotifications ? 1 : 0, JSON.stringify(data.vehicleExpiryThresholds), JSON.stringify(data.operatorExpiryThresholds),
                 data.enableExpiryEmailReminders ? 1 : 0, JSON.stringify(data.expiryReminderRecipients), data.expiryReminderFrequency,
                 data.expiryReminderSendTime

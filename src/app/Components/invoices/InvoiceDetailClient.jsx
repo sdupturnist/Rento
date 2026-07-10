@@ -2,6 +2,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/app/Components/ui/button";
+import { Badge } from "@/app/Components/ui/badge";
 import { Checkbox } from "@/app/Components/ui/checkbox";
 import { ArrowLeft, Edit } from "lucide-react";
 import { InvoiceTemplate } from "@/app/Components/invoices/InvoiceTemplate";
@@ -47,6 +48,9 @@ export function InvoiceDetailClient({ invoice, settings, companySettings, brandi
                     </Link>
                 </Button>
                 <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">Invoice Details</h2>
+                {invoice.sentAt && (
+                    <Badge variant="outline" className="border-green-600 text-green-700 dark:text-green-400">Sent</Badge>
+                )}
             </div>
             <div className="flex flex-wrap items-center gap-2">
                 {canEdit && (

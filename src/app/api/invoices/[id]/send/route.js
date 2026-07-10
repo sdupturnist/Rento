@@ -7,15 +7,15 @@ import { format } from "date-fns";
 import { logActivity } from "@/app/lib/logger";
 import { ensureInvoiceColumns } from "@/app/lib/invoice-schema";
 import { fetchInvoiceItems } from "@/app/lib/invoice-helpers";
-import { buildInvoiceDisplayItems } from "@/app/lib/invoice-display";
 
-export async function POST(_, { params }) {
+export async function POST(request, { params }) {
     const session = await verifySession();
     const canView = session ? await verifySessionPermission(session, "Invoices", "View") : false;
     if (!session || !canView) {
         return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
     }
     const id = parseInt((await params).id);
+    try {
     await ensureInvoiceColumns(request);
 
     const [rows] = await dbTenant(`
@@ -60,11 +60,11 @@ export async function POST(_, { params }) {
     const branding = brandingRows?.[0] || {};
     const appName = branding.appName || "Upturnist";
 
-    const [invoiceSettingsRows] = await dbTenant("SELECT * FROM `invoice_settings` LIMIT 1");
-    const invoiceSettings = invoiceSettingsRows?.[0] || {};
-
     const [notifRows] = await dbTenant("SELECT attachTimesheetWithInvoice FROM `notification_settings` LIMIT 1");
     const notif = notifRows?.[0] || {};
+
+    const [senderRows] = await dbTenant("SELECT name, phone FROM `users` WHERE id = ? LIMIT 1", [session.userId]);
+    const sender = senderRows?.[0] || {};
 
     const showOperator = !!invoice.showOperatorInPdf;
     const groupDetour = !!invoice.groupDetourInPdf;
@@ -138,22 +138,31 @@ export async function POST(_, { params }) {
 
     const appInitials = appName.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 
-    // Render the InvoiceTemplate to HTML for the email body
-    const { renderToStaticMarkup } = await import("react-dom/server");
-    const { InvoiceTemplate } = await import("@/app/Components/invoices/InvoiceTemplate");
-    const displayInvoice = { ...invoice, items: buildInvoiceDisplayItems(invoice.items, { showOperator, groupDetour }) };
-    const invoiceHtml = renderToStaticMarkup(
-        InvoiceTemplate({ invoice: displayInvoice, settings: invoiceSettings, companySettings, branding })
-    );
-
-    const emailHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;margin:0;padding:20px;background:#f9fafb;}table{border-collapse:collapse;width:100%;}th,td{padding:8px 12px;text-align:left;}</style></head><body>${invoiceHtml}</body></html>`;
+    const logoUrl = companySettings.pdfLogoUrl || branding.logoUrl || "";
+    const logoHtml = logoUrl
+        ? `<img src="${logoUrl}" alt="${appName}" style="height:42px; width:auto; object-fit:contain;" />`
+        : `<div style="display:flex; align-items:center; gap:10px;"><div style="width:42px; height:42px; border-radius:12px; background:#4f46e5; display:flex; align-items:center; justify-content:center; color:#fff; font-weight:700; font-size:16px;">${appInitials}</div><div style="font-size:18px; font-weight:700; color:#0f172a;">${appName}</div></div>`;
 
     await sendMail({
         to: invoice.customer.email,
         subject: `${appName}: Invoice ${invoice.invoiceNumber}`,
-        html: emailHtml,
+        template: "invoice.html",
+        variables: {
+            LOGO_HTML: logoHtml,
+            CUSTOMER_NAME: invoice.customer.companyName || "Customer",
+            SENDER_NAME: sender.name || "",
+            COMPANY_NAME: companySettings.companyName || appName,
+            SENDER_PHONE: sender.phone || "",
+        },
         attachments: attachments.length > 0 ? attachments : undefined,
+        fromEmail: session.email,
+        fromName: sender.name || undefined,
     });
+    await dbTenant("UPDATE `invoices` SET sentAt = NOW() WHERE id = ?", [id]);
     await logActivity("INVOICE", id, "SENT", `Invoice ${invoice.invoiceNumber} emailed to ${invoice.customer.email}`);
     return NextResponse.json({ message: "Invoice emailed successfully" });
+    } catch (error) {
+        console.error("Failed to send invoice email:", error);
+        return NextResponse.json({ message: error.message || "Failed to send invoice" }, { status: 500 });
+    }
 }

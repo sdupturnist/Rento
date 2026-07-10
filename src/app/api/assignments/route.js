@@ -385,7 +385,6 @@ export async function POST(request) {
             } catch (e) { console.error("Auto log trigger failed:", e); }
         }
 
-        sendAssignmentNotifications(assignmentId).catch(err => console.error("Notification failed:", err));
         return NextResponse.json({ id: assignmentId, success: true }, { status: 201 });
     } catch (error) {
         if (error instanceof z.ZodError) {
@@ -432,64 +431,4 @@ async function insertBlock(tx, assignmentId, block, overrideStart, overrideEnd, 
 
     const blockId = res.insertId;
     return blockId;
-}
-
-async function sendAssignmentNotifications(assignmentId) {
-    const [settingsRows] = await dbTenant("SELECT * FROM `notification_settings` LIMIT 1");
-    const settings = settingsRows[0];
-    if (!settings) return;
-
-    const [asgRows] = await dbTenant(`
-        SELECT a.*, c.companyName, c.email AS customerEmail, p.name AS projectName
-        FROM \`assignments\` a
-        LEFT JOIN \`customers\` c ON a.customerId = c.id
-        LEFT JOIN \`projects\` p ON a.projectId = p.id
-        WHERE a.id = ?
-    `, [assignmentId]);
-    const assignment = asgRows[0];
-    if (!assignment) return;
-
-    const [blockRows] = await dbTenant(`
-        SELECT b.blockType, v.vehicleCode, o.name AS operatorName, m.name AS materialName, l.labourType
-        FROM \`assignment_blocks\` b
-        LEFT JOIN \`vehicles\` v ON b.vehicleId = v.id
-        LEFT JOIN \`operators\` o ON b.operatorId = o.id
-        LEFT JOIN \`materials\` m ON b.materialId = m.id
-        LEFT JOIN \`labours\` l ON b.labourTypeId = l.id
-        WHERE b.assignmentId = ? AND b.detourBlockId IS NULL
-    `, [assignmentId]);
-
-    const [brandingRows] = await dbTenant("SELECT appName FROM `branding_settings` LIMIT 1");
-    const appName = brandingRows[0]?.appName || "RentERP";
-    const initials = appName.split(" ").map(n => n[0]).join("").slice(0, 2).toUpperCase();
-
-    const blocksHtml = blockRows.map(b => {
-        if (b.blockType === "VEHICLE") return `<div style="margin-bottom:6px;">• Vehicle: ${b.vehicleCode || "Unassigned"} — Operator: ${b.operatorName || "None"}</div>`;
-        if (b.blockType === "MATERIAL") return `<div style="margin-bottom:6px;">• Material: ${b.materialName}</div>`;
-        if (b.blockType === "LABOUR") return `<div style="margin-bottom:6px;">• Labour: ${b.labourType}</div>`;
-        return `<div style="margin-bottom:6px;">• ${b.blockType} block</div>`;
-    }).join("");
-
-    const recipients = new Set();
-    const [compRows] = await dbTenant("SELECT companyEmail FROM `company_settings` LIMIT 1");
-    if (settings.sendAssignmentToCustomer && assignment.customerEmail) recipients.add(assignment.customerEmail);
-    if (settings.sendAssignmentToOwner && compRows[0]?.companyEmail) recipients.add(compRows[0].companyEmail);
-    if (recipients.size === 0) return;
-
-    const { sendMail } = await import("@/app/lib/email");
-    await sendMail({
-        to: Array.from(recipients),
-        subject: `${appName}: Assignment ${assignment.assignmentCode}`,
-        template: "assignment.html",
-        variables: {
-            APP_NAME: appName,
-            APP_INITIALS: initials,
-            ASSIGNMENT_CODE: assignment.assignmentCode,
-            CUSTOMER: assignment.companyName || "Internal",
-            PROJECT: assignment.projectName || "No project",
-            START_DATE: new Date(assignment.startDate).toDateString(),
-            END_DATE: new Date(assignment.endDate).toDateString(),
-            BLOCKS_HTML: blocksHtml,
-        },
-    });
 }

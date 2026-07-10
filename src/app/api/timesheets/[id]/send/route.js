@@ -4,7 +4,6 @@ import { verifySession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { sendMail } from "@/app/lib/email";
 import { generateTimesheetPDFBuffer } from "@/app/lib/timesheet-pdf";
-import { format } from "date-fns";
 import { logActivity } from "@/app/lib/logger";
 import { fetchTimesheetLines } from "@/app/lib/timesheet-helpers";
 
@@ -37,6 +36,9 @@ export async function POST(_, props) {
         const [compRows] = await dbTenant("SELECT * FROM `company_settings` LIMIT 1");
         const companySettings = compRows?.[0] || {};
 
+        const [senderRows] = await dbTenant("SELECT name, phone FROM `users` WHERE id = ? LIMIT 1", [session.userId]);
+        const sender = senderRows?.[0] || {};
+
         const buffer = await generateTimesheetPDFBuffer({
             ...timesheet,
             totalHours: timesheet.lines.reduce((sum, l) => {
@@ -50,23 +52,25 @@ export async function POST(_, props) {
         });
 
         const appInitials = appName.split(" ").map(w => w[0]).join("").slice(0, 2).toUpperCase();
-        const periodStart = timesheet.periodStart ? format(new Date(timesheet.periodStart), "dd MMM yyyy") : "-";
-        const periodEnd = timesheet.periodEnd ? format(new Date(timesheet.periodEnd), "dd MMM yyyy") : "-";
+        const logoUrl = companySettings.pdfLogoUrl || branding.logoUrl || "";
+        const logoHtml = logoUrl
+            ? `<img src="${logoUrl}" alt="${appName}" style="height:42px; width:auto; object-fit:contain;" />`
+            : `<div style="display:flex; align-items:center; gap:10px;"><div style="width:42px; height:42px; border-radius:12px; background:#4f46e5; display:flex; align-items:center; justify-content:center; color:#fff; font-weight:700; font-size:16px;">${appInitials}</div><div style="font-size:18px; font-weight:700; color:#0f172a;">${appName}</div></div>`;
 
         await sendMail({
             to: timesheet.customerEmail,
             subject: `${appName}: Timesheet ${timesheet.timesheetCode}`,
             template: "timesheet.html",
             variables: {
-                APP_INITIALS: appInitials,
-                APP_NAME: appName,
-                TIMESHEET_CODE: timesheet.timesheetCode,
-                CUSTOMER: timesheet.companyName || "-",
-                PROJECT: timesheet.projectName || "-",
-                PERIOD_START: periodStart,
-                PERIOD_END: periodEnd
+                LOGO_HTML: logoHtml,
+                CUSTOMER_NAME: timesheet.companyName || "Customer",
+                SENDER_NAME: sender.name || "",
+                COMPANY_NAME: companySettings.companyName || appName,
+                SENDER_PHONE: sender.phone || "",
             },
             attachments: [{ filename: `${timesheet.timesheetCode}.pdf`, content: buffer }],
+            fromEmail: session.email,
+            fromName: sender.name || undefined,
         });
 
         await logActivity("TIMESHEET", id, "SENT", `Timesheet ${timesheet.timesheetCode} emailed to ${timesheet.customerEmail}`);

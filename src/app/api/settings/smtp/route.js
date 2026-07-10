@@ -2,27 +2,38 @@ import { NextResponse } from "next/server";
 import { dbTenant } from "@/app/lib/db";
 import { z } from "zod";
 import { getSession } from "@/app/lib/auth";
-import { encryptSecret } from "@/app/lib/email";
+import { ensureSmtpColumns } from "@/app/lib/email";
 import { logActivity } from "@/app/lib/logger";
 
 const smtpSchema = z.object({
-    host: z.string().min(1, "Hostname is required"),
-    port: z.string().or(z.number()).transform(val => Number(val)),
-    username: z.string().min(1, "Username is required"),
-    password: z.string().min(1, "Password is required"),
+    provider: z.enum(["MAILEROO", "BREVO", "SMTP"]).default("SMTP"),
+    host: z.string().optional().default(""),
+    port: z.string().or(z.number()).optional().transform(val => val ? Number(val) : 0),
+    username: z.string().optional().default(""),
+    password: z.string().optional().default(""),
+    apiKey: z.string().optional().default(""),
     fromEmail: z.string().email("Invalid email address"),
     fromName: z.string().min(1, "Sender name is required"),
-    secure: z.coerce.boolean().default(false),
+}).superRefine((data, ctx) => {
+    if (data.provider === "BREVO") {
+        if (!data.apiKey) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "API key is required", path: ["apiKey"] });
+    } else {
+        if (!data.host) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Hostname is required", path: ["host"] });
+        if (!data.port) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Port is required", path: ["port"] });
+        if (!data.username) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Username is required", path: ["username"] });
+        if (!data.password) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Password is required", path: ["password"] });
+    }
 });
 
 const defaults = {
+    provider: "SMTP",
     host: "",
     port: 587,
     username: "",
     password: "",
+    apiKey: "",
     fromEmail: "",
     fromName: "",
-    secure: false
 };
 
 export async function GET() {
@@ -30,6 +41,7 @@ export async function GET() {
         const session = await getSession();
         if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
 
+        await ensureSmtpColumns();
         const [rows] = await dbTenant("SELECT * FROM `smtp_settings` LIMIT 1");
         const settings = rows?.[0];
 
@@ -47,6 +59,7 @@ export async function POST(request) {
         const session = await getSession();
         if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
 
+        await ensureSmtpColumns();
         const body = await request.json();
         const parsed = smtpSchema.parse(body);
 
@@ -57,19 +70,26 @@ export async function POST(request) {
         if (parsed.password === "********" && existing?.password) {
             passwordToSave = existing.password;
         }
+        let apiKeyToSave = parsed.apiKey;
+        if (parsed.apiKey === "********" && existing?.apiKey) {
+            apiKeyToSave = existing.apiKey;
+        }
+        // Secure (implicit TLS) is only conventional on port 465; STARTTLS on 587 etc. is handled automatically by nodemailer.
+        const secure = parsed.port === 465;
 
         if (existing) {
             await dbTenant(`
                 UPDATE \`smtp_settings\` SET
-                    host = ?, port = ?, username = ?, password = ?, fromEmail = ?, fromName = ?, secure = ?, updatedAt = NOW()
+                    provider = ?, host = ?, port = ?, username = ?, password = ?, apiKey = ?,
+                    fromEmail = ?, fromName = ?, secure = ?, updatedAt = NOW()
                 WHERE id = ?
-            `, [parsed.host, parsed.port, parsed.username, passwordToSave, parsed.fromEmail, parsed.fromName, parsed.secure ? 1 : 0, existing.id]);
+            `, [parsed.provider, parsed.host, parsed.port, parsed.username, passwordToSave, apiKeyToSave || null, parsed.fromEmail, parsed.fromName, secure ? 1 : 0, existing.id]);
         } else {
             await dbTenant(`
                 INSERT INTO \`smtp_settings\` (
-                    host, port, username, password, fromEmail, fromName, secure, updatedAt
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, NOW())
-            `, [parsed.host, parsed.port, parsed.username, passwordToSave, parsed.fromEmail, parsed.fromName, parsed.secure ? 1 : 0]);
+                    provider, host, port, username, password, apiKey, fromEmail, fromName, secure, updatedAt
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
+            `, [parsed.provider, parsed.host, parsed.port, parsed.username, passwordToSave, apiKeyToSave || null, parsed.fromEmail, parsed.fromName, secure ? 1 : 0]);
         }
 
         const [updRows] = await dbTenant("SELECT * FROM `smtp_settings` LIMIT 1");

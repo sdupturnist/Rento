@@ -10,7 +10,6 @@ import { AssignmentStatusActions } from "@/app/Components/assignments/Assignment
 import { DeleteButton } from "@/app/Components/common/DeleteButton";
 import { ActivityLogList } from "@/app/Components/common/ActivityLogList";
 import Link from "next/link";
-import { AssignmentSendButton } from "@/app/Components/assignments/AssignmentSendButton";
 import { AssignmentBlockStopButton } from "@/app/Components/assignments/AssignmentBlockStopButton";
 import { OverviewPage, OverviewSection, InfoGrid, InfoField, FileList } from "@/app/Components/common/Overview";
 import { ReplaceVehicleModal } from "@/app/Components/assignments/ReplaceVehicleModal";
@@ -158,7 +157,6 @@ export default async function AssignmentViewPage({ params }) {
             </span>
         </span>
     </div>} description={assignment.assignmentCode || `ASG-${assignment.id}`} actions={<>
-        <AssignmentSendButton assignmentId={assignment.id} />
         {canEdit && <AssignmentStatusActions assignmentId={assignment.id} currentStatus={assignment.status} />}
         {canEdit && (
             <Button variant="outline" size="sm" asChild>

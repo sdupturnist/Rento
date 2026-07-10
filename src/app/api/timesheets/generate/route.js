@@ -4,9 +4,8 @@ import { startOfDay, endOfDay, format } from "date-fns";
 import { verifySession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
-import { sendMail } from "@/app/lib/email";
 import { reserveSequentialCode } from "@/app/lib/sequential-code";
-import { fetchTimesheetLines, buildDTLQuery, aggregateLogsIntoLines, insertTimesheetLines } from "@/app/lib/timesheet-helpers";
+import { buildDTLQuery, aggregateLogsIntoLines, insertTimesheetLines } from "@/app/lib/timesheet-helpers";
 import { ensureTimesheetSettingsColumns } from "@/app/lib/timesheet-settings-schema";
 import { ensureTimesheetColumns } from "@/app/lib/timesheet-schema";
 import { AppError } from "@/app/lib/errors";
@@ -191,9 +190,6 @@ export async function POST(request) {
         const result = finalRows[0];
 
         await logActivity("Timesheet", result.id, "CREATE", `Timesheet ${result.timesheetCode} generated`);
-        if (!isInternal) {
-            sendTimesheetNotification(result).catch(err => console.error("Notification failed:", err));
-        }
 
         return NextResponse.json(result);
     } catch (error) {
@@ -203,65 +199,4 @@ export async function POST(request) {
         console.error("Failed to generate timesheet:", error);
         return NextResponse.json({ error: "Failed to generate timesheet" }, { status: 500 });
     }
-}
-
-async function sendTimesheetNotification(timesheet) {
-    const [notifRows] = await dbTenant("SELECT sendTimesheetToCustomer FROM `notification_settings` LIMIT 1");
-    if (!notifRows?.[0]?.sendTimesheetToCustomer) return;
-    if (!timesheet.customerId) return;
-
-    const [custRows] = await dbTenant("SELECT companyName, email FROM `customers` WHERE id = ?", [timesheet.customerId]);
-    const customer = custRows?.[0];
-    if (!customer?.email) return;
-
-    const [brandRows] = await dbTenant("SELECT appName FROM `branding_settings` LIMIT 1");
-    const appName = brandRows?.[0]?.appName || "Upturnist";
-    const initials = appName.split(" ").map(n => n[0]).join("").slice(0, 2).toUpperCase();
-
-    const [tsRows] = await dbTenant(`
-        SELECT t.*, c.companyName, p.name as projectName
-        FROM \`timesheets\` t
-        LEFT JOIN \`customers\` c ON c.id = t.customerId
-        LEFT JOIN \`projects\` p ON p.id = t.projectId
-        WHERE t.id = ?
-    `, [timesheet.id]);
-    const fullTs = tsRows?.[0];
-    if (!fullTs) return;
-
-    fullTs.lines = await fetchTimesheetLines(timesheet.id);
-
-    let buffer = null;
-    try {
-        const { generateTimesheetPDFBuffer } = await import("@/app/lib/timesheet-pdf");
-        const [compRows] = await dbTenant("SELECT * FROM `company_settings` LIMIT 1");
-        buffer = await generateTimesheetPDFBuffer({
-            ...fullTs,
-            totalHours: fullTs.lines.reduce((sum, l) => {
-                if (l.blockType === "OPERATOR" && l.vehicleId) return sum;
-                return sum + Number(l.totalHours || 0);
-            }, 0),
-            totalVehicles: new Set(fullTs.lines.map(l => l.vehicleId).filter(Boolean)).size,
-            totalOperators: new Set(fullTs.lines.map(l => l.operatorId).filter(Boolean)).size,
-            companySettings: compRows?.[0] || {},
-            branding: brandRows?.[0] || {},
-        });
-    } catch (e) {
-        console.error("PDF generation failed:", e);
-    }
-
-    await sendMail({
-        to: customer.email,
-        subject: `${appName}: Timesheet ${timesheet.timesheetCode}`,
-        template: "timesheet.html",
-        variables: {
-            APP_NAME: appName,
-            APP_INITIALS: initials,
-            TIMESHEET_CODE: timesheet.timesheetCode,
-            CUSTOMER: customer.companyName || "Customer",
-            PROJECT: fullTs.projectName || "No project",
-            PERIOD_START: new Date(timesheet.periodStart).toDateString(),
-            PERIOD_END: new Date(timesheet.periodEnd).toDateString(),
-        },
-        attachments: buffer ? [{ filename: `${timesheet.timesheetCode}.pdf`, content: buffer }] : undefined,
-    });
 }
