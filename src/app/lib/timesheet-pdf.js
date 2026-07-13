@@ -197,6 +197,15 @@ function applyViewMode(lines, mode) {
         const detourLines = lines.filter((l) => l.detourBlockId);
         const nonDetourLines = lines.filter((l) => !l.detourBlockId);
 
+        // A VEHICLE line and its paired OPERATOR line (same date + vehicleId) represent
+        // the same physical hours worked that day — sum only the OPERATOR line's hours
+        // (it carries the true regular/OT/holiday split) and skip the paired VEHICLE
+        // line's hours, so a detour with a vehicle+operator pair isn't double counted.
+        const pairedVehicleDaysInDetours = new Set(
+            detourLines
+                .filter((l) => l.blockType === "OPERATOR" && l.vehicleId)
+                .map((l) => `${new Date(l.date).getTime()}-${l.vehicleId}`)
+        );
         const detourGroups = new Map();
         for (const line of detourLines) {
             const key = `DET-${line.detourBlockId}`;
@@ -205,12 +214,15 @@ function applyViewMode(lines, mode) {
             }
             const entry = detourGroups.get(key);
             entry._dates.push(line.date);
+            entry.calculatedAmount += Number(line.calculatedAmount || 0);
+            const isDuplicateVehicleHours = line.blockType === "VEHICLE"
+                && pairedVehicleDaysInDetours.has(`${new Date(line.date).getTime()}-${line.vehicleId}`);
+            if (isDuplicateVehicleHours) continue;
             entry.regularHours += Number(line.regularHours || 0);
             entry.overtimeHours += Number(line.overtimeHours || 0);
             entry.holidayHours += Number(line.holidayHours || 0);
             entry.totalHours += Number(line.totalHours || 0);
             entry.quantity += Number(line.quantity || 0);
-            entry.calculatedAmount += Number(line.calculatedAmount || 0);
         }
         const detourRows = Array.from(detourGroups.values()).map((entry) => {
             const timestamps = entry._dates.map((d) => new Date(d).getTime()).filter(Boolean);
