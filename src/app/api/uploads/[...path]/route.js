@@ -16,5 +16,7 @@ export async function GET(request, { params }) {
         return NextResponse.json({ message: "File not found" }, { status: 404 });
     }
     const target = `/api/storage/${segments.map(encodeURIComponent).join("/")}`;
-    return NextResponse.redirect(new URL(target, request.url), 308);
+    const proto = request.headers.get("x-forwarded-proto") || request.nextUrl.protocol.replace(":", "");
+    const host = request.headers.get("host") || request.nextUrl.host;
+    return NextResponse.redirect(new URL(target, `${proto}://${host}`), 308);
 }
