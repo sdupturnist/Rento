@@ -198,17 +198,14 @@ export async function getTimesheetById(id) {
         lines: sanitizedLines,
         isOutdated,
         totalHours: sanitizedLines.reduce((s, l) => {
-            if (l.blockType === "OPERATOR" && l.vehicleId) return s;
+            if (l.blockType === "OPERATOR" && l.vehicleId) return s + Number(l.overtimeHours || 0);
             return s + Number(l.totalHours || 0);
         }, 0),
         totalRegularHours: sanitizedLines.reduce((s, l) => {
             if (l.blockType === "OPERATOR" && l.vehicleId) return s;
             return s + Number(l.regularHours || 0);
         }, 0),
-        totalOvertimeHours: sanitizedLines.reduce((s, l) => {
-            if (l.blockType === "OPERATOR" && l.vehicleId) return s;
-            return s + Number(l.overtimeHours || 0);
-        }, 0),
+        totalOvertimeHours: sanitizedLines.reduce((s, l) => s + Number(l.overtimeHours || 0), 0),
         totalHolidayHours: sanitizedLines.reduce((s, l) => {
             if (l.blockType === "OPERATOR" && l.vehicleId) return s;
             return s + Number(l.holidayHours || 0);
