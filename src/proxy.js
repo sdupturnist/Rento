@@ -11,7 +11,7 @@ const publicRoutes = [
     "/api/auth/reset",
 ];
 
-export async function middleware(request) {
+export async function proxy(request) {
     const url = request.nextUrl;
     const path = url.pathname;
 
