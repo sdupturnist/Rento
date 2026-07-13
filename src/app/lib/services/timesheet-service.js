@@ -197,19 +197,28 @@ export async function getTimesheetById(id) {
         assignments,
         lines: sanitizedLines,
         isOutdated,
-        totalHours: sanitizedLines.reduce((s, l) => {
-            if (l.blockType === "OPERATOR" && l.vehicleId) return s + Number(l.overtimeHours || 0);
-            return s + Number(l.totalHours || 0);
-        }, 0),
-        totalRegularHours: sanitizedLines.reduce((s, l) => {
-            if (l.blockType === "OPERATOR" && l.vehicleId) return s;
-            return s + Number(l.regularHours || 0);
-        }, 0),
-        totalOvertimeHours: sanitizedLines.reduce((s, l) => s + Number(l.overtimeHours || 0), 0),
-        totalHolidayHours: sanitizedLines.reduce((s, l) => {
-            if (l.blockType === "OPERATOR" && l.vehicleId) return s;
-            return s + Number(l.holidayHours || 0);
-        }, 0),
+        // A VEHICLE line and its paired OPERATOR line (same date + vehicleId) represent
+        // the same physical hours worked that day, just split differently: VEHICLE always
+        // reports it as flat regular hours (dry rent bills the same regardless of the
+        // day), while OPERATOR carries the true weekday/weekend/holiday classification.
+        // Count the OPERATOR line's split and skip the paired VEHICLE line, so the day
+        // isn't counted twice.
+        ...(() => {
+            const pairedVehicleDays = new Set(
+                sanitizedLines
+                    .filter((l) => l.blockType === "OPERATOR" && l.vehicleId)
+                    .map((l) => `${new Date(l.date).getTime()}-${l.vehicleId}`)
+            );
+            const counted = sanitizedLines.filter((l) =>
+                !(l.blockType === "VEHICLE" && pairedVehicleDays.has(`${new Date(l.date).getTime()}-${l.vehicleId}`))
+            );
+            return {
+                totalHours: counted.reduce((s, l) => s + Number(l.totalHours || 0), 0),
+                totalRegularHours: counted.reduce((s, l) => s + Number(l.regularHours || 0), 0),
+                totalOvertimeHours: counted.reduce((s, l) => s + Number(l.overtimeHours || 0), 0),
+                totalHolidayHours: counted.reduce((s, l) => s + Number(l.holidayHours || 0), 0),
+            };
+        })(),
         totalAmount: sanitizedLines.reduce((s, l) => s + Number(l.calculatedAmount || 0), 0),
         companySettings,
     };

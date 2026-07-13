@@ -72,18 +72,25 @@ export async function GET(request, props) {
 
         const isOutdated = latestUpdate && new Date(latestUpdate) > new Date(timesheet.generatedAt);
 
+        // A VEHICLE line and its paired OPERATOR line (same date + vehicleId) represent
+        // the same physical hours worked that day, just split differently: VEHICLE always
+        // reports it as flat regular hours (dry rent bills the same regardless of the
+        // day), while OPERATOR carries the true weekday/weekend/holiday classification.
+        // Count the OPERATOR line's split and skip the paired VEHICLE line, so the day
+        // isn't counted twice.
+        const pairedVehicleDays = new Set(
+            timesheet.lines
+                .filter((l) => l.blockType === "OPERATOR" && l.vehicleId)
+                .map((l) => `${new Date(l.date).getTime()}-${l.vehicleId}`)
+        );
         let totalHours = 0, totalRegularHours = 0, totalOvertimeHours = 0, totalHolidayHours = 0;
         for (const line of timesheet.lines) {
-            const overtimeHours = Number(line.overtimeHours || 0);
-            totalOvertimeHours += overtimeHours;
-            if (line.blockType === "OPERATOR" && line.vehicleId) {
-                // Regular/holiday hours are already counted on the paired VEHICLE line for
-                // this deployment. Overtime is not, since VEHICLE lines never carry overtime.
-                totalHours += overtimeHours;
+            if (line.blockType === "VEHICLE" && pairedVehicleDays.has(`${new Date(line.date).getTime()}-${line.vehicleId}`)) {
                 continue;
             }
             totalHours += Number(line.totalHours || 0);
             totalRegularHours += Number(line.regularHours || 0);
+            totalOvertimeHours += Number(line.overtimeHours || 0);
             totalHolidayHours += Number(line.holidayHours || 0);
         }
 

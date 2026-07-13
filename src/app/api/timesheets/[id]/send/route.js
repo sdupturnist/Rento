@@ -39,10 +39,18 @@ export async function POST(_, props) {
         const [senderRows] = await dbTenant("SELECT name, phone FROM `users` WHERE id = ? LIMIT 1", [session.userId]);
         const sender = senderRows?.[0] || {};
 
+        // A VEHICLE line and its paired OPERATOR line (same date + vehicleId) represent
+        // the same physical hours worked that day — count it once via the OPERATOR line
+        // and skip the paired VEHICLE line to avoid double counting.
+        const pairedVehicleDays = new Set(
+            timesheet.lines
+                .filter((l) => l.blockType === "OPERATOR" && l.vehicleId)
+                .map((l) => `${new Date(l.date).getTime()}-${l.vehicleId}`)
+        );
         const buffer = await generateTimesheetPDFBuffer({
             ...timesheet,
             totalHours: timesheet.lines.reduce((sum, l) => {
-                if (l.blockType === "OPERATOR" && l.vehicleId) return sum + Number(l.overtimeHours || 0);
+                if (l.blockType === "VEHICLE" && pairedVehicleDays.has(`${new Date(l.date).getTime()}-${l.vehicleId}`)) return sum;
                 return sum + Number(l.totalHours || 0);
             }, 0),
             totalVehicles: new Set(timesheet.lines.map(l => l.vehicleId).filter(Boolean)).size,

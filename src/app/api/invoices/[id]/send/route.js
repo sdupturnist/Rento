@@ -107,6 +107,14 @@ export async function POST(request, { params }) {
                     operator: l.operatorId ? { name: l.operator_name } : null
                 }));
 
+                // A VEHICLE line and its paired OPERATOR line (same date + vehicleId)
+                // represent the same physical hours worked that day — count it once via
+                // the OPERATOR line and skip the paired VEHICLE line to avoid double counting.
+                const pairedVehicleDays = new Set(
+                    formattedLines
+                        .filter((l) => l.blockType === "OPERATOR" && l.vehicleId)
+                        .map((l) => `${new Date(l.date).getTime()}-${l.vehicleId}`)
+                );
                 const { generateTimesheetPDFBuffer } = await import("@/app/lib/timesheet-pdf");
                 timesheetBuffer = await generateTimesheetPDFBuffer({
                     ...fullTimesheet,
@@ -114,7 +122,7 @@ export async function POST(request, { params }) {
                     project: { name: fullTimesheet.project_name },
                     lines: formattedLines,
                     totalHours: formattedLines.reduce((sum, l) => {
-                        if (l.blockType === "OPERATOR" && l.vehicleId) return sum + Number(l.overtimeHours || 0);
+                        if (l.blockType === "VEHICLE" && pairedVehicleDays.has(`${new Date(l.date).getTime()}-${l.vehicleId}`)) return sum;
                         return sum + Number(l.totalHours || 0);
                     }, 0),
                     totalVehicles: new Set(formattedLines.map((l) => l.vehicleId).filter(Boolean)).size,

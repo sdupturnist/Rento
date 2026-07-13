@@ -492,6 +492,14 @@ async function sendInvoiceNotification(invoiceId, actingUser) {
                 WHERE l.timesheetId = ?
             `, [invoice.timesheetId]);
 
+            // A VEHICLE line and its paired OPERATOR line (same date + vehicleId) represent
+            // the same physical hours worked that day — count it once via the OPERATOR line
+            // and skip the paired VEHICLE line to avoid double counting.
+            const pairedVehicleDays = new Set(
+                lineRows
+                    .filter((l) => l.blockType === "OPERATOR" && l.vehicleId)
+                    .map((l) => `${new Date(l.date).getTime()}-${l.vehicleId}`)
+            );
             const tsBuffer = await generateTimesheetPDFBuffer({
                 ...tsRows[0],
                 customer: { companyName: tsRows[0].customer_companyName },
@@ -504,7 +512,7 @@ async function sendInvoiceNotification(invoiceId, actingUser) {
                     labour: l.labourTypeId ? { labourType: l.labourTypeName } : null,
                 })),
                 totalHours: lineRows.reduce((s, l) => {
-                    if (l.blockType === "OPERATOR" && l.vehicleId) return s + Number(l.overtimeHours || 0);
+                    if (l.blockType === "VEHICLE" && pairedVehicleDays.has(`${new Date(l.date).getTime()}-${l.vehicleId}`)) return s;
                     return s + Number(l.totalHours || 0);
                 }, 0),
                 totalVehicles: new Set(lineRows.filter(l => l.vehicleId).map(l => l.vehicleId)).size,
