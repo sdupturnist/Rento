@@ -120,7 +120,12 @@ export async function GET(request) {
                     blockType: isBundled ? "BUNDLE" : bt,
                     vehicleId: (bt === "VEHICLE" || bt === "OPERATOR") ? (line.vehicleId || null) : null,
                     detourBlockId: (!isBundled && line.detourBlockId) ? line.detourBlockId : null,
-                    baseRentType: line.baseRentType || null,
+                    // baseRentType only means anything for VEHICLE dry-rent billing. An
+                    // OPERATOR line's join still carries the paired vehicle's baseRentType
+                    // (they share vehicleId) — don't let that leak in, or the "bill at
+                    // least a full day" DAILY-rate protection below ends up inflating the
+                    // operator's regular hours too.
+                    baseRentType: bt === "VEHICLE" ? (line.baseRentType || null) : null,
                     rateSnapshot: Number(line.rateSnapshot || 0),
                     vehicleBaseRent: Number(line.vehicleBaseRent || 0),
                     operatorHourlyRate: Number(line.operatorHourlyRate || 0),
@@ -132,7 +137,7 @@ export async function GET(request) {
                     dates: new Set(),
                 };
             } else {
-                if (line.baseRentType === "DAILY") {
+                if (bt === "VEHICLE" && line.baseRentType === "DAILY") {
                     groups[key].baseRentType = "DAILY";
                 }
             }
