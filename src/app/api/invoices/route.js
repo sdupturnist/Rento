@@ -504,7 +504,7 @@ async function sendInvoiceNotification(invoiceId, actingUser) {
                     labour: l.labourTypeId ? { labourType: l.labourTypeName } : null,
                 })),
                 totalHours: lineRows.reduce((s, l) => {
-                    if (l.blockType === "OPERATOR" && l.vehicleId) return s;
+                    if (l.blockType === "OPERATOR" && l.vehicleId) return s + Number(l.overtimeHours || 0);
                     return s + Number(l.totalHours || 0);
                 }, 0),
                 totalVehicles: new Set(lineRows.filter(l => l.vehicleId).map(l => l.vehicleId)).size,

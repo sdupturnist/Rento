@@ -74,12 +74,16 @@ export async function GET(request, props) {
 
         let totalHours = 0, totalRegularHours = 0, totalOvertimeHours = 0, totalHolidayHours = 0;
         for (const line of timesheet.lines) {
+            const overtimeHours = Number(line.overtimeHours || 0);
+            totalOvertimeHours += overtimeHours;
             if (line.blockType === "OPERATOR" && line.vehicleId) {
+                // Regular/holiday hours are already counted on the paired VEHICLE line for
+                // this deployment. Overtime is not, since VEHICLE lines never carry overtime.
+                totalHours += overtimeHours;
                 continue;
             }
             totalHours += Number(line.totalHours || 0);
             totalRegularHours += Number(line.regularHours || 0);
-            totalOvertimeHours += Number(line.overtimeHours || 0);
             totalHolidayHours += Number(line.holidayHours || 0);
         }
 

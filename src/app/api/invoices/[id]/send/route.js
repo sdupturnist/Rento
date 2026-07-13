@@ -114,7 +114,7 @@ export async function POST(request, { params }) {
                     project: { name: fullTimesheet.project_name },
                     lines: formattedLines,
                     totalHours: formattedLines.reduce((sum, l) => {
-                        if (l.blockType === "OPERATOR" && l.vehicleId) return sum;
+                        if (l.blockType === "OPERATOR" && l.vehicleId) return sum + Number(l.overtimeHours || 0);
                         return sum + Number(l.totalHours || 0);
                     }, 0),
                     totalVehicles: new Set(formattedLines.map((l) => l.vehicleId).filter(Boolean)).size,
