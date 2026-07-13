@@ -61,6 +61,13 @@ function buildDetailedRows(lines) {
                 vehicleEntry.operator = line.operator || { name: line.resourceNameSnapshot, id: line.operatorId };
                 // Set operatorName snapshot fallback
                 vehicleEntry.operatorName = line.operatorName || line.resourceNameSnapshot;
+                // Show the operator's regular/OT/holiday split, not the vehicle's —
+                // the VEHICLE line always reports flat regular hours (dry rent bills
+                // the same regardless of weekend), while the OPERATOR line carries
+                // the true worked-hours breakdown for this deployment-day.
+                vehicleEntry.regularHours = line.regularHours;
+                vehicleEntry.overtimeHours = line.overtimeHours;
+                vehicleEntry.holidayHours = line.holidayHours;
                 continue;
             }
         }
