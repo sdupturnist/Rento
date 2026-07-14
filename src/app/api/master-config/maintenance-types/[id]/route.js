@@ -12,13 +12,22 @@ export async function PUT(request, { params }) {
         if (!hasPermission) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
         const body = await request.json();
-        const { name, isActive } = body;
+        const { name, isActive, isRoutine, intervalDays } = body;
         const id = parseInt((await params).id);
 
+        const routine = !!isRoutine;
+        let interval = null;
+        if (routine) {
+            interval = parseInt(intervalDays, 10);
+            if (!Number.isFinite(interval) || interval <= 0) {
+                return NextResponse.json({ message: "Reminder interval (days) is required and must be a positive number for routine maintenance types" }, { status: 400 });
+            }
+        }
+
         await dbTenant(`
-            UPDATE \`maintenance_types\` SET name = ?, isActive = ?, updatedAt = NOW()
+            UPDATE \`maintenance_types\` SET name = ?, isActive = ?, isRoutine = ?, intervalDays = ?, updatedAt = NOW()
             WHERE id = ?
-        `, [name, isActive !== undefined ? (isActive ? 1 : 0) : 1, id]);
+        `, [name, isActive !== undefined ? (isActive ? 1 : 0) : 1, routine ? 1 : 0, interval, id]);
 
         const [rows] = await dbTenant(`SELECT * FROM \`maintenance_types\` WHERE id = ? LIMIT 1`, [id]);
         if (!rows || rows.length === 0) return NextResponse.json({ message: "Maintenance type not found" }, { status: 404 });

@@ -42,11 +42,16 @@ export async function GET() {
         const [notifRows] = await pool.query(`SELECT * FROM \`notification_settings\` LIMIT 1`);
         const notifSettings = notifRows?.[0] || null;
 
-        const enabled = notifSettings?.enableExpiryNotifications ?? true;
-        if (!enabled) {
+        const expiryEnabled = notifSettings?.enableExpiryNotifications ?? true;
+        const maintenanceEnabled = notifSettings?.enableMaintenanceReminders ?? true;
+
+        if (!expiryEnabled && !maintenanceEnabled) {
             return NextResponse.json({ groups: [], totalCount: 0, urgentCount: 0, disabled: true });
         }
 
+        let vehicleRegItems = [], vehicleDocsItems = [], opLicenseItems = [], opDocsItems = [], maintenanceItems = [];
+
+        if (expiryEnabled) {
         const vehicleCutoffDays = parseHorizons(notifSettings?.vehicleExpiryThresholds, FALLBACK_DAYS);
         const operatorCutoffDays = parseHorizons(notifSettings?.operatorExpiryThresholds, FALLBACK_DAYS);
 
@@ -69,7 +74,7 @@ export async function GET() {
             [fmt(vehicleCutoff)]
         );
 
-        const vehicleRegItems = (vehicles || []).map((v) => {
+        vehicleRegItems = (vehicles || []).map((v) => {
             const daysLeft = getDaysLeft(v.registrationExpiry);
             return {
                 id: v.id, code: v.vehicleCode,
@@ -95,7 +100,7 @@ export async function GET() {
             [fmt(vehicleCutoff)]
         );
 
-        const vehicleDocsItems = (vehicleDocs || []).map((d) => {
+        vehicleDocsItems = (vehicleDocs || []).map((d) => {
             const daysLeft = getDaysLeft(d.expiryDate);
             return {
                 id: d.id, code: d.vehicleCode,
@@ -117,7 +122,7 @@ export async function GET() {
             [fmt(operatorCutoff)]
         );
 
-        const opLicenseItems = (operators || []).map((o) => {
+        opLicenseItems = (operators || []).map((o) => {
             const daysLeft = getDaysLeft(o.licenseExpiry);
             return {
                 id: o.id, code: o.operatorCode,
@@ -142,7 +147,7 @@ export async function GET() {
             [fmt(operatorCutoff)]
         );
 
-        const opDocsItems = (operatorDocs || []).map((d) => {
+        opDocsItems = (operatorDocs || []).map((d) => {
             const daysLeft = getDaysLeft(d.expiryDate);
             return {
                 id: d.id, code: d.operatorCode,
@@ -152,6 +157,46 @@ export async function GET() {
                 href: `/operators/${d.operatorId}`, type: "Operator Document",
             };
         });
+        }
+
+        // 5. Upcoming routine maintenance (vehicle due for a maintenance type flagged "isRoutine")
+        if (maintenanceEnabled) {
+            const maintenanceCutoffDays = parseHorizons(notifSettings?.maintenanceReminderThresholds, FALLBACK_DAYS);
+
+            const [maintenanceRows] = await pool.query(
+                `SELECT v.id AS vehicleId, v.vehicleCode,
+                        mt.id AS maintenanceTypeId, mt.name AS maintenanceTypeName, mt.intervalDays,
+                        (SELECT MAX(m2.endDate) FROM \`maintenances\` m2
+                            WHERE m2.vehicleId = v.id AND m2.maintenanceTypeId = mt.id AND m2.status = 'COMPLETED') AS lastCompletedDate,
+                        EXISTS(
+                            SELECT 1 FROM \`maintenances\` m3
+                            WHERE m3.vehicleId = v.id AND m3.maintenanceTypeId = mt.id AND m3.status IN ('SCHEDULED','IN_PROGRESS')
+                        ) AS hasOpenRecord
+                 FROM \`vehicles\` v
+                 CROSS JOIN \`maintenance_types\` mt
+                 WHERE v.status IN ('ACTIVE', 'UNDER_MAINTENANCE')
+                   AND mt.isRoutine = 1
+                   AND mt.isActive = 1
+                   AND mt.intervalDays IS NOT NULL`
+            );
+
+            maintenanceItems = (maintenanceRows || [])
+                .filter((r) => !r.hasOpenRecord && r.lastCompletedDate)
+                .map((r) => {
+                    const nextDue = new Date(r.lastCompletedDate);
+                    nextDue.setDate(nextDue.getDate() + r.intervalDays);
+                    const daysLeft = getDaysLeft(nextDue);
+                    return {
+                        id: `${r.vehicleId}-${r.maintenanceTypeId}`, code: r.vehicleCode,
+                        name: r.maintenanceTypeName, subLabel: r.vehicleCode,
+                        expiry: nextDue, daysLeft, urgency: getUrgency(daysLeft),
+                        href: `/maintenance/add?vehicleId=${r.vehicleId}&maintenanceTypeId=${r.maintenanceTypeId}`,
+                        type: "Upcoming Maintenance",
+                    };
+                })
+                .filter((item) => item.daysLeft <= maintenanceCutoffDays)
+                .sort((a, b) => a.daysLeft - b.daysLeft);
+        }
 
         const buildGroup = (id, label, icon, items) => ({
             id, label, icon, count: items.length,
@@ -164,6 +209,7 @@ export async function GET() {
             buildGroup("vehicle-documents", "Vehicle Documents", "FileText", vehicleDocsItems),
             buildGroup("operator-license", "Operator License", "IdCard", opLicenseItems),
             buildGroup("operator-documents", "Operator Documents", "File", opDocsItems),
+            buildGroup("maintenance-upcoming", "Upcoming Maintenance", "Wrench", maintenanceItems),
         ].filter((g) => g.count > 0);
 
         const totalCount = groups.reduce((s, g) => s + g.count, 0);

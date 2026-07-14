@@ -17,6 +17,7 @@ const CRON_JOB_KEYS = {
     DAILY_TIME_LOGS: "daily_time_logs",
     ASSIGNMENT_AUTO_COMPLETE: "assignment_auto_complete",
     EXPIRY_EMAIL_REMINDERS: "expiry_email_reminders",
+    MAINTENANCE_AUTO_START: "maintenance_auto_start",
 };
 
 const DEFAULT_JOBS = [
@@ -55,6 +56,18 @@ const DEFAULT_JOBS = [
         retryBackoffSeconds: 0,
         runOnMissedWindows: true,
         timeoutSeconds: 300,
+    },
+    {
+        jobKey: CRON_JOB_KEYS.MAINTENANCE_AUTO_START,
+        name: "Maintenance Auto Start",
+        description: "Mark scheduled maintenances whose start date has arrived as IN_PROGRESS and put their vehicle under maintenance.",
+        isEnabled: true,
+        frequencyMinutes: 60,
+        startMinuteOfDay: 0,
+        maxRetries: 1,
+        retryBackoffSeconds: 30,
+        runOnMissedWindows: false,
+        timeoutSeconds: 120,
     },
 ];
 
@@ -98,7 +111,21 @@ export async function readCronJobs() {
         const raw = await fs.readFile(filePath, "utf8");
         const parsed = JSON.parse(raw);
         if (!Array.isArray(parsed)) return [];
-        return parsed.map((job) => normalizeJob(job)).filter(Boolean);
+        const existing = parsed.map((job) => normalizeJob(job)).filter(Boolean);
+
+        // Onboard any job keys added to DEFAULT_JOBS after this file was first
+        // seeded, so a new job becomes active without manual jobs.json edits.
+        const existingKeys = new Set(existing.map((job) => job.jobKey));
+        const missing = DEFAULT_JOBS.filter((job) => !existingKeys.has(job.jobKey))
+            .map((job) => normalizeJob({ ...job, updatedAt: new Date().toISOString() }))
+            .filter(Boolean);
+        if (missing.length > 0) {
+            const merged = [...existing, ...missing];
+            await writeJobsFile(merged);
+            return merged;
+        }
+
+        return existing;
     } catch (err) {
         if (err?.code === "ENOENT") {
             // First-run seed: write the defaults so subsequent reads are fast

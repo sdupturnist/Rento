@@ -7,12 +7,16 @@ import { Forbidden } from "@/app/Components/common/Forbidden";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 export const runtime = "nodejs";
-export default async function AddMaintenancePage() {
+export default async function AddMaintenancePage({ searchParams }) {
     const session = await getSession();
     const canAdd = session ? await verifySessionPermission(session, "Maintenance", "Add") : false;
     if (!canAdd) {
         return <Forbidden module="maintenance" action="add" />;
     }
+
+    const resolvedSearchParams = (await searchParams) || {};
+    const prefillVehicleId = parseInt(resolvedSearchParams.vehicleId) || null;
+    const prefillMaintenanceTypeId = parseInt(resolvedSearchParams.maintenanceTypeId) || null;
 
     // Fetch active vehicles with vehicle type
     const [vehicleRows] = await dbTenant(`
@@ -33,8 +37,14 @@ export default async function AddMaintenancePage() {
         [true]
     );
     const maintenanceTypes = maintenanceTypeRows || [];
+
+    const prefillVehicle = prefillVehicleId ? vehicles.find(v => v.id === prefillVehicleId) : null;
+    const description = prefillVehicle
+        ? `Pre-filled from a routine maintenance reminder for ${prefillVehicle.vehicleCode}.`
+        : "Create a new maintenance record for a vehicle.";
+
     return (<div className="max-w-5xl mx-auto space-y-8">
-            <PageHeader title="Schedule Maintenance" description="Create a new maintenance record for a vehicle."/>
-            <MaintenanceForm vehicles={vehicles} maintenanceTypes={maintenanceTypes}/>
+            <PageHeader title="Schedule Maintenance" description={description}/>
+            <MaintenanceForm vehicles={vehicles} maintenanceTypes={maintenanceTypes} prefill={{ vehicleId: prefillVehicleId, maintenanceTypeId: prefillMaintenanceTypeId }}/>
         </div>);
 }

@@ -137,10 +137,12 @@ export async function POST(request) {
                 ]
             );
             const newId = result.insertId;
-            await tx.execute(
-                `UPDATE \`vehicles\` SET status = 'UNDER_MAINTENANCE', updatedAt = NOW() WHERE id = ?`,
-                [parseInt(vehicleId)]
-            );
+            if (maintenanceStatus === "IN_PROGRESS") {
+                await tx.execute(
+                    `UPDATE \`vehicles\` SET status = 'UNDER_MAINTENANCE', updatedAt = NOW() WHERE id = ?`,
+                    [parseInt(vehicleId)]
+                );
+            }
             return newId;
         });
 

@@ -78,12 +78,25 @@ export async function PUT(request, { params }) {
         if (maintenanceTypeId !== undefined) { fields.push("maintenanceTypeId = ?"); values.push(parseInt(maintenanceTypeId)); }
         if (description !== undefined) { fields.push("description = ?"); values.push(description); }
         if (startDate !== undefined) { fields.push("startDate = ?"); values.push(new Date(startDate)); }
-        fields.push("endDate = ?"); values.push(endDate ? new Date(endDate) : null);
+        // Completing without an explicit end date must still stamp one -- a COMPLETED
+        // record with a NULL endDate is invisible to the routine-maintenance reminder,
+        // which computes the next-due baseline from MAX(endDate) of COMPLETED records.
+        const effectiveEndDate = endDate
+            ? new Date(endDate)
+            : (status === "COMPLETED" ? (existing.endDate || new Date()) : null);
+        fields.push("endDate = ?"); values.push(effectiveEndDate);
         if (amount !== undefined) { fields.push("amount = ?"); values.push(amount ? parseFloat(amount) : null); }
         if (status !== undefined) { fields.push("status = ?"); values.push(status); }
         fields.push("updatedAt = NOW()");
 
         await dbTenant(`UPDATE \`maintenances\` SET ${fields.join(", ")} WHERE id = ?`, [...values, maintenanceId]);
+
+        if (status === "IN_PROGRESS") {
+            await dbTenant(
+                `UPDATE \`vehicles\` SET status = 'UNDER_MAINTENANCE', updatedAt = NOW() WHERE id = ?`,
+                [existing.vehicleId]
+            );
+        }
 
         const [updRows] = await dbTenant(`
             SELECT m.*, v.vehicleCode, v.ownership, mt.name as maintenanceType_name

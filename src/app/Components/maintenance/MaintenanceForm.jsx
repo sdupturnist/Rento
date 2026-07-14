@@ -25,7 +25,7 @@ const maintenanceSchema = z.object({
     status: z.enum(["SCHEDULED", "IN_PROGRESS", "COMPLETED"]).optional(),
 });
 
-export function MaintenanceForm({ initialData, vehicles, maintenanceTypes }) {
+export function MaintenanceForm({ initialData, vehicles, maintenanceTypes, prefill }) {
     const router = useRouter();
     const queryClient = useQueryClient();
     const [loading, setLoading] = useState(false);
@@ -34,13 +34,16 @@ export function MaintenanceForm({ initialData, vehicles, maintenanceTypes }) {
     const form = useForm({
         resolver: zodResolver(maintenanceSchema),
         defaultValues: {
-            vehicleId: initialData?.vehicleId?.toString() || "",
-            maintenanceTypeId: initialData?.maintenanceTypeId?.toString() || "",
+            vehicleId: initialData?.vehicleId?.toString() || prefill?.vehicleId?.toString() || "",
+            maintenanceTypeId: initialData?.maintenanceTypeId?.toString() || prefill?.maintenanceTypeId?.toString() || "",
             description: initialData?.description || "",
             startDate: initialData?.startDate ? new Date(initialData.startDate) : undefined,
             endDate: initialData?.endDate ? new Date(initialData.endDate) : undefined,
             amount: initialData?.amount?.toString() || "",
-            status: initialData?.status || "SCHEDULED",
+            // Only editing (initialData present) exposes the Status field in the UI.
+            // Leaving this undefined on Add lets the server compute status from startDate
+            // instead of silently forcing SCHEDULED regardless of the chosen date.
+            status: initialData?.status || undefined,
         },
     });
 

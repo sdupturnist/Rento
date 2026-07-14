@@ -26,13 +26,22 @@ export async function POST(request) {
         const hasPermission = await verifySessionPermission(session, "Settings", "Edit");
         if (!hasPermission) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
-        const { name, isActive } = await request.json();
+        const { name, isActive, isRoutine, intervalDays } = await request.json();
         if (!name) return NextResponse.json({ message: "Name is required" }, { status: 400 });
 
+        const routine = !!isRoutine;
+        let interval = null;
+        if (routine) {
+            interval = parseInt(intervalDays, 10);
+            if (!Number.isFinite(interval) || interval <= 0) {
+                return NextResponse.json({ message: "Reminder interval (days) is required and must be a positive number for routine maintenance types" }, { status: 400 });
+            }
+        }
+
         const [res] = await dbTenant(`
-            INSERT INTO \`maintenance_types\` (name, isActive, createdAt, updatedAt)
-            VALUES (?, ?, NOW(), NOW())
-        `, [name, isActive !== undefined ? (isActive ? 1 : 0) : 1]);
+            INSERT INTO \`maintenance_types\` (name, isActive, isRoutine, intervalDays, createdAt, updatedAt)
+            VALUES (?, ?, ?, ?, NOW(), NOW())
+        `, [name, isActive !== undefined ? (isActive ? 1 : 0) : 1, routine ? 1 : 0, interval]);
 
         const [rows] = await dbTenant(`SELECT * FROM \`maintenance_types\` WHERE id = ? LIMIT 1`, [res.insertId]);
         await logActivity("CONFIG", res.insertId, "CREATE", `Maintenance type created: ${name}`);

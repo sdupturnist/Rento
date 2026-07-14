@@ -6,6 +6,7 @@ import { DashboardGraphs } from "@/app/Components/dashboard/DashboardGraphs";
 import { ExpiryOverview } from "@/app/Components/dashboard/ExpiryOverview";
 import { ApprovedUninvoicedTimesheets } from "@/app/Components/dashboard/ApprovedUninvoicedTimesheets";
 import { AssignmentsEndingSoon } from "@/app/Components/dashboard/AssignmentsEndingSoon";
+import { UpcomingMaintenanceCard } from "@/app/Components/dashboard/UpcomingMaintenanceCard";
 import { useQuery } from "@tanstack/react-query";
 
 export default function DashboardPage() {
@@ -54,6 +55,7 @@ export default function DashboardPage() {
             <DashboardKPIs metrics={data.kpis} />
 
             <ApprovedUninvoicedTimesheets />
+            <UpcomingMaintenanceCard />
             <AssignmentsEndingSoon data={data.assignmentsEndingSoon} />
 
             <ExpiryOverview />

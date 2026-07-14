@@ -43,6 +43,13 @@ export async function PATCH(request, { params }) {
             [status, endDate, maintenanceId]
         );
 
+        if (status === "IN_PROGRESS") {
+            await dbTenant(
+                `UPDATE \`vehicles\` SET status = 'UNDER_MAINTENANCE', updatedAt = NOW() WHERE id = ?`,
+                [existing.vehicleId]
+            );
+        }
+
         const [updRows] = await dbTenant(`
             SELECT m.*, v.vehicleCode, mt.name as maintenanceType_name
             FROM \`maintenances\` m

@@ -2,7 +2,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { format, isValid } from "date-fns";
-import { Truck, FileText, File, AlertTriangle, RefreshCw, X, ArrowRight, Lock } from "lucide-react";
+import { Truck, FileText, File, Wrench, AlertTriangle, RefreshCw, X, ArrowRight, Lock } from "lucide-react";
 import { cn } from "@/app/lib/utils";
 import Link from "next/link";
 import { Button } from "@/app/Components/ui/button";
@@ -13,6 +13,7 @@ const GROUP_META = {
     "vehicle-documents": { label: "Vehicle Documents", icon: FileText, color: "violet" },
     "operator-license": { label: "Operator License", icon: FileText, color: "amber" },
     "operator-documents": { label: "Operator Documents", icon: File, color: "sky" },
+    "maintenance-upcoming": { label: "Upcoming Maintenance", icon: Wrench, color: "orange" },
 };
 
 const URGENCY_CONFIG = {
@@ -27,6 +28,7 @@ const COLOR_MAP = {
     violet: "bg-violet-100 dark:bg-violet-900/30 text-violet-600 dark:text-violet-300",
     amber: "bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-300",
     sky: "bg-sky-100 dark:bg-sky-900/30 text-sky-600 dark:text-sky-300",
+    orange: "bg-orange-100 dark:bg-orange-900/30 text-orange-600 dark:text-orange-300",
 };
 
 export function ExpiryOverview() {
@@ -42,13 +44,17 @@ export function ExpiryOverview() {
 
     if (loading) return <div className="rounded-2xl border border-slate-200/60 bg-white/50 animate-pulse h-24" />;
 
-    if (!data || data.totalCount === 0) return null;
+    // "Upcoming Maintenance" gets its own dedicated dashboard card (UpcomingMaintenanceCard) —
+    // exclude it here so it isn't shown twice. It still counts toward the notification bell.
+    const groups = (data?.groups || []).filter((g) => g.id !== "maintenance-upcoming");
+    const totalCount = groups.reduce((sum, g) => sum + (g.count || 0), 0);
 
-    const groups = data.groups || [];
+    if (!data || totalCount === 0) return null;
+
     const selectedGroup = selectedGroupId === "all" ? null : groups.find((g) => g.id === selectedGroupId);
 
     const totalUrgent = groups.reduce((sum, g) => sum + (g.urgentCount || 0), 0);
-    const allGroup = { id: "all", count: data.totalCount, urgentCount: totalUrgent, label: "All Alerts" };
+    const allGroup = { id: "all", count: totalCount, urgentCount: totalUrgent, label: "All Alerts" };
     const displayGroups = [allGroup, ...groups];
 
     const detailItems = selectedGroupId === "all" ? groups.flatMap((g) => g.items) : selectedGroup?.items || [];

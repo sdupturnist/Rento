@@ -22,7 +22,7 @@ export function AssignmentsEndingSoon({ data = [] }) {
                 <div className="flex items-center justify-between gap-2">
                     <CardTitle className="text-base sm:text-lg font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
                         <CalendarX className="h-5 w-5 text-rose-500 shrink-0" />
-                        Ending This Week
+                        Assignment Ending This Week
                     </CardTitle>
                     <Button variant="outline" size="sm" asChild className="rounded-lg hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-900/20 border-slate-200 dark:border-slate-700 shrink-0">
                         <Link href="/assignments">View All</Link>
@@ -45,7 +45,7 @@ export function AssignmentsEndingSoon({ data = [] }) {
                             {data.map((a) => (
                                 <div key={a.id} className="p-4 space-y-2 hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors">
                                     <div className="flex items-start justify-between gap-2">
-                                        <Link href={`/assignments/${a.assignmentCode}`} className="font-semibold text-sm text-primary hover:underline">
+                                        <Link href={`/assignments/${a.id}`} className="font-semibold text-sm text-primary hover:underline">
                                             {a.assignmentCode}
                                         </Link>
                                         <DaysRemainingBadge days={a.daysRemaining} />
@@ -80,7 +80,7 @@ export function AssignmentsEndingSoon({ data = [] }) {
                                     {data.map((a) => (
                                         <TableRow key={a.id} className="border-b border-slate-50 dark:border-slate-800 hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors">
                                             <TableCell className="font-semibold text-slate-700 dark:text-slate-200">
-                                                <Link href={`/assignments/${a.assignmentCode}`} className="text-primary hover:underline">
+                                                <Link href={`/assignments/${a.id}`} className="text-primary hover:underline">
                                                     {a.assignmentCode}
                                                 </Link>
                                             </TableCell>
@@ -102,7 +102,7 @@ export function AssignmentsEndingSoon({ data = [] }) {
                                             </TableCell>
                                             <TableCell className="text-right">
                                                 <Button size="xs" variant="ghost" asChild className="h-7 text-xs px-2 rounded-lg text-slate-500 hover:text-slate-800">
-                                                    <Link href={`/assignments/${a.assignmentCode}`} className="flex items-center gap-0.5">
+                                                    <Link href={`/assignments/${a.id}`} className="flex items-center gap-0.5">
                                                         View<ArrowRight className="h-3 w-3" />
                                                     </Link>
                                                 </Button>

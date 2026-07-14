@@ -4,6 +4,8 @@ import { Plus, Trash2, Edit2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/app/Components/ui/button";
 import { Input } from "@/app/Components/ui/input";
+import { Switch } from "@/app/Components/ui/switch";
+import { Label } from "@/app/Components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, } from "@/app/Components/ui/table";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, } from "@/app/Components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription, } from "@/app/Components/ui/dialog";
@@ -15,6 +17,8 @@ export function MaintenanceTypesManager() {
     const [editingType, setEditingType] = useState(null);
     // Form state
     const [name, setName] = useState("");
+    const [isRoutine, setIsRoutine] = useState(false);
+    const [intervalDays, setIntervalDays] = useState("");
     const [submitting, setSubmitting] = useState(false);
     // Delete state
     const [deleteId, setDeleteId] = useState(null);
@@ -37,6 +41,10 @@ export function MaintenanceTypesManager() {
     const handleSubmit = async () => {
         if (!name.trim())
             return;
+        if (isRoutine && (!intervalDays || parseInt(intervalDays, 10) <= 0)) {
+            toast.error("Enter a valid reminder interval (days) for a routine maintenance type");
+            return;
+        }
         setSubmitting(true);
         try {
             const url = editingType
@@ -46,17 +54,20 @@ export function MaintenanceTypesManager() {
             const res = await fetch(url, {
                 method,
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ name }),
+                body: JSON.stringify({ name, isRoutine, intervalDays: isRoutine ? parseInt(intervalDays, 10) : null }),
             });
             if (res.ok) {
                 toast.success(editingType ? "Type updated" : "Type created");
                 setName("");
+                setIsRoutine(false);
+                setIntervalDays("");
                 setEditingType(null);
                 setOpen(false);
                 fetchTypes();
             }
             else {
-                toast.error("Failed to save type");
+                const data = await res.json().catch(() => null);
+                toast.error(data?.message || "Failed to save type");
             }
         }
         catch (error) {
@@ -92,6 +103,8 @@ export function MaintenanceTypesManager() {
     const openEdit = (type) => {
         setEditingType(type);
         setName(type.name);
+        setIsRoutine(!!type.isRoutine);
+        setIntervalDays(type.intervalDays ? String(type.intervalDays) : "");
         setOpen(true);
     };
     return (<div className="space-y-4">
@@ -102,6 +115,8 @@ export function MaintenanceTypesManager() {
             if (!val) {
                 setEditingType(null);
                 setName("");
+                setIsRoutine(false);
+                setIntervalDays("");
             }
         }}>
                     <DialogTrigger asChild>
@@ -116,6 +131,17 @@ export function MaintenanceTypesManager() {
                         </DialogHeader>
                         <div className="space-y-4 py-4">
                             <Input placeholder="Type Name" value={name} onChange={(e) => setName(e.target.value)}/>
+                            <div className="flex items-center justify-between rounded-lg border p-3">
+                                <div className="space-y-0.5">
+                                    <Label className="text-sm">Routine Maintenance</Label>
+                                    <p className="text-xs text-muted-foreground">Any maintenance created with this type is tracked for a recurring reminder.</p>
+                                </div>
+                                <Switch checked={isRoutine} onCheckedChange={setIsRoutine}/>
+                            </div>
+                            {isRoutine && (<div className="space-y-1.5">
+                                    <Label className="text-sm">Reminder Interval (days)</Label>
+                                    <Input type="number" min="1" placeholder="e.g. 90" value={intervalDays} onChange={(e) => setIntervalDays(e.target.value)}/>
+                                </div>)}
                             <Button onClick={handleSubmit} disabled={submitting}>
                                 {submitting ? "Saving..." : "Save"}
                             </Button>
@@ -130,20 +156,26 @@ export function MaintenanceTypesManager() {
                         <TableRow>
                             <TableHead>Name</TableHead>
                             <TableHead>Status</TableHead>
+                            <TableHead>Reminder</TableHead>
                             <TableHead className="w-[100px] text-right">Actions</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
                         {loading ? (<TableRow>
-                                <TableCell colSpan={3} className="text-center py-4">Loading...</TableCell>
+                                <TableCell colSpan={4} className="text-center py-4">Loading...</TableCell>
                             </TableRow>) : types.length === 0 ? (<TableRow>
-                                <TableCell colSpan={3} className="text-center py-4 text-slate-500">No types found</TableCell>
+                                <TableCell colSpan={4} className="text-center py-4 text-slate-500">No types found</TableCell>
                             </TableRow>) : (types.map((type) => (<TableRow key={type.id}>
                                     <TableCell className="font-medium">{type.name}</TableCell>
                                     <TableCell>
                                         <Badge variant={type.isActive ? "default" : "secondary"}>
                                             {type.isActive ? "Active" : "Inactive"}
                                         </Badge>
+                                    </TableCell>
+                                    <TableCell>
+                                        {type.isRoutine
+                                            ? <Badge variant="outline" className="text-indigo-600 border-indigo-200">Every {type.intervalDays}d</Badge>
+                                            : <span className="text-xs text-slate-400">One-off</span>}
                                     </TableCell>
                                     <TableCell className="text-right">
                                         <div className="flex justify-end gap-2">

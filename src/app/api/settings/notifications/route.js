@@ -14,6 +14,8 @@ const notificationSettingsSchema = z.object({
     expiryReminderRecipients: z.array(z.string().email()).optional().default([]),
     expiryReminderFrequency: z.enum(["DAILY", "WEEKLY"]).default("DAILY"),
     expiryReminderSendTime: z.string().default("08:00"),
+    enableMaintenanceReminders: z.coerce.boolean().default(true),
+    maintenanceReminderThresholds: z.array(z.number()).default([7, 14, 30]),
 });
 
 function transformRow(settings, emailRemindersEnabled = true) {
@@ -33,6 +35,10 @@ function transformRow(settings, emailRemindersEnabled = true) {
         expiryReminderRecipients: typeof settings.expiryReminderRecipients === 'string'
             ? JSON.parse(settings.expiryReminderRecipients)
             : settings.expiryReminderRecipients || defaults.expiryReminderRecipients,
+        enableMaintenanceReminders: !!(settings.enableMaintenanceReminders ?? defaults.enableMaintenanceReminders),
+        maintenanceReminderThresholds: typeof settings.maintenanceReminderThresholds === 'string'
+            ? JSON.parse(settings.maintenanceReminderThresholds)
+            : settings.maintenanceReminderThresholds || defaults.maintenanceReminderThresholds,
     };
 }
 
@@ -46,6 +52,8 @@ const defaults = {
     expiryReminderRecipients: [],
     expiryReminderFrequency: "DAILY",
     expiryReminderSendTime: "08:00",
+    enableMaintenanceReminders: true,
+    maintenanceReminderThresholds: [7, 14, 30],
 };
 
 export async function GET() {
@@ -62,13 +70,13 @@ export async function GET() {
                     sendInvoiceToCustomer, attachTimesheetWithInvoice,
                     enableExpiryNotifications, vehicleExpiryThresholds, operatorExpiryThresholds,
                     enableExpiryEmailReminders, expiryReminderRecipients, expiryReminderFrequency,
-                    expiryReminderSendTime, updatedAt
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())
+                    expiryReminderSendTime, enableMaintenanceReminders, maintenanceReminderThresholds, updatedAt
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
             `, [
                 defaults.sendInvoiceToCustomer ? 1 : 0, defaults.attachTimesheetWithInvoice ? 1 : 0,
                 defaults.enableExpiryNotifications ? 1 : 0, JSON.stringify(defaults.vehicleExpiryThresholds), JSON.stringify(defaults.operatorExpiryThresholds),
                 defaults.enableExpiryEmailReminders ? 1 : 0, JSON.stringify(defaults.expiryReminderRecipients), defaults.expiryReminderFrequency,
-                defaults.expiryReminderSendTime
+                defaults.expiryReminderSendTime, defaults.enableMaintenanceReminders ? 1 : 0, JSON.stringify(defaults.maintenanceReminderThresholds)
             ]);
             const [newRows] = await dbTenant("SELECT * FROM `notification_settings` WHERE id = ?", [res.insertId]);
             settings = newRows[0];
@@ -100,13 +108,13 @@ export async function POST(request) {
                     sendInvoiceToCustomer = ?, attachTimesheetWithInvoice = ?,
                     enableExpiryNotifications = ?, vehicleExpiryThresholds = ?, operatorExpiryThresholds = ?,
                     enableExpiryEmailReminders = ?, expiryReminderRecipients = ?, expiryReminderFrequency = ?,
-                    expiryReminderSendTime = ?, updatedAt = NOW()
+                    expiryReminderSendTime = ?, enableMaintenanceReminders = ?, maintenanceReminderThresholds = ?, updatedAt = NOW()
                 WHERE id = ?
             `, [
                 data.sendInvoiceToCustomer ? 1 : 0, data.attachTimesheetWithInvoice ? 1 : 0,
                 data.enableExpiryNotifications ? 1 : 0, JSON.stringify(data.vehicleExpiryThresholds), JSON.stringify(data.operatorExpiryThresholds),
                 data.enableExpiryEmailReminders ? 1 : 0, JSON.stringify(data.expiryReminderRecipients), data.expiryReminderFrequency,
-                data.expiryReminderSendTime, existing.id
+                data.expiryReminderSendTime, data.enableMaintenanceReminders ? 1 : 0, JSON.stringify(data.maintenanceReminderThresholds), existing.id
             ]);
         } else {
             await dbTenant(`
@@ -114,13 +122,13 @@ export async function POST(request) {
                     sendInvoiceToCustomer, attachTimesheetWithInvoice,
                     enableExpiryNotifications, vehicleExpiryThresholds, operatorExpiryThresholds,
                     enableExpiryEmailReminders, expiryReminderRecipients, expiryReminderFrequency,
-                    expiryReminderSendTime, updatedAt
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())
+                    expiryReminderSendTime, enableMaintenanceReminders, maintenanceReminderThresholds, updatedAt
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
             `, [
                 data.sendInvoiceToCustomer ? 1 : 0, data.attachTimesheetWithInvoice ? 1 : 0,
                 data.enableExpiryNotifications ? 1 : 0, JSON.stringify(data.vehicleExpiryThresholds), JSON.stringify(data.operatorExpiryThresholds),
                 data.enableExpiryEmailReminders ? 1 : 0, JSON.stringify(data.expiryReminderRecipients), data.expiryReminderFrequency,
-                data.expiryReminderSendTime
+                data.expiryReminderSendTime, data.enableMaintenanceReminders ? 1 : 0, JSON.stringify(data.maintenanceReminderThresholds)
             ]);
         }
 

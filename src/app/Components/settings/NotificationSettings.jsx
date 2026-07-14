@@ -31,6 +31,8 @@ const notificationSettingsSchema = z.object({
     expiryReminderRecipients: z.array(z.string().email("Invalid email format").min(1, "Email cannot be empty")).optional(),
     expiryReminderFrequency: z.string().optional(),
     expiryReminderSendTime: z.string().optional(),
+    enableMaintenanceReminders: z.coerce.boolean().optional(),
+    maintenanceReminderThresholds: z.array(z.coerce.number()).optional(),
 });
 export function NotificationSettings({ onDirtyStateChange }) {
     const [loading, setLoading] = useState(true);
@@ -50,11 +52,14 @@ export function NotificationSettings({ onDirtyStateChange }) {
             expiryReminderRecipients: [],
             expiryReminderFrequency: "DAILY",
             expiryReminderSendTime: "08:00",
+            enableMaintenanceReminders: true,
+            maintenanceReminderThresholds: [7, 14, 30],
         },
     });
     const { isDirty } = form.formState;
     const enableExpiryNotifications = form.watch("enableExpiryNotifications");
     const enableExpiryEmailReminders = form.watch("enableExpiryEmailReminders");
+    const enableMaintenanceReminders = form.watch("enableMaintenanceReminders");
     useEffect(() => {
         if (onDirtyStateChange)
             onDirtyStateChange(isDirty);
@@ -71,6 +76,8 @@ export function NotificationSettings({ onDirtyStateChange }) {
                     expiryReminderRecipients: Array.isArray(data.expiryReminderRecipients) ? data.expiryReminderRecipients : [],
                     expiryReminderFrequency: data.expiryReminderFrequency || "DAILY",
                     expiryReminderSendTime: data.expiryReminderSendTime || "08:00",
+                    enableMaintenanceReminders: data.enableMaintenanceReminders ?? true,
+                    maintenanceReminderThresholds: Array.isArray(data.maintenanceReminderThresholds) ? data.maintenanceReminderThresholds : [7, 14, 30],
                 };
                 form.reset(safeData);
                 setLoading(false);
@@ -220,6 +227,64 @@ export function NotificationSettings({ onDirtyStateChange }) {
                                                 key={item.value}
                                                 control={form.control}
                                                 name="operatorExpiryThresholds"
+                                                render={({ field }) => {
+                                                    return (
+                                                        <FormItem key={item.value} className="flex flex-row items-start space-x-3 space-y-0 mb-3 ml-2">
+                                                            <FormControl>
+                                                                <Checkbox
+                                                                    checked={field.value?.includes(item.value)}
+                                                                    onCheckedChange={(checked) => {
+                                                                        return checked
+                                                                            ? field.onChange([...(field.value || []), item.value])
+                                                                            : field.onChange(field.value?.filter((value) => value !== item.value))
+                                                                    }}
+                                                                />
+                                                            </FormControl>
+                                                            <FormLabel className="text-sm font-normal cursor-pointer leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">{item.label}</FormLabel>
+                                                        </FormItem>
+                                                    )
+                                                }}
+                                            />
+                                        ))}
+                                    </FormItem>
+                                )} />
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="space-y-4 pt-4 border-t">
+                        <div className="mb-4">
+                            <h3 className="text-lg font-medium tracking-tight">Routine Maintenance Reminders</h3>
+                            <p className="text-sm text-muted-foreground">Control dashboard/bell alerts for vehicles due for a routine maintenance type (configured in Master Config → Maintenance Types).</p>
+                        </div>
+                        <FormField control={form.control} name="enableMaintenanceReminders" render={({ field }) => (
+                            <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4 shadow-sm bg-slate-50/50 dark:bg-slate-900/10">
+                                <div className="space-y-0.5">
+                                    <FormLabel className="text-base">Enable Routine Maintenance Reminders</FormLabel>
+                                    <FormDescription>Remind when a vehicle is due for a maintenance type marked "Routine".</FormDescription>
+                                </div>
+                                <FormControl>
+                                    <Switch checked={field.value} onCheckedChange={field.onChange} />
+                                </FormControl>
+                            </FormItem>
+                        )} />
+
+                        {enableMaintenanceReminders && (
+                            <div className="grid grid-cols-1 gap-6 p-6 border rounded-lg bg-slate-50/30 dark:bg-slate-900/30 transition-all">
+                                <FormField control={form.control} name="maintenanceReminderThresholds" render={() => (
+                                    <FormItem>
+                                        <div className="mb-4">
+                                            <FormLabel className="text-base flex items-center gap-2">
+                                                <div className="w-2 h-2 rounded-full bg-orange-500"></div>
+                                                Reminder Window
+                                            </FormLabel>
+                                            <FormDescription>How far ahead of the next-due date to start alerting.</FormDescription>
+                                        </div>
+                                        {EXPIRY_OPTIONS.map((item) => (
+                                            <FormField
+                                                key={item.value}
+                                                control={form.control}
+                                                name="maintenanceReminderThresholds"
                                                 render={({ field }) => {
                                                     return (
                                                         <FormItem key={item.value} className="flex flex-row items-start space-x-3 space-y-0 mb-3 ml-2">
