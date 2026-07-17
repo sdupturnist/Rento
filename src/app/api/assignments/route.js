@@ -168,11 +168,26 @@ export async function GET(request) {
             }
         }
 
+        // Vehicle count includes vehicles deployed inside DETOUR blocks too, so it's computed
+        // from all blocks (not just the top-level ones loaded above for the block list).
+        const vehicleIdsByAssignment = {};
+        if (assignmentIds.length > 0) {
+            const vPlaceholders = assignmentIds.map(() => "?").join(",");
+            const [vehicleBlockRows] = await dbTenant(
+                `SELECT assignmentId, vehicleId FROM \`assignment_blocks\` WHERE assignmentId IN (${vPlaceholders}) AND blockType = 'VEHICLE' AND vehicleId IS NOT NULL`,
+                assignmentIds
+            );
+            for (const row of vehicleBlockRows || []) {
+                (vehicleIdsByAssignment[row.assignmentId] ||= new Set()).add(row.vehicleId);
+            }
+        }
+
         const enriched = (assignments || []).map((a) => ({
             ...a,
             customer: a.customerId ? { companyName: a.customer_companyName } : null,
             project: a.projectId ? { name: a.project_name } : null,
             blocks: (blocksByAssignment[a.id] || []).map(enrichBlock),
+            totalVehicles: vehicleIdsByAssignment[a.id]?.size ?? 0,
         }));
 
         // Compute per-assignment DTL-vs-timesheet coverage — powers the "timesheet coverage" ring
@@ -285,10 +300,6 @@ export async function POST(request) {
             }
         }
 
-        // Availability and required field validations before transaction
-        const { validateAssignmentBlocks } = await import("@/app/lib/availability");
-        await validateAssignmentBlocks(parsed.blocks);
-
         // Validate all block dates fall within assignment date range
         for (const block of parsed.blocks) {
             if (block.startDate < parsed.startDate || block.endDate > parsed.endDate) {
@@ -299,7 +310,15 @@ export async function POST(request) {
             }
         }
 
+        const { validateAssignmentBlocks, lockAssignmentResources } = await import("@/app/lib/availability");
+
         const assignmentId = await withTenantTransaction(async (tx) => {
+            // Lock resource rows first, then validate availability — both must run
+            // inside this transaction so concurrent bookings can't double-allocate
+            // the same vehicle/operator/material/labour on the same date (TOCTOU).
+            await lockAssignmentResources(tx, parsed.blocks);
+            await validateAssignmentBlocks(parsed.blocks);
+
             const { code } = await reserveSequentialCode(tx, {
                 tableName: "assignment_settings",
                 createSql: "INSERT INTO `assignment_settings` (codePrefix, codeStartingNumber, codePadding, updatedAt) VALUES (?, ?, ?, NOW())",

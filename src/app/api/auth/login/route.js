@@ -108,6 +108,14 @@ export async function POST(request) {
             return NextResponse.json({ message: "Invalid credentials" }, { status: 401 });
         }
 
+        if (user.status && user.status !== "ACTIVE") {
+            await logAuth("LOGIN_BLOCKED_INACTIVE", `Inactive/suspended account login attempt: ${email} from ${ip}`, user.id, email);
+            return NextResponse.json(
+                { message: "Your account is not active. Contact your administrator." },
+                { status: 403 }
+            );
+        }
+
         await dbTenant(
             `UPDATE \`users\` SET failedLoginCount = 0, lastFailedLoginAt = NULL,
              lockedAt = NULL, lockedReason = NULL, lastLogin = NOW() WHERE id = ?`,

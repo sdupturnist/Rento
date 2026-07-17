@@ -8,6 +8,7 @@ import { reserveSequentialCode } from "@/app/lib/sequential-code";
 import { buildDTLQuery, aggregateLogsIntoLines, insertTimesheetLines } from "@/app/lib/timesheet-helpers";
 import { ensureTimesheetSettingsColumns } from "@/app/lib/timesheet-settings-schema";
 import { ensureTimesheetColumns } from "@/app/lib/timesheet-schema";
+import { ensureDailyTimeLogColumns } from "@/app/lib/daily-time-log-columns";
 import { AppError } from "@/app/lib/errors";
 
 export async function POST(request) {
@@ -133,6 +134,7 @@ export async function POST(request) {
 
         await ensureTimesheetSettingsColumns();
         await ensureTimesheetColumns();
+        await ensureDailyTimeLogColumns();
         const [[tsSettings]] = await dbTenant("SELECT defaultIncludeVehicleDetailsInPdf, defaultIncludeOperatorInPdf FROM `timesheet_settings` LIMIT 1");
         const defaultIncludeVehicleDetailsInPdf = tsSettings?.defaultIncludeVehicleDetailsInPdf ? 1 : 0;
         const defaultIncludeOperatorInPdf = tsSettings?.defaultIncludeOperatorInPdf ? 1 : 0;
@@ -141,7 +143,7 @@ export async function POST(request) {
         const resultId = await withTenantTransaction(async (tx) => {
             const { code } = await reserveSequentialCode(tx, {
                 tableName: "timesheet_settings",
-                createSql: "INSERT INTO `timesheet_settings` (codePrefix, startingNumber, numberPadding, createdAt, updatedAt) VALUES (?, ?, ?, NOW(), NOW())",
+                createSql: "INSERT INTO `timesheet_settings` (codePrefix, startingNumber, numberPadding, updatedAt) VALUES (?, ?, ?, NOW())",
                 createParams: ["TS", 1, 5],
                 prefixField: "codePrefix",
                 numberField: "startingNumber",

@@ -20,8 +20,24 @@ export async function proxy(request) {
         return NextResponse.next();
     }
 
-    // Allow all API routes to pass through unauthenticated (each route handles its own auth)
+    // Allow all API routes to pass through unauthenticated (each route handles its own auth),
+    // but block writes from a user who is required to change their password first — the
+    // frontend blocking modal is UI-only and does not stop direct API calls.
     if (path.startsWith("/api")) {
+        const forcePasswordChangeApiAllowlist = [
+            "/api/profile/password",
+            "/api/auth/logout",
+        ];
+        if (request.method !== "GET" && !forcePasswordChangeApiAllowlist.includes(path)) {
+            const apiToken = request.cookies.get("session")?.value;
+            const apiVerifiedToken = apiToken ? await verifyToken(apiToken) : null;
+            if (apiVerifiedToken?.forcePasswordChange) {
+                return NextResponse.json(
+                    { message: "You must change your password before performing this action." },
+                    { status: 403 }
+                );
+            }
+        }
         return NextResponse.next();
     }
 

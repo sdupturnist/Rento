@@ -1,12 +1,15 @@
 import { NextResponse } from "next/server";
 import { dbTenant } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
+import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 
 export async function GET() {
     try {
         const session = await getSession();
         if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+        const canView = await verifySessionPermission(session, "Settings", "View");
+        if (!canView) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
         const [rows] = await dbTenant("SELECT * FROM `operator_code_rules` LIMIT 1");
         const rule = rows?.[0];
@@ -30,6 +33,8 @@ export async function POST(req) {
     try {
         const session = await getSession();
         if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+        const canEdit = await verifySessionPermission(session, "Settings", "Edit");
+        if (!canEdit) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
         const data = await req.json();
 
         const [rows] = await dbTenant("SELECT id FROM `operator_code_rules` LIMIT 1");

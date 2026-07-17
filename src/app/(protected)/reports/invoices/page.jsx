@@ -60,7 +60,7 @@ export default function InvoicesReportPage() {
             const data = await res.json();
             const mapped = (data.invoices || []).map((inv) => ({
                 ...inv,
-                invoiceDate: inv.invoiceDate ? new Date(inv.invoiceDate).toISOString() : null,
+                invoiceDate: inv.date ? new Date(inv.date).toISOString() : null,
                 subtotal: Number(inv.subtotal || 0),
                 vatAmount: Number(inv.vatAmount || 0),
                 total: Number(inv.total || inv.grandTotal || 0),

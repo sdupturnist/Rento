@@ -113,6 +113,6 @@ export async function GET() {
         });
     } catch (error) {
         console.error("Error fetching permissions:", error);
-        return NextResponse.json({ message: "Error fetching permissions", details: error?.message }, { status: 500 });
+        return NextResponse.json({ message: "Error fetching permissions" }, { status: 500 });
     }
 }

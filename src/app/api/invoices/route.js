@@ -368,7 +368,7 @@ export async function POST(request) {
             const { reserveSequentialCode } = await import("@/app/lib/sequential-code");
             const { code: invoiceNumber } = await reserveSequentialCode(tx, {
                 tableName: "invoice_settings",
-                createSql: "INSERT INTO `invoice_settings` (codePrefix, startingNumber, numberPadding, createdAt, updatedAt) VALUES (?, ?, ?, NOW(), NOW())",
+                createSql: "INSERT INTO `invoice_settings` (codePrefix, startingNumber, numberPadding, updatedAt) VALUES (?, ?, ?, NOW())",
                 createParams: ["INV", 1, 5],
                 prefixField: "codePrefix", numberField: "startingNumber", paddingField: "numberPadding", separator: "-",
                 entityTableName: "invoices",
@@ -394,7 +394,10 @@ export async function POST(request) {
                 lpoAttachmentPath !== undefined ? (lpoAttachmentPath || null) : (timesheet.lpoAttachmentPath || null),
                 lpoAttachmentName !== undefined ? (lpoAttachmentName || null) : (timesheet.lpoAttachmentName || null),
                 Number(adjustmentAmount || 0), adjustmentNote || null,
-                attachmentPath || null, attachmentName || null, isSignedTimesheet ? 1 : 0, signatureDate ? new Date(signatureDate) : null,
+                attachmentPath !== undefined ? (attachmentPath || null) : (timesheet.attachmentPath || null),
+                attachmentName !== undefined ? (attachmentName || null) : (timesheet.attachmentName || null),
+                isSignedTimesheet !== undefined ? (isSignedTimesheet ? 1 : 0) : (timesheet.isSignedTimesheet ? 1 : 0),
+                signatureDate !== undefined ? (signatureDate ? new Date(signatureDate) : null) : (timesheet.signatureDate || null),
                 terms || null, resolvedShowOperatorInPdf ? 1 : 0, resolvedGroupDetourInPdf ? 1 : 0,
             ]);
 

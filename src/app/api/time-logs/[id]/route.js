@@ -5,6 +5,7 @@ import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { toLocalDateStr } from "@/app/lib/date-utils";
+import { findBlockingTimesheet } from "@/app/lib/timesheet-helpers";
 
 const timeLogUpdateSchema = z.object({
     date: z.coerce.date().optional(),
@@ -88,6 +89,14 @@ export async function PUT(request, { params }) {
         if (!existing || existing.length === 0)
             return NextResponse.json({ message: "Time log not found" }, { status: 404 });
         const existingLog = existing[0];
+
+        const blockingTimesheet = await findBlockingTimesheet(existingLog);
+        if (blockingTimesheet) {
+            return NextResponse.json(
+                { message: `Cannot edit — this log is part of ${blockingTimesheet.status === "INVOICED" ? "an invoiced" : "an approved"} timesheet (${blockingTimesheet.timesheetCode}).` },
+                { status: 403 }
+            );
+        }
 
         const blockType = existingLog.blockType || existingLog.block_blockType || "VEHICLE";
         const isQtyBased = blockType === "MATERIAL" || blockType === "LABOUR";
@@ -188,6 +197,18 @@ export async function DELETE(request, { params }) {
 
     const id = parseInt((await params).id);
     try {
+        const [existing] = await dbTenant(`SELECT * FROM \`daily_time_logs\` WHERE id = ? LIMIT 1`, [id]);
+        if (!existing || existing.length === 0)
+            return NextResponse.json({ message: "Time log not found" }, { status: 404 });
+
+        const blockingTimesheet = await findBlockingTimesheet(existing[0]);
+        if (blockingTimesheet) {
+            return NextResponse.json(
+                { message: `Cannot delete — this log is part of ${blockingTimesheet.status === "INVOICED" ? "an invoiced" : "an approved"} timesheet (${blockingTimesheet.timesheetCode}).` },
+                { status: 403 }
+            );
+        }
+
         await dbTenant(`DELETE FROM \`daily_time_logs\` WHERE id = ?`, [id]);
         await logActivity("DAILYTIMELOG", id, "DELETE", `Time log deleted ID: ${id}`);
         return NextResponse.json({ message: "Time log deleted successfully" });

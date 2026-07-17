@@ -4,6 +4,7 @@ import { verifySession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { buildDTLQuery, aggregateLogsIntoLines, insertTimesheetLines } from "@/app/lib/timesheet-helpers";
+import { ensureDailyTimeLogColumns } from "@/app/lib/daily-time-log-columns";
 
 export async function POST(request, props) {
     const params = await props.params;
@@ -12,6 +13,8 @@ export async function POST(request, props) {
     if (!session || !canRegenerate) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
     try {
+        await ensureDailyTimeLogColumns();
+
         const id = parseInt(params.id);
         const [tsRows] = await dbTenant("SELECT * FROM `timesheets` WHERE id = ?", [id]);
         const timesheet = tsRows?.[0];

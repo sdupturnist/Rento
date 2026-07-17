@@ -41,6 +41,10 @@ export async function getSession() {
     const session = await verifyToken(sessionToken);
     if (!session) return null;
 
+    // Reject special-purpose tokens (e.g. password-reset) minted with the same
+    // JWT_SECRET from being used as a normal login session.
+    if (session.type) return null;
+
     return session;
 }
 

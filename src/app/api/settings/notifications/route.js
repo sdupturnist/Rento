@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { dbTenant } from "@/app/lib/db";
 import { z } from "zod";
 import { getSession } from "@/app/lib/auth";
+import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 
 const notificationSettingsSchema = z.object({
@@ -60,6 +61,8 @@ export async function GET() {
     try {
         const session = await getSession();
         if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+        const canView = await verifySessionPermission(session, "Settings", "View");
+        if (!canView) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
         const [rows] = await dbTenant("SELECT * FROM `notification_settings` LIMIT 1");
         let settings = rows?.[0];
@@ -85,13 +88,15 @@ export async function GET() {
         return NextResponse.json(transformRow(settings, true));
     } catch (error) {
         console.error("Error loading notification settings:", error);
-        return NextResponse.json({ message: "Error loading settings", error: String(error) }, { status: 500 });
+        return NextResponse.json({ message: "Error loading settings" }, { status: 500 });
     }
 }
 
 export async function POST(request) {
     const session = await getSession();
     if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+    const canEdit = await verifySessionPermission(session, "Settings", "Edit");
+    if (!canEdit) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
     try {
         const body = await request.json();
@@ -138,6 +143,6 @@ export async function POST(request) {
     } catch (error) {
         console.error("Error saving notification settings:", error);
         if (error instanceof z.ZodError) return NextResponse.json({ message: "Invalid input", errors: error.errors }, { status: 400 });
-        return NextResponse.json({ message: "Error saving settings", error: String(error) }, { status: 500 });
+        return NextResponse.json({ message: "Error saving settings" }, { status: 500 });
     }
 }

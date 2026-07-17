@@ -266,16 +266,20 @@ export async function PUT(request, { params }) {
             }
         }
 
-        // Availability and required field validations before transaction
-        const { validateAssignmentBlocks } = await import("@/app/lib/availability");
-        await validateAssignmentBlocks(data.blocks, id);
-
         // Collect all incoming top-level block IDs (exclude DETOUR children which are re-created)
         const existingTopLevelIds = existingBlocks.filter(b => !b.detourBlockId).map(b => b.id);
         const incomingTopLevelIds = data.blocks.map(b => b.id).filter(Boolean);
         const blocksToDelete = existingTopLevelIds.filter(bid => !incomingTopLevelIds.includes(bid));
 
+        const { validateAssignmentBlocks, lockAssignmentResources } = await import("@/app/lib/availability");
+
         await withTenantTransaction(async (tx) => {
+            // Lock resource rows first, then validate availability — both must run
+            // inside this transaction so concurrent bookings can't double-allocate
+            // the same vehicle/operator/material/labour on the same date (TOCTOU).
+            await lockAssignmentResources(tx, data.blocks);
+            await validateAssignmentBlocks(data.blocks, id);
+
             // Delete removed top-level blocks and all their children
             for (const blockId of blocksToDelete) {
                 // Delete children first

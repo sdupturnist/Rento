@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { dbTenant } from "@/app/lib/db";
 export const dynamic = "force-dynamic";
 import { getSession } from "@/app/lib/auth";
+import { verifySessionPermission } from "@/app/lib/permissions";
 import { hash } from "bcryptjs";
 import { z } from "zod";
 import { getTenantSecuritySettings, validatePasswordAgainstSettings } from "@/app/lib/security-settings";
@@ -23,6 +24,10 @@ export async function GET(request, props) {
         const session = await getSession();
         if (!session) {
             return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+        }
+        const canView = await verifySessionPermission(session, "Users & Roles", "View");
+        if (!canView) {
+            return NextResponse.json({ message: "Forbidden" }, { status: 403 });
         }
         const userId = parseInt(params.id);
 
@@ -63,6 +68,10 @@ export async function PUT(request, props) {
         const session = await getSession();
         if (!session) {
             return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+        }
+        const canEdit = await verifySessionPermission(session, "Users & Roles", "Edit");
+        if (!canEdit) {
+            return NextResponse.json({ message: "Forbidden" }, { status: 403 });
         }
         const body = await request.json();
         const validatedData = updateUserSchema.parse(body);
@@ -197,6 +206,10 @@ export async function DELETE(request, props) {
         const session = await getSession();
         if (!session) {
             return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+        }
+        const canDelete = await verifySessionPermission(session, "Users & Roles", "Delete");
+        if (!canDelete) {
+            return NextResponse.json({ message: "Forbidden" }, { status: 403 });
         }
         const userId = parseInt(params.id);
 

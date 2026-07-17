@@ -4,6 +4,7 @@ import path from "path";
 import { headers } from "next/headers";
 import mysql from "mysql2/promise";
 import { getSession } from "@/app/lib/auth";
+import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { getDbScope, getScopedDir } from "@/app/lib/file-storage";
 import { getTenantDbConfig } from "@/app/lib/db-config";
@@ -16,6 +17,13 @@ export async function POST(req) {
     try {
         const session = await getSession();
         if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+        // A full tenant DB restore is the most destructive operation in the system.
+        // Restrict to users with explicit Settings:Edit (i.e. tenant admins), matching backup's gate.
+        const canRestore = await verifySessionPermission(session, "Settings", "Edit");
+        if (!canRestore) {
+            return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+        }
 
         const reqHeaders = await headers();
         const subdomain = reqHeaders.get("x-subdomain") || "rento";

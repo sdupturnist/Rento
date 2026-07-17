@@ -161,7 +161,7 @@ export async function PATCH(request, props) {
         await ensureTimesheetColumns();
         const id = parseInt(params.id);
         const body = await request.json();
-        const { status, action, approvalNote, approvedAt, notes, viewMode, includeVehicleDetailsInPdf, includeOperatorInPdf } = body;
+        const { status, action, approvalNote, approvedAt, notes, viewMode, includeVehicleDetailsInPdf, includeOperatorInPdf, isSignedTimesheet, signatureDate, attachmentPath, attachmentName } = body;
 
         let permissionAction = "Edit";
         if (action === "approve" || action === "unapprove") {
@@ -184,14 +184,22 @@ export async function PATCH(request, props) {
         if (action === "approve") {
             await dbTenant(`
                 UPDATE \`timesheets\` SET
-                    approvedAt = ?, approvedBy = ?, approvalNote = ?, updatedAt = NOW()
+                    approvedAt = ?, approvedBy = ?, approvalNote = ?,
+                    isSignedTimesheet = ?, signatureDate = ?, attachmentPath = ?, attachmentName = ?,
+                    updatedAt = NOW()
                 WHERE id = ?
-            `, [approvedAt ? new Date(approvedAt) : new Date(), Number(session.userId), approvalNote || null, id]);
+            `, [
+                approvedAt ? new Date(approvedAt) : new Date(), Number(session.userId), approvalNote || null,
+                isSignedTimesheet ? 1 : 0, signatureDate ? new Date(signatureDate) : null, attachmentPath || null, attachmentName || null,
+                id,
+            ]);
             await logActivity("Timesheet", id, "APPROVE", `Timesheet approved by user ${session.userId}. Note: ${approvalNote || "None"}`);
         } else if (action === "unapprove") {
             await dbTenant(`
                 UPDATE \`timesheets\` SET
-                    approvedAt = NULL, approvedBy = NULL, approvalNote = NULL, updatedAt = NOW()
+                    approvedAt = NULL, approvedBy = NULL, approvalNote = NULL,
+                    isSignedTimesheet = 0, signatureDate = NULL, attachmentPath = NULL, attachmentName = NULL,
+                    updatedAt = NOW()
                 WHERE id = ?
             `, [id]);
             await logActivity("Timesheet", id, "UNAPPROVE", `Timesheet approval removed by user ${session.userId}.`);

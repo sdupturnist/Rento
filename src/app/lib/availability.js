@@ -240,9 +240,57 @@ export async function getAvailableOperators(startDate, endDate) {
     return allOperators.filter(o => !unavailableIds.has(o.id));
 }
 
+/**
+ * Locks the vehicle/operator/material/labour rows referenced by `blocks` inside
+ * transaction `tx` (SELECT ... FOR UPDATE), in a fixed id order to avoid deadlocks.
+ *
+ * Must be called BEFORE `validateAssignmentBlocks` inside the same DB transaction
+ * that performs the resulting INSERT/UPDATE. Availability checks otherwise run as
+ * plain (non-locking) reads against the ambient pool: two concurrent requests can
+ * both see a resource as "available" before either commits, double-booking it
+ * (TOCTOU). Locking these rows first serializes concurrent create/update requests
+ * per resource, so by the time this transaction reads availability, any
+ * conflicting booking made by a request that got here first is already committed
+ * and visible.
+ */
+export async function lockAssignmentResources(tx, blocks) {
+    const vehicleIds = new Set();
+    const operatorIds = new Set();
+    const materialIds = new Set();
+    const labourIds = new Set();
+
+    const collect = (b) => {
+        if (!b) return;
+        if (b.vehicleId) vehicleIds.add(Number(b.vehicleId));
+        if (b.operatorId) operatorIds.add(Number(b.operatorId));
+        if (b.materialId) materialIds.add(Number(b.materialId));
+        if (b.labourTypeId) labourIds.add(Number(b.labourTypeId));
+    };
+
+    for (const block of blocks || []) {
+        collect(block);
+        for (const child of block.detourChildren || []) collect(child);
+    }
+
+    const lockRows = async (table, ids) => {
+        if (ids.size === 0) return;
+        const sorted = [...ids].sort((a, b) => a - b);
+        await tx.execute(
+            `SELECT id FROM \`${table}\` WHERE id IN (${sorted.map(() => "?").join(",")}) ORDER BY id FOR UPDATE`,
+            sorted
+        );
+    };
+
+    await lockRows("vehicles", vehicleIds);
+    await lockRows("operators", operatorIds);
+    await lockRows("materials", materialIds);
+    await lockRows("labours", labourIds);
+}
+
 export async function validateAssignmentBlocks(blocks, excludeAssignmentId = null) {
     const weekendNumbers = await getWeekendNumbers();
     const allocations = [];
+    const quantityAllocations = [];
 
     // Collect all allocations and check required fields
     for (let blockIndex = 0; blockIndex < blocks.length; blockIndex++) {
@@ -305,10 +353,26 @@ export async function validateAssignmentBlocks(blocks, excludeAssignmentId = nul
                     if (!child.materialId) {
                         throw new AppError(`Resource selection is required: Detour Service #${blockIndex + 1} slot #${childIndex + 1} (Material) has no material selected.`, 400);
                     }
+                    if (!isInactiveBlock) quantityAllocations.push({
+                        type: "MATERIAL",
+                        id: Number(child.materialId),
+                        startDate: block.startDate,
+                        endDate: block.endDate,
+                        quantity: Number(child.quantity) || 0,
+                        source: `Detour Service #${blockIndex + 1} -> Material Slot #${childIndex + 1}`
+                    });
                 } else if (childType === "LABOUR") {
                     if (!child.labourTypeId) {
                         throw new AppError(`Resource selection is required: Detour Service #${blockIndex + 1} slot #${childIndex + 1} (Labour) has no labour type selected.`, 400);
                     }
+                    if (!isInactiveBlock) quantityAllocations.push({
+                        type: "LABOUR",
+                        id: Number(child.labourTypeId),
+                        startDate: block.startDate,
+                        endDate: block.endDate,
+                        quantity: Number(child.quantity) || 0,
+                        source: `Detour Service #${blockIndex + 1} -> Labour Slot #${childIndex + 1}`
+                    });
                 }
             }
         } else if (blockType === "VEHICLE") {
@@ -352,10 +416,26 @@ export async function validateAssignmentBlocks(blocks, excludeAssignmentId = nul
             if (!block.materialId) {
                 throw new AppError(`Resource selection is required: Material Block #${blockIndex + 1} has no material selected.`, 400);
             }
+            if (!isInactiveBlock) quantityAllocations.push({
+                type: "MATERIAL",
+                id: Number(block.materialId),
+                startDate: block.startDate,
+                endDate: block.endDate,
+                quantity: Number(block.quantity) || 0,
+                source: `Material Block #${blockIndex + 1}`
+            });
         } else if (blockType === "LABOUR") {
             if (!block.labourTypeId) {
                 throw new AppError(`Resource selection is required: Labour Block #${blockIndex + 1} has no labour type selected.`, 400);
             }
+            if (!isInactiveBlock) quantityAllocations.push({
+                type: "LABOUR",
+                id: Number(block.labourTypeId),
+                startDate: block.startDate,
+                endDate: block.endDate,
+                quantity: Number(block.quantity) || 0,
+                source: `Labour Block #${blockIndex + 1}`
+            });
         }
     }
 
@@ -389,6 +469,21 @@ export async function validateAssignmentBlocks(blocks, excludeAssignmentId = nul
             if (!check.available) {
                 const conf = check.conflicts[0];
                 throw new AppError(`Double Booking Conflict: Operator is already active/assigned to another assignment (ASG-${conf.assignmentId}, Customer: ${conf.customer}) during the period ${new Date(conf.startDate).toLocaleDateString()} to ${new Date(conf.endDate).toLocaleDateString()}.`, 409);
+            }
+        }
+    }
+
+    // 3. Check quantity availability for material/labour allocations against the Database
+    for (const q of quantityAllocations) {
+        if (q.type === "MATERIAL") {
+            const check = await checkMaterialAvailability(q.id, q.startDate, q.endDate, q.quantity, excludeAssignmentId);
+            if (!check.available) {
+                throw new AppError(`Insufficient Material Quantity: ${q.source} requests ${q.quantity}, but only ${check.availableQuantity} of ${check.totalQuantity} total is available during this period.`, 409);
+            }
+        } else if (q.type === "LABOUR") {
+            const check = await checkLabourAvailability(q.id, q.startDate, q.endDate, q.quantity, excludeAssignmentId);
+            if (!check.available) {
+                throw new AppError(`Insufficient Labour Quantity: ${q.source} requests ${q.quantity}, but only ${check.availableQuantity} of ${check.totalQuantity} total is available during this period.`, 409);
             }
         }
     }

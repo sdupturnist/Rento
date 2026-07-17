@@ -1,5 +1,5 @@
 "use client";
-import { truncateString } from "@/app/lib/utils";
+import { truncateString, formatLabel } from "@/app/lib/utils";
 import { useState } from "react";
 import { format } from "date-fns";
 import { Edit, Trash2, Eye, Search, Filter, Truck } from "lucide-react";
@@ -140,7 +140,7 @@ export function VehicleList({ onEdit }) {
                                     </span>
                                 )}
                                 <Badge variant={vehicle.ownership === "OWN" ? "default" : "secondary"} className="text-xs">
-                                    {vehicle.ownership}
+                                    {formatLabel(vehicle.ownership)}
                                 </Badge>
                                 {vehicle.registrationExpiry && (
                                     <span className="text-xs text-muted-foreground">
@@ -218,7 +218,7 @@ export function VehicleList({ onEdit }) {
                                     </TableCell>
                                     <TableCell>
                                         <Badge variant={vehicle.ownership === "OWN" ? "default" : "secondary"}>
-                                            {vehicle.ownership}
+                                            {formatLabel(vehicle.ownership)}
                                         </Badge>
                                     </TableCell>
                                     <TableCell>

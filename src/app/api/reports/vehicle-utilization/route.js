@@ -35,7 +35,7 @@ export async function GET(request) {
         const rawDateTo = dateTo ? dateTo.substring(0, 10) : formatDate(endOfMonth(new Date()));
         const startDateStr = `${rawDateFrom} 00:00:00`;
         const endDateStr = `${rawDateTo} 23:59:59.999`;
-        const periodDays = differenceInDays(parseLocalDate(endDateStr), parseLocalDate(startDateStr)) + 1;
+        const periodDays = differenceInDays(parseLocalDate(rawDateTo), parseLocalDate(rawDateFrom)) + 1;
 
         let whereClause = "WHERE 1=1";
         const params = [];

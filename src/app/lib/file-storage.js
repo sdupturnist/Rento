@@ -29,9 +29,18 @@ export function sanitizeFileName(fileName = "file") {
 
 export function getUploadRootDir() {
     const configured = process.env.UPLOAD_PATH?.trim();
-    return configured
+    const resolved = configured
         ? path.resolve(configured)
-        : path.join(process.cwd(), "public", "uploads");
+        : path.join(process.cwd(), "storage", "uploads");
+
+    // public/ is served statically by Next.js with zero auth — uploads must
+    // never resolve there, or every tenant file becomes guessable/public.
+    const publicRoot = path.join(process.cwd(), "public") + path.sep;
+    if ((resolved + path.sep).startsWith(publicRoot)) {
+        throw new Error("UPLOAD_PATH must not resolve inside the public/ directory");
+    }
+
+    return resolved;
 }
 
 // Returns the DB-name-based scope for file storage (e.g. "highway").

@@ -1,4 +1,5 @@
 import { dbTenant, dbQuery } from "@/app/lib/db";
+import { formatLabel } from "@/app/lib/utils";
 import { notFound } from "next/navigation";
 import { format } from "date-fns";
 import { Badge } from "@/app/Components/ui/badge";
@@ -146,7 +147,7 @@ export default async function VehicleDetailsPage(props) {
 
                     <OverviewSection title="Ownership">
                         <InfoGrid>
-                            <InfoField label="Ownership Type" value={vehicle.ownership} />
+                            <InfoField label="Ownership Type" value={formatLabel(vehicle.ownership)} />
                             {vehicle.ownership === "THIRD_PARTY" && (<>
                                 <InfoField label="Owner Name" value={vehicle.thirdPartyOwnerName || "-"} />
                                 <InfoField label="Company" value={vehicle.thirdPartyOwnerCompany || "-"} />

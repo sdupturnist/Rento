@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { dbTenant } from "@/app/lib/db";
 import { generateDailyTimeLogs } from "@/app/services/timeLogGenerator";
 import { getSession } from "@/app/lib/auth";
+import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 
 export async function POST(request) {
@@ -9,7 +10,8 @@ export async function POST(request) {
         const session = await getSession();
         if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
 
-
+        const canEdit = await verifySessionPermission(session, "Settings", "Edit");
+        if (!canEdit) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
         const { date } = await request.json().catch(() => ({}));
         const targetDate = date ? new Date(date) : new Date();
@@ -26,8 +28,7 @@ export async function POST(request) {
         console.error("Error running auto-log generation:", error);
         return NextResponse.json({
             success: false,
-            message: "Failed to generate logs",
-            error: String(error)
+            message: "Failed to generate logs"
         }, { status: 500 });
     }
 }

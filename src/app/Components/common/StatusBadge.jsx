@@ -1,6 +1,6 @@
 "use client";
 import { Badge } from "@/app/Components/ui/badge";
-import { cn } from "@/app/lib/utils";
+import { cn, formatLabel } from "@/app/lib/utils";
 
 const STATUS_CLASSES = {
     ACTIVE:               "bg-green-600 hover:bg-green-700 text-white border-transparent",
@@ -15,10 +15,6 @@ const STATUS_CLASSES = {
     SCHEDULED:            "bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-900 dark:text-blue-300",
     IN_PROGRESS:          "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-900 dark:text-amber-300",
 };
-
-function formatLabel(status) {
-    return status.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-}
 
 export function StatusBadge({ status, className }) {
     const classes = STATUS_CLASSES[status] ?? "bg-slate-100 text-slate-600 border-slate-300";

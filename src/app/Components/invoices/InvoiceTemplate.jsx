@@ -1,5 +1,5 @@
 import { format } from "date-fns";
-import { AedSymbol } from "@/app/Components/ui/AedSymbol";
+import { CurrencySymbol } from "@/app/Components/ui/CurrencySymbol";
 
 // Helper: format amount with official symbol for AED, else use currency code
 function fmt(amount, currency) {
@@ -23,7 +23,7 @@ export function InvoiceTemplate({ invoice, settings, companySettings, branding }
                     <p>{companySettings.address}</p>
                     <p>{companySettings.city}, {companySettings.country}</p>
                     <p>Phone: {companySettings.phone}</p>
-                    <p>Email: {companySettings.email || "info@company.com"}</p>
+                    <p>Email: {companySettings.companyEmail || "info@company.com"}</p>
                     {companySettings.taxNumber && <p>TRN: {companySettings.taxNumber}</p>}
                 </div>
             </div>
@@ -111,19 +111,19 @@ export function InvoiceTemplate({ invoice, settings, companySettings, branding }
                         <td className="py-4 text-right font-bold text-slate-800">Subtotal</td>
                         <td className="py-4 text-right font-bold text-slate-900 pr-4">
                             <span className="inline-flex items-center gap-1">
-                                <AedSymbol size="0.9em" />
+                                <CurrencySymbol symbol={companySettings.currencySymbol} />
                                 {fmt(invoice.subtotal || invoice.totalAmount, companySettings.currency)}
                             </span>
                         </td>
                     </tr>
-                    {invoice.vatEnabled && (<tr>
+                    {!!invoice.vatEnabled && (<tr>
                         <td colSpan={1}></td>
                         <td className="py-2 text-right font-medium text-slate-600">
                             VAT ({invoice.vatPercentage}%)
                         </td>
                         <td className="py-2 text-right font-medium text-slate-900 pr-4">
                             <span className="inline-flex items-center gap-1">
-                                <AedSymbol size="0.9em" />
+                                <CurrencySymbol symbol={companySettings.currencySymbol} />
                                 {fmt(invoice.vatAmount, companySettings.currency)}
                             </span>
                         </td>
@@ -137,7 +137,7 @@ export function InvoiceTemplate({ invoice, settings, companySettings, branding }
                             </td>
                             <td className="py-2 text-right font-medium text-slate-900 align-top pr-4">
                                 <span className="inline-flex items-center gap-1">
-                                    <AedSymbol size="0.9em" />
+                                    <CurrencySymbol symbol={companySettings.currencySymbol} />
                                     {fmt(invoice.adjustmentAmount, companySettings.currency)}
                                 </span>
                             </td>
@@ -148,7 +148,7 @@ export function InvoiceTemplate({ invoice, settings, companySettings, branding }
                         <td className="py-2 text-right font-bold text-lg text-slate-900 border-t border-slate-200">Total Due</td>
                         <td className="py-2 text-right font-bold text-lg text-slate-900 border-t border-slate-200 pr-4">
                             <span className="inline-flex items-center gap-1">
-                                <AedSymbol size="1em" />
+                                <CurrencySymbol symbol={companySettings.currencySymbol} />
                                 {fmt(invoice.grandTotal || invoice.totalAmount, companySettings.currency)}
                             </span>
                         </td>
@@ -177,7 +177,7 @@ export function InvoiceTemplate({ invoice, settings, companySettings, branding }
                 <div className="h-16 border-b border-slate-300 mb-2 w-48 ml-auto"></div>
                 <p className="font-medium text-slate-800">Authorized Signature</p>
                 <p className="text-xs text-gray-500 mt-1">{companySettings.companyName}</p>
-                {invoice.vatEnabled && companySettings.taxNumber && (<p className="text-xs text-gray-400 mt-1">TRN: {companySettings.taxNumber}</p>)}
+                {!!invoice.vatEnabled && companySettings.taxNumber && (<p className="text-xs text-gray-400 mt-1">TRN: {companySettings.taxNumber}</p>)}
             </div>
         </div>
 

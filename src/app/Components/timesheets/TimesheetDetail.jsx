@@ -1,5 +1,5 @@
 "use client";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -10,7 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/Components/ui/select";
 import { Checkbox } from "@/app/Components/ui/checkbox";
 import { toast } from "sonner";
-import { AlertTriangle, Download, RefreshCw, Trash2, ArrowLeft, Send, CheckCircle, Pencil, FileText, Paperclip, ExternalLink } from "lucide-react";
+import { AlertTriangle, Download, RefreshCw, Trash2, ArrowLeft, Send, CheckCircle, Pencil, FileText, Paperclip, ExternalLink, FileCheck, Upload, X } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/app/Components/ui/alert";
 import Link from "next/link";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, } from "@/app/Components/ui/alert-dialog";
@@ -20,6 +20,7 @@ import { PERMISSIONS } from "@/app/lib/permissions-constants";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/app/Components/ui/dialog";
 import { FormattedDatePicker } from "@/app/Components/ui/formatted-date-picker";
 import { Textarea } from "@/app/Components/ui/textarea";
+import { Label } from "@/app/Components/ui/label";
 import { ActivityLogList } from "@/app/Components/common/ActivityLogList";
 
 const VIEW_MODES = [
@@ -182,6 +183,10 @@ export function TimesheetDetail({ timesheet }) {
     const [approvalDate, setApprovalDate] = useState(new Date());
     const [approvalNote, setApprovalNote] = useState("");
     const [approving, setApproving] = useState(false);
+    const attachmentFileInputRef = useRef(null);
+    const [attachmentFile, setAttachmentFile] = useState(null);
+    const [isSignedTimesheet, setIsSignedTimesheet] = useState(false);
+    const [signatureDate, setSignatureDate] = useState(null);
 
     // Notes State
     const [editingNotes, setEditingNotes] = useState(false);
@@ -282,16 +287,33 @@ export function TimesheetDetail({ timesheet }) {
     const handleApprovalSubmit = async () => {
         setApproving(true);
         try {
+            let attachmentPath = null;
+            let attachmentName = null;
+            if (attachmentFile) {
+                const fd = new FormData();
+                fd.append("file", attachmentFile);
+                fd.append("folder", "timesheets/temp/signed");
+                const upRes = await fetch("/api/upload", { method: "POST", body: fd });
+                if (!upRes.ok) throw new Error("Failed to upload signed timesheet file");
+                const { url } = await upRes.json();
+                attachmentPath = url;
+                attachmentName = attachmentFile.name;
+            }
+
             const res = await fetch(`/api/timesheets/${timesheet.id}`, {
                 method: "PATCH",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     action: "approve",
                     approvedAt: approvalDate,
-                    approvalNote: approvalNote
+                    approvalNote: approvalNote,
+                    isSignedTimesheet: isSignedTimesheet ? 1 : 0,
+                    signatureDate: isSignedTimesheet && signatureDate ? signatureDate : null,
+                    attachmentPath,
+                    attachmentName,
                 })
             });
-            
+
             if (res.ok) {
                 toast.success("Timesheet Approved");
                 setShowApprovalDialog(false);
@@ -626,6 +648,41 @@ export function TimesheetDetail({ timesheet }) {
             )}
         </div>
 
+        {(timesheet.isSignedTimesheet || timesheet.attachmentPath) && (
+            <Card className="bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm border border-slate-200/60 dark:border-slate-800/60">
+                <CardHeader className="pb-3">
+                    <CardTitle className="text-sm font-medium flex items-center gap-2">
+                        <FileCheck className="h-4 w-4 text-slate-400" />
+                        Signed Timesheet
+                    </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                    <div className="flex items-center gap-2">
+                        <div className={`h-2 w-2 rounded-full ${timesheet.isSignedTimesheet ? 'bg-green-500' : 'bg-slate-300 dark:bg-slate-700'}`} />
+                        <span className="text-sm text-muted-foreground">
+                            {timesheet.isSignedTimesheet && timesheet.signatureDate
+                                ? `Signed and verified on ${format(new Date(timesheet.signatureDate), "MMM d, yyyy")}`
+                                : timesheet.isSignedTimesheet
+                                    ? "Signed and verified"
+                                    : "Not marked as signed"}
+                        </span>
+                    </div>
+                    {timesheet.attachmentPath && (
+                        <a
+                            href={timesheet.attachmentPath}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-primary hover:underline text-sm font-medium"
+                        >
+                            <Paperclip className="h-3.5 w-3.5 shrink-0" />
+                            {timesheet.attachmentName || "View Signed Timesheet"}
+                            <ExternalLink className="h-3.5 w-3.5" />
+                        </a>
+                    )}
+                </CardContent>
+            </Card>
+        )}
+
         <Card className="bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm border border-slate-200/60 dark:border-slate-800/60">
             <CardHeader className="flex flex-row items-center justify-between">
                 <CardTitle>Timesheet Lines</CardTitle>
@@ -784,15 +841,56 @@ export function TimesheetDetail({ timesheet }) {
                     
                     <div className="space-y-2">
                         <label className="text-sm font-medium leading-none">Internal Note (Optional)</label>
-                        <Textarea 
+                        <Textarea
                             placeholder="Received email from client confirming timesheet..."
                             value={approvalNote}
                             onChange={(e) => setApprovalNote(e.target.value)}
                             rows={3}
                         />
                     </div>
+
+                    <div className="space-y-2">
+                        <label className="text-sm font-medium leading-none">Signed Timesheet (Optional)</label>
+                        <div className="flex flex-col gap-2">
+                            {attachmentFile ? (
+                                <div className="flex items-center gap-2 text-sm border rounded-md p-2 bg-muted/40">
+                                    <Paperclip className="h-4 w-4 text-green-500 shrink-0" />
+                                    <span className="truncate flex-1 text-muted-foreground">{attachmentFile.name}</span>
+                                    <Button type="button" variant="ghost" size="icon" className="h-6 w-6 shrink-0" onClick={() => setAttachmentFile(null)}>
+                                        <X className="h-3 w-3" />
+                                    </Button>
+                                </div>
+                            ) : (
+                                <Button type="button" variant="outline" className="w-full" onClick={() => attachmentFileInputRef.current?.click()}>
+                                    <Upload className="mr-2 h-4 w-4" /> Upload Signed Timesheet
+                                </Button>
+                            )}
+                            <input
+                                ref={attachmentFileInputRef}
+                                type="file"
+                                className="hidden"
+                                accept=".pdf,.jpg,.jpeg,.png"
+                                onChange={(e) => { setAttachmentFile(e.target.files?.[0] || null); e.target.value = ""; }}
+                            />
+                        </div>
+                    </div>
+
+                    <div className="flex items-center gap-4 flex-wrap">
+                        <div className="flex items-center gap-2">
+                            <Checkbox id="isSignedTimesheet" checked={isSignedTimesheet} onCheckedChange={setIsSignedTimesheet} />
+                            <Label htmlFor="isSignedTimesheet" className="text-sm font-normal cursor-pointer select-none">
+                                This is a signed timesheet
+                            </Label>
+                        </div>
+                        {isSignedTimesheet && (
+                            <div className="flex items-center gap-2">
+                                <Label className="text-sm text-muted-foreground whitespace-nowrap">Signature Date</Label>
+                                <FormattedDatePicker value={signatureDate} onChange={setSignatureDate} placeholder="Select date" />
+                            </div>
+                        )}
+                    </div>
                 </div>
-                
+
                 <DialogFooter>
                     <Button variant="outline" onClick={() => setShowApprovalDialog(false)}>Cancel</Button>
                     <Button 

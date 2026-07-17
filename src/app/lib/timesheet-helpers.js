@@ -101,7 +101,7 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
                     quantity: 0, calculatedAmount: 0,
                     detourBlockId: log.detourBlockId ?? null,
                     resourceNameSnapshot: log.vehicle_regNo ?? log.resourceNameSnapshot ?? null,
-                    rateSnapshot: log.baseRentAmount ?? null,
+                    rateSnapshot: log.rateSnapshot ?? log.baseRentAmount ?? null,
                 });
             }
 
@@ -116,7 +116,11 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
             vehicleEntry.overtimeHours += logOvertime;
             vehicleEntry.holidayHours += logHoliday;
 
-            const rawRate = Number(log.baseRentAmount || 0);
+            // Prefer the rate captured on the DTL row at log-creation time (rateSnapshot) so a
+            // later rate change doesn't retroactively alter historical billing. Falls back to the
+            // live-joined rate only for DTL rows created before rateSnapshot/operatorRateSnapshot
+            // existed on this row.
+            const rawRate = Number(log.rateSnapshot ?? log.baseRentAmount ?? 0);
             const vHourlyRate = log.baseRentType === "HOURLY" ? rawRate
                 : log.baseRentType === "DAILY" ? rawRate / fullDayHours
                 : rawRate / 30 / fullDayHours;
@@ -150,7 +154,9 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
                     quantity: 0, calculatedAmount: 0,
                     detourBlockId: log.detourBlockId ?? null,
                     resourceNameSnapshot: `${operatorName}${vehicleReg}`,
-                    rateSnapshot: log.hourlyRate ?? null,
+                    // operatorRateSnapshot is captured for VEHICLE+operator blocks; falls back to
+                    // the live rate for DTL rows created before that column existed.
+                    rateSnapshot: log.operatorRateSnapshot ?? log.hourlyRate ?? null,
                 });
             }
 
@@ -168,7 +174,7 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
             operatorEntry.overtimeHours += opOvertime;
             operatorEntry.holidayHours += opHoliday;
 
-            const opRate = Number(log.hourlyRate || 0);
+            const opRate = Number(log.operatorRateSnapshot ?? log.hourlyRate ?? 0);
             operatorEntry.calculatedAmount += opRegular * opRate
                 + opOvertime * opRate * overtimeMultiplier
                 + opHoliday * opRate * holidayMultiplier;
@@ -183,10 +189,10 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
 
             if (!groupedLines.has(key)) {
                 let resourceNameSnapshot = null, rateSnapshot = null;
-                if (blockType === "VEHICLE") { resourceNameSnapshot = log.vehicle_regNo; rateSnapshot = log.baseRentAmount; }
-                else if (blockType === "OPERATOR") { resourceNameSnapshot = log.operator_name; rateSnapshot = log.hourlyRate; }
-                else if (blockType === "MATERIAL") { resourceNameSnapshot = log.material_name; rateSnapshot = log.material_costPerDay; }
-                else { resourceNameSnapshot = log.labour_type_name; rateSnapshot = log.labour_costPerDay; }
+                if (blockType === "VEHICLE") { resourceNameSnapshot = log.vehicle_regNo; rateSnapshot = log.rateSnapshot ?? log.baseRentAmount; }
+                else if (blockType === "OPERATOR") { resourceNameSnapshot = log.operator_name; rateSnapshot = log.rateSnapshot ?? log.hourlyRate; }
+                else if (blockType === "MATERIAL") { resourceNameSnapshot = log.material_name; rateSnapshot = log.rateSnapshot ?? log.material_costPerDay; }
+                else { resourceNameSnapshot = log.labour_type_name; rateSnapshot = log.rateSnapshot ?? log.labour_costPerDay; }
 
                 groupedLines.set(key, {
                     blockType,
@@ -209,9 +215,8 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
 
             if (blockType === "MATERIAL" || blockType === "LABOUR") {
                 const qty = Number(log.quantity || 0);
-                const rate = blockType === "MATERIAL"
-                    ? Number(log.material_costPerDay || 0)
-                    : Number(log.labour_costPerDay || 0);
+                const liveRate = blockType === "MATERIAL" ? log.material_costPerDay : log.labour_costPerDay;
+                const rate = Number(log.rateSnapshot ?? liveRate ?? 0);
                 entry.quantity += qty;
                 entry.calculatedAmount += rate * qty;
             } else {
@@ -236,7 +241,7 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
                 entry.holidayHours += logHoliday;
 
                 if (blockType === "VEHICLE") {
-                    const rawRate = Number(log.baseRentAmount || 0);
+                    const rawRate = Number(log.rateSnapshot ?? log.baseRentAmount ?? 0);
                     const vHourlyRate = log.baseRentType === "HOURLY" ? rawRate
                         : log.baseRentType === "DAILY" ? rawRate / fullDayHours
                         : rawRate / 30 / fullDayHours;
@@ -253,7 +258,7 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
                     }
                     entry.calculatedAmount += vehicleCost;
                 } else if (blockType === "OPERATOR") {
-                    const opRate = Number(log.hourlyRate || 0);
+                    const opRate = Number(log.rateSnapshot ?? log.hourlyRate ?? 0);
                     entry.calculatedAmount += logRegular * opRate
                         + logOvertime * opRate * overtimeMultiplier
                         + logHoliday * opRate * holidayMultiplier;
@@ -263,6 +268,29 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
     }
 
     return Array.from(groupedLines.values());
+}
+
+/**
+ * A DTL has no direct FK to timesheet_lines/timesheets — it's matched into a
+ * timesheet by customer/project/isInternal scope + falling within that
+ * timesheet's period range, the same scoping generate/route.js uses when
+ * originally pulling DTLs in. Once that timesheet is approved (or invoiced),
+ * its DTLs must be locked — editing/deleting them afterward would silently
+ * desync the already-approved/billed totals from the source data.
+ * Used by: api/time-logs/route.js (bulk DELETE), api/time-logs/[id]/route.js (PUT, DELETE)
+ */
+export async function findBlockingTimesheet(dtl) {
+    const [rows] = await dbTenant(`
+        SELECT id, timesheetCode, status, approvedAt
+        FROM \`timesheets\`
+        WHERE isInternal = ?
+          AND customerId <=> ?
+          AND projectId <=> ?
+          AND periodStart <= ? AND periodEnd >= ?
+          AND (approvedAt IS NOT NULL OR status = 'INVOICED')
+        LIMIT 1
+    `, [dtl.isInternal ? 1 : 0, dtl.customerId, dtl.projectId, dtl.date, dtl.date]);
+    return rows?.[0] || null;
 }
 
 /**

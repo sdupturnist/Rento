@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Edit, Trash2, Search, Filter, Plus, ChevronDown, ChevronRight, Eye } from "lucide-react";
 import { Button } from "@/app/Components/ui/button";
 import { Input } from "@/app/Components/ui/input";
@@ -222,7 +222,7 @@ export function DetourTemplateList({ currencySymbol = "AED" }) {
                                 ) : paginated.length === 0 ? (
                                     <TableRow><TableCell colSpan={9} className="text-center py-8 text-muted-foreground">No templates found.</TableCell></TableRow>
                                 ) : paginated.map((t) => (
-                                    <>
+                                    <Fragment key={t.id}>
                                         <TableRow
                                             key={t.id}
                                             className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60 cursor-pointer"
@@ -289,7 +289,7 @@ export function DetourTemplateList({ currencySymbol = "AED" }) {
                                                 </TableCell>
                                             </TableRow>
                                         )}
-                                    </>
+                                    </Fragment>
                                 ))}
                             </TableBody>
                         </Table>

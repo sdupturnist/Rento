@@ -59,10 +59,10 @@ export async function GET(request) {
                 SELECT b.id, b.blockType, b.startDate, b.endDate,
                        b.quantity, b.billingCycle,
                        b.detourBlockId,
-                       v.vehicleCode,
-                       o.name AS operator_name,
-                       m.name AS material_name,
-                       l.labourType,
+                       v.vehicleCode, v.baseRentAmount AS vehicle_hourlyRate,
+                       o.name AS operator_name, o.hourlyRate AS operator_hourlyRate,
+                       m.name AS material_name, m.costPerDay AS material_dailyRate,
+                       l.labourType, l.costPerDay AS labour_dailyRate,
                        dt.name AS detour_name, dt.templateCode AS detour_code
                 FROM \`assignment_blocks\` b
                 LEFT JOIN \`vehicles\` v ON v.id = b.vehicleId
@@ -82,13 +82,13 @@ export async function GET(request) {
 
             for (const b of blockRows || []) {
                 if (b.blockType === "VEHICLE" && !b.detourBlockId) {
-                    vehicles.push({ vehicleCode: b.vehicleCode, hourlyRate: b.hourlyRate, startDate: b.startDate, endDate: b.endDate });
+                    vehicles.push({ vehicleCode: b.vehicleCode, hourlyRate: b.vehicle_hourlyRate, startDate: b.startDate, endDate: b.endDate });
                 } else if (b.blockType === "OPERATOR" && !b.detourBlockId) {
-                    operators.push({ name: b.operator_name, hourlyRate: b.hourlyRate, startDate: b.startDate, endDate: b.endDate });
+                    operators.push({ name: b.operator_name, hourlyRate: b.operator_hourlyRate, startDate: b.startDate, endDate: b.endDate });
                 } else if (b.blockType === "MATERIAL" && !b.detourBlockId) {
-                    materials.push({ name: b.material_name, quantity: b.quantity, dailyRate: b.dailyRate, startDate: b.startDate, endDate: b.endDate });
+                    materials.push({ name: b.material_name, quantity: b.quantity, dailyRate: b.material_dailyRate, startDate: b.startDate, endDate: b.endDate });
                 } else if (b.blockType === "LABOUR" && !b.detourBlockId) {
-                    labours.push({ labourType: b.labourType, quantity: b.quantity, dailyRate: b.dailyRate, startDate: b.startDate, endDate: b.endDate });
+                    labours.push({ labourType: b.labourType, quantity: b.quantity, dailyRate: b.labour_dailyRate, startDate: b.startDate, endDate: b.endDate });
                 } else if (b.blockType === "DETOUR" && !b.detourBlockId) {
                     detours.push({ name: b.detour_name, templateCode: b.detour_code, startDate: b.startDate, endDate: b.endDate });
                 }
@@ -203,6 +203,6 @@ export async function GET(request) {
         });
     } catch (error) {
         console.error("Error fetching project report:", error);
-        return NextResponse.json({ message: "Error fetching project report", details: error.message }, { status: 500 });
+        return NextResponse.json({ message: "Error fetching project report" }, { status: 500 });
     }
 }

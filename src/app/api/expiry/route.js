@@ -218,6 +218,6 @@ export async function GET() {
         return NextResponse.json({ groups, totalCount, urgentCount, disabled: false });
     } catch (error) {
         console.error("Error fetching expiry data:", error);
-        return NextResponse.json({ message: "Error fetching expiry data", error: String(error) }, { status: 500 });
+        return NextResponse.json({ message: "Error fetching expiry data" }, { status: 500 });
     }
 }

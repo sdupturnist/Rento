@@ -42,10 +42,14 @@ export async function reserveSequentialCode(tx, config) {
     // ── Monotonic / CAS path (invoices, timesheets) ──────────────────────────
     if (monotonic) {
         const maxAttempts = config.maxAttempts || 8;
-        // Monotonic path doesn't need FOR UPDATE — CAS handles concurrency
+        // First attempt avoids locking to reduce contention — CAS handles concurrency.
+        // Retries must use a locking (current) read: under REPEATABLE READ, a plain
+        // SELECT re-run in the same transaction keeps returning the same stale
+        // snapshot, so a retry without FOR UPDATE would never see a concurrent
+        // transaction's committed increment and would spuriously exhaust maxAttempts.
         const casSql = selectSql.replace(" FOR UPDATE", "");
         for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-            const [rows] = await tx.execute(casSql, selectParams);
+            const [rows] = await tx.execute(attempt === 0 ? casSql : selectSql, selectParams);
             let record = rows?.[0];
             if (!record) {
                 if (createSql && !recordId) {

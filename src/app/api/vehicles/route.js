@@ -140,7 +140,7 @@ export async function GET(req) {
     }
     catch (error) {
         console.error("Error fetching vehicles:", error);
-        return NextResponse.json({ message: "Error fetching vehicles", error: String(error) }, { status: 500 });
+        return NextResponse.json({ message: "Error fetching vehicles" }, { status: 500 });
     }
 }
 
@@ -223,6 +223,6 @@ export async function POST(req) {
         if (error instanceof z.ZodError) {
             return NextResponse.json({ message: "Validation failed", errors: error.errors }, { status: 400 });
         }
-        return NextResponse.json({ message: "Error creating vehicle", error: error.message }, { status: 500 });
+        return NextResponse.json({ message: "Error creating vehicle" }, { status: 500 });
     }
 }

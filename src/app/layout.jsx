@@ -3,7 +3,6 @@ import { Toaster } from "@/app/Components/ui/sonner";
 import { unstable_noStore as noStore } from "next/cache";
 import { getAppBranding } from "@/app/lib/branding-resolver";
 import { SettingsProvider } from "@/app/Components/providers/SettingsProvider";
-import { ThemeProvider } from "@/app/Components/providers/theme-provider";
 import { Inter } from "next/font/google";
 
 export async function generateMetadata() {
@@ -44,7 +43,7 @@ export default async function RootLayout({ children }) {
     }
 
     return (
-        <html lang="en" suppressHydrationWarning>
+        <html lang="en" className="light" suppressHydrationWarning>
             <head />
             <body className={inter.className} suppressHydrationWarning>
                 {primaryColor && (
@@ -53,10 +52,8 @@ export default async function RootLayout({ children }) {
                 <QueryProvider>
                     <StoreInitializer />
                     <SettingsProvider>
-                        <ThemeProvider>
-                            {children}
-                            <Toaster position="top-right" />
-                        </ThemeProvider>
+                        {children}
+                        <Toaster position="top-right" />
                     </SettingsProvider>
                 </QueryProvider>
             </body>

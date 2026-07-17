@@ -11,3 +11,6 @@ export function truncateString(str, num = 20) {
     }
     return str.slice(0, num) + "...";
 }
+export function formatLabel(value) {
+    return String(value || "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
