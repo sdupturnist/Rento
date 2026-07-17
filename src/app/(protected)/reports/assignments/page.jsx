@@ -73,7 +73,7 @@ export default function AssignmentsReportPage() {
         try {
             const { headers, rows } = formatDataForExport(assignments, [
                 { key: "assignmentCode", header: "Assignment ID", format: (v) => v || "-" },
-                { key: "customer", header: "Customer", format: (v) => v.companyName },
+                { key: "customer", header: "Customer", format: (v) => v?.companyName || "-" },
                 { key: "project", header: "Project", format: (v) => v?.name || "-" },
                 { key: "startDate", header: "Start Date", format: (v) => format(new Date(v), "dd MMM yyyy") },
                 { key: "endDate", header: "End Date", format: (v) => format(new Date(v), "dd MMM yyyy") },
@@ -93,7 +93,7 @@ export default function AssignmentsReportPage() {
         try {
             const { headers, rows } = formatDataForExport(assignments, [
                 { key: "assignmentCode", header: "Assignment ID", format: (v) => v || "-" },
-                { key: "customer", header: "Customer", format: (v) => v.companyName },
+                { key: "customer", header: "Customer", format: (v) => v?.companyName || "-" },
                 { key: "project", header: "Project", format: (v) => v?.name || "-" },
                 { key: "startDate", header: "Start Date", format: (v) => format(new Date(v), "dd MMM yyyy") },
                 { key: "endDate", header: "End Date", format: (v) => format(new Date(v), "dd MMM yyyy") },

@@ -1,138 +1,332 @@
 "use client";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { format } from "date-fns";
 import { ReportHeader } from "@/app/Components/reports/ReportHeader";
 import { ReportFilterPanel } from "@/app/Components/reports/ReportFilterPanel";
 import { FormattedDatePicker } from "@/app/Components/ui/formatted-date-picker";
 import { Label } from "@/app/Components/ui/label";
-import { Button } from "@/app/Components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/app/Components/ui/table";
-import { Card, CardContent } from "@/app/Components/ui/card";
 import { Badge } from "@/app/Components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/app/Components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/Components/ui/select";
 import { toast } from "sonner";
-import { generateReportPDF, generateReportExcel, formatDataForExport } from "@/app/lib/export-utils";
-import { startOfMonth, endOfMonth, format } from "date-fns";
-export default function OperatorOvertimeReportPage() {
-    const [page, setPage] = useState(1);
-    const perPage = 50;
-    const [dateFrom, setDateFrom] = useState(startOfMonth(new Date()));
-    const [dateTo, setDateTo] = useState(endOfMonth(new Date()));
+import { generateMultiTableReportPDF, generateMultiSheetReportExcel } from "@/app/lib/export-utils";
+import { CurrencySymbol } from "@/app/Components/ui/CurrencySymbol";
+import { useSettings } from "@/app/Components/providers/SettingsProvider";
+import { User, Hash, Flag, IdCard, Briefcase, ClipboardList, Clock, Banknote, Building2 } from "lucide-react";
 
-    const { data: reportData, isLoading: loading } = useQuery({
-        queryKey: ["report-operator-overtime", page, dateFrom?.toISOString(), dateTo?.toISOString()],
+const statusColors = {
+    ACTIVE: "default",
+    COMPLETED: "secondary",
+    CANCELLED: "destructive",
+    STOPPED: "destructive",
+    DRAFT: "outline",
+    ON_LEAVE: "outline",
+    DISABLED: "destructive",
+    BLOCKED: "destructive",
+    INACTIVE: "secondary",
+};
+
+const fmtHours = (n) => (n || 0).toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+const workTypeLabel = (blockTypes) => (blockTypes || []).map((t) => (t === "VEHICLE" ? "With Vehicle" : t === "OPERATOR" ? "Operator Only" : t)).join(", ") || "-";
+
+const formatPeriodLabel = (period) => {
+    if (!period?.startDate && !period?.endDate) return "All Time";
+    const from = period.startDate ? format(new Date(period.startDate), "dd MMM yyyy") : "Beginning";
+    const to = period.endDate ? format(new Date(period.endDate), "dd MMM yyyy") : "Present";
+    return `${from} → ${to}`;
+};
+
+export default function OperatorReportPage() {
+    const { currencySymbol } = useSettings();
+    const [dateFrom, setDateFrom] = useState(undefined);
+    const [dateTo, setDateTo] = useState(undefined);
+    const [operatorId, setOperatorId] = useState("");
+
+    const { data: operatorOptions = [] } = useQuery({
+        queryKey: ["operators"],
+        queryFn: () => fetch("/api/operators").then((res) => res.json()),
+        staleTime: 30 * 1000,
+    });
+
+    const { data: reportData, isLoading, error: reportError } = useQuery({
+        queryKey: ["report-operator", operatorId, dateFrom?.toISOString(), dateTo?.toISOString()],
         queryFn: async () => {
-            const params = new URLSearchParams();
-            params.append("page", page.toString());
-            params.append("perPage", perPage.toString());
+            const params = new URLSearchParams({ operatorId });
             if (dateFrom) params.append("dateFrom", dateFrom.toISOString());
             if (dateTo) params.append("dateTo", dateTo.toISOString());
             const res = await fetch(`/api/reports/operator-overtime?${params.toString()}`);
-            if (!res.ok) throw new Error("Failed to fetch report data");
+            if (!res.ok) throw new Error("Failed to fetch operator report");
             return res.json();
         },
+        enabled: !!operatorId,
     });
 
-    const operators = reportData?.operators || [];
-    const total = reportData?.total || 0;
-
     const clearFilters = () => {
-        setDateFrom(startOfMonth(new Date()));
-        setDateTo(endOfMonth(new Date()));
-        setPage(1);
+        setDateFrom(undefined);
+        setDateTo(undefined);
+        setOperatorId("");
     };
-    const handleExportPDF = async () => {
+
+    const { operator, period, summary, assignments = [] } = reportData || {};
+
+    const handleExportPDF = () => {
+        if (!reportData) return;
         try {
-            const { headers, rows } = formatDataForExport(operators, [
-                { key: "operatorName", header: "Operator" },
-                { key: "totalWorkedHours", header: "Total Hours" },
-                { key: "overtimeHours", header: "Overtime Hours" },
-                { key: "weekendDays", header: "Weekend Days" },
-                { key: "holidayDays", header: "Holiday Days" },
-            ]);
-            generateReportPDF("Operator Overtime Summary", headers, rows, `operator-overtime-${format(new Date(), "yyyy-MM-dd")}`);
+            const sections = buildExportSections(reportData, currencySymbol);
+            generateMultiTableReportPDF("Operator Report", sections, `operator-${operator.operatorCode}-${format(new Date(), "yyyy-MM-dd")}`);
             toast.success("PDF exported successfully");
-        }
-        catch (error) {
-            console.error(error);
+        } catch {
             toast.error("Failed to export PDF");
         }
     };
-    const handleExportExcel = async () => {
+
+    const handleExportExcel = () => {
+        if (!reportData) return;
         try {
-            const { headers, rows } = formatDataForExport(operators, [
-                { key: "operatorName", header: "Operator" },
-                { key: "totalWorkedHours", header: "Total Hours" },
-                { key: "overtimeHours", header: "Overtime Hours" },
-                { key: "weekendDays", header: "Weekend Days" },
-                { key: "holidayDays", header: "Holiday Days" },
-            ]);
-            generateReportExcel("Operator Overtime Summary", headers, rows, `operator-overtime-${format(new Date(), "yyyy-MM-dd")}`);
+            const sections = buildExportSections(reportData, currencySymbol);
+            generateMultiSheetReportExcel("Operator Report", sections, `operator-${operator.operatorCode}-${format(new Date(), "yyyy-MM-dd")}`);
             toast.success("Excel exported successfully");
-        }
-        catch (error) {
-            console.error(error);
+        } catch {
             toast.error("Failed to export Excel");
         }
     };
-    return (<div className="p-6 space-y-6">
-            <ReportHeader title="Operator Overtime Summary" description="Detailed breakdown of operator overtime and special hours" backHref="/reports" onExportPDF={handleExportPDF} onExportExcel={handleExportExcel}/>
+
+    return (
+        <div className="p-6 space-y-6">
+            <ReportHeader
+                title="Operator Report"
+                description="Hours, overtime and holiday breakdown by project and customer for a selected period"
+                backHref="/reports"
+                onExportPDF={handleExportPDF}
+                onExportExcel={handleExportExcel}
+            />
 
             <ReportFilterPanel onClear={clearFilters}>
                 <div>
                     <Label>From Date</Label>
-                    <FormattedDatePicker value={dateFrom} onChange={setDateFrom} placeholder="Select start date"/>
+                    <FormattedDatePicker value={dateFrom} onChange={setDateFrom} placeholder="Select start date" />
                 </div>
                 <div>
                     <Label>To Date</Label>
-                    <FormattedDatePicker value={dateTo} onChange={setDateTo} placeholder="Select end date"/>
+                    <FormattedDatePicker value={dateTo} onChange={setDateTo} placeholder="Select end date" />
+                </div>
+                <div>
+                    <Label>Operator <span className="text-red-500">*</span></Label>
+                    <Select value={operatorId} onValueChange={setOperatorId}>
+                        <SelectTrigger><SelectValue placeholder="Select Operator" /></SelectTrigger>
+                        <SelectContent>
+                            {operatorOptions.map((o) => <SelectItem key={o.id} value={String(o.id)}>{o.name}</SelectItem>)}
+                        </SelectContent>
+                    </Select>
                 </div>
             </ReportFilterPanel>
 
-            <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
-                <CardContent className="p-0">
-                    <div className="rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden">
-                        <Table>
-                            <TableHeader className="bg-slate-50/50 dark:bg-slate-900/50">
-                                <TableRow className="hover:bg-transparent border-slate-200/60 dark:border-slate-800/60">
-                                    <TableHead className="h-10">Operator Name</TableHead>
-                                    <TableHead className="h-10 text-center">Total Hours</TableHead>
-                                    <TableHead className="h-10 text-center">Overtime Hours</TableHead>
-                                    <TableHead className="h-10 text-center">Weekend Days</TableHead>
-                                    <TableHead className="h-10 text-center">Holiday Days</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {loading ? (<TableRow>
-                                        <TableCell colSpan={5} className="h-24 text-center">Loading...</TableCell>
-                                    </TableRow>) : operators.length === 0 ? (<TableRow>
-                                        <TableCell colSpan={5} className="h-24 text-center">No operators found.</TableCell>
-                                    </TableRow>) : (operators.map((operator, idx) => (<TableRow key={idx} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60">
-                                            <TableCell className="font-medium">{operator.operatorName}</TableCell>
-                                            <TableCell className="text-center">{operator.totalWorkedHours}</TableCell>
-                                            <TableCell className="text-center">
-                                                <span className={`font-medium ${parseFloat(operator.overtimeHours) > 0 ? "text-orange-600" : ""}`}>
-                                                    {operator.overtimeHours}
-                                                </span>
-                                            </TableCell>
-                                            <TableCell className="text-center">
-                                                {operator.weekendDays > 0 ? (<Badge variant="secondary">{operator.weekendDays}</Badge>) : (<span className="text-muted-foreground">0</span>)}
-                                            </TableCell>
-                                            <TableCell className="text-center">
-                                                {operator.holidayDays > 0 ? (<Badge variant="secondary" className="bg-blue-100 text-blue-700">{operator.holidayDays}</Badge>) : (<span className="text-muted-foreground">0</span>)}
-                                            </TableCell>
-                                        </TableRow>)))}
-                            </TableBody>
-                        </Table>
+            {!operatorId && (
+                <div className="h-48 flex items-center justify-center text-muted-foreground border-2 border-dashed rounded-2xl">
+                    <p>Select a period and an operator to view the report</p>
+                </div>
+            )}
+
+            {operatorId && isLoading && (
+                <div className="h-48 flex items-center justify-center text-muted-foreground">
+                    <p>Loading report...</p>
+                </div>
+            )}
+
+            {operatorId && reportError && !isLoading && (
+                <div className="h-48 flex items-center justify-center rounded-2xl border-2 border-dashed border-red-200 dark:border-red-900">
+                    <div className="text-center space-y-1">
+                        <p className="text-red-500 font-medium">Failed to load report</p>
+                        <p className="text-xs text-muted-foreground">{reportError?.message || "Unknown error"}</p>
+                    </div>
+                </div>
+            )}
+
+            {reportData && (
+                <div className="space-y-6">
+                    {/* Operator Overview */}
+                    <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 shadow-sm rounded-2xl">
+                        <CardContent className="p-5">
+                            <div className="grid grid-cols-2 md:grid-cols-3 gap-5">
+                                <div className="space-y-0.5">
+                                    <p className="text-xs text-muted-foreground uppercase tracking-wider flex items-center gap-1"><Hash className="h-3 w-3" /> Operator Code</p>
+                                    <p className="font-mono font-semibold text-sm">{operator.operatorCode}</p>
+                                </div>
+                                <div className="space-y-0.5">
+                                    <p className="text-xs text-muted-foreground uppercase tracking-wider flex items-center gap-1"><User className="h-3 w-3" /> Operator Name</p>
+                                    <p className="font-semibold text-sm">{operator.name}</p>
+                                </div>
+                                <div className="space-y-0.5">
+                                    <p className="text-xs text-muted-foreground uppercase tracking-wider">Status</p>
+                                    <Badge variant={statusColors[operator.status] || "outline"}>{operator.status}</Badge>
+                                </div>
+                                {operator.nationality && (
+                                    <div className="space-y-0.5">
+                                        <p className="text-xs text-muted-foreground uppercase tracking-wider flex items-center gap-1"><Flag className="h-3 w-3" /> Nationality</p>
+                                        <p className="font-semibold text-sm">{operator.nationality}</p>
+                                    </div>
+                                )}
+                                {operator.licenseType && (
+                                    <div className="space-y-0.5">
+                                        <p className="text-xs text-muted-foreground uppercase tracking-wider flex items-center gap-1"><IdCard className="h-3 w-3" /> License Type</p>
+                                        <p className="font-semibold text-sm">{operator.licenseType}</p>
+                                    </div>
+                                )}
+                                <div className="space-y-0.5">
+                                    <p className="text-xs text-muted-foreground uppercase tracking-wider flex items-center gap-1"><Banknote className="h-3 w-3" /> Rate</p>
+                                    <p className="font-semibold text-sm"><CurrencySymbol symbol={currencySymbol} />{operator.hourlyRate.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/hr</p>
+                                </div>
+                                <div className="space-y-0.5">
+                                    <p className="text-xs text-muted-foreground uppercase tracking-wider">Period</p>
+                                    <p className="font-semibold text-sm">{formatPeriodLabel(period)}</p>
+                                </div>
+                            </div>
+                        </CardContent>
+                    </Card>
+
+                    {/* Summary Totals */}
+                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+                        {[
+                            { label: "Days Worked", value: summary.daysWorked, icon: ClipboardList, color: "text-blue-600 dark:text-blue-400" },
+                            { label: "Assignments", value: summary.totalAssignments, icon: Briefcase, color: "text-indigo-600 dark:text-indigo-400" },
+                            { label: "Projects", value: summary.totalProjects, icon: Building2, color: "text-violet-600 dark:text-violet-400" },
+                            { label: "Regular Hours", value: `${fmtHours(summary.regularHours)} h`, icon: Clock, color: "text-cyan-600 dark:text-cyan-400" },
+                            { label: "OT / Holiday Hours", value: `${fmtHours(summary.overtimeHours)} / ${fmtHours(summary.holidayHours)} h`, icon: Clock, color: "text-orange-600 dark:text-orange-400" },
+                            { label: "Estimated Cost", value: `${currencySymbol} ${summary.estimatedCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, icon: Banknote, color: "text-emerald-600 dark:text-emerald-400" },
+                        ].map(({ label, value, icon: Icon, color }) => (
+                            <Card key={label} className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 shadow-sm rounded-2xl">
+                                <CardContent className="p-4 flex items-center gap-3">
+                                    <div className={`p-2 rounded-lg bg-muted/50 ${color}`}>
+                                        <Icon className="h-5 w-5" />
+                                    </div>
+                                    <div>
+                                        <p className="text-xs text-muted-foreground">{label}</p>
+                                        <p className={`font-bold text-sm ${color}`}>{value}</p>
+                                    </div>
+                                </CardContent>
+                            </Card>
+                        ))}
                     </div>
 
-                    <div className="mt-4 px-4 pb-4 flex items-center justify-between text-sm text-muted-foreground">
-                        <div>Showing {operators.length} of {total} entries</div>
-                        <div className="flex gap-2">
-                            <Button variant="outline" size="sm" disabled={page === 1} onClick={() => setPage((p) => p - 1)}>Previous</Button>
-                            <Button variant="outline" size="sm" disabled={operators.length < perPage} onClick={() => setPage((p) => p + 1)}>Next</Button>
-                        </div>
-                    </div>
-                </CardContent>
-            </Card>
-        </div>);
+                    {/* Assignment Breakdown */}
+                    <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 shadow-sm rounded-2xl overflow-hidden">
+                        <CardHeader className="pb-3 border-b border-slate-200/60 dark:border-slate-800/60 bg-slate-50/50 dark:bg-slate-900/50">
+                            <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                                <Briefcase className="h-4 w-4 text-muted-foreground" />
+                                Assignments Worked
+                                <span className="ml-auto text-xs font-normal text-muted-foreground bg-muted px-2 py-0.5 rounded-full">{assignments.length}</span>
+                            </CardTitle>
+                        </CardHeader>
+                        <CardContent className="p-0">
+                            <Table>
+                                <TableHeader className="bg-slate-50/50 dark:bg-slate-900/50">
+                                    <TableRow className="hover:bg-transparent border-slate-200/60 dark:border-slate-800/60">
+                                        <TableHead className="h-10">Assignment</TableHead>
+                                        <TableHead className="h-10">Project</TableHead>
+                                        <TableHead className="h-10">Customer</TableHead>
+                                        <TableHead className="h-10">Type</TableHead>
+                                        <TableHead className="h-10">Vehicle(s)</TableHead>
+                                        <TableHead className="h-10">Status</TableHead>
+                                        <TableHead className="h-10">Period</TableHead>
+                                        <TableHead className="h-10 text-right">Days</TableHead>
+                                        <TableHead className="h-10 text-right">Reg Hrs</TableHead>
+                                        <TableHead className="h-10 text-right">OT Hrs</TableHead>
+                                        <TableHead className="h-10 text-right">Holiday Hrs</TableHead>
+                                        <TableHead className="h-10 text-right">Est. Cost</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {assignments.length === 0 ? (
+                                        <TableRow><TableCell colSpan={12} className="h-20 text-center text-muted-foreground">No work logged for this operator in the selected period.</TableCell></TableRow>
+                                    ) : (
+                                        assignments.map((a) => (
+                                            <TableRow key={a.assignmentId} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60">
+                                                <TableCell>
+                                                    <span className="font-mono text-xs bg-muted px-2 py-1 rounded-md">{a.assignmentCode || "-"}</span>
+                                                </TableCell>
+                                                <TableCell className="text-sm">
+                                                    {a.project ? (
+                                                        <span className="flex items-center gap-1">{a.project.name}</span>
+                                                    ) : (
+                                                        <Badge variant="outline" className="text-[10px] px-1.5 py-0">Internal</Badge>
+                                                    )}
+                                                </TableCell>
+                                                <TableCell className="text-sm text-muted-foreground">{a.customer?.companyName || "-"}</TableCell>
+                                                <TableCell className="text-xs text-muted-foreground">{workTypeLabel(a.blockTypes)}</TableCell>
+                                                <TableCell className="text-xs text-muted-foreground">{a.vehicleCodes.length > 0 ? a.vehicleCodes.join(", ") : "-"}</TableCell>
+                                                <TableCell><Badge variant={statusColors[a.status] || "outline"}>{a.status}</Badge></TableCell>
+                                                <TableCell className="text-xs text-muted-foreground">
+                                                    {format(new Date(a.firstDate), "dd MMM")} → {format(new Date(a.lastDate), "dd MMM yyyy")}
+                                                </TableCell>
+                                                <TableCell className="text-right text-sm">{a.daysWorked}</TableCell>
+                                                <TableCell className="text-right text-sm">{fmtHours(a.regularHours)}</TableCell>
+                                                <TableCell className="text-right text-sm">
+                                                    <span className={a.overtimeHours > 0 ? "text-orange-600 dark:text-orange-400 font-medium" : ""}>{fmtHours(a.overtimeHours)}</span>
+                                                </TableCell>
+                                                <TableCell className="text-right text-sm">
+                                                    <span className={a.holidayHours > 0 ? "text-blue-600 dark:text-blue-400 font-medium" : ""}>{fmtHours(a.holidayHours)}</span>
+                                                </TableCell>
+                                                <TableCell className="text-right text-sm font-medium">
+                                                    <CurrencySymbol symbol={currencySymbol} />{a.estimatedCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                </TableCell>
+                                            </TableRow>
+                                        ))
+                                    )}
+                                </TableBody>
+                            </Table>
+                        </CardContent>
+                    </Card>
+                </div>
+            )}
+        </div>
+    );
+}
+
+function buildExportSections(reportData, currencySymbol) {
+    const { operator, period, summary, assignments } = reportData;
+
+    const summaryRows = [
+        ["Operator", operator.name],
+        ["Operator Code", operator.operatorCode],
+        ["Status", operator.status],
+        ["Nationality", operator.nationality || "-"],
+        ["License Type", operator.licenseType || "-"],
+        ["Rate", `${currencySymbol} ${operator.hourlyRate.toFixed(2)}/hr`],
+        ["Period", formatPeriodLabel(period)],
+        ["Days Worked", String(summary.daysWorked)],
+        ["Assignments", String(summary.totalAssignments)],
+        ["Projects", String(summary.totalProjects)],
+        ["Regular Hours", summary.regularHours.toFixed(1)],
+        ["Overtime Hours", summary.overtimeHours.toFixed(1)],
+        ["Holiday Hours", summary.holidayHours.toFixed(1)],
+        ["Total Worked Hours", summary.workedHours.toFixed(1)],
+        ["Estimated Cost", `${currencySymbol} ${summary.estimatedCost.toFixed(2)}`],
+    ];
+
+    const assignmentHeaders = ["Assignment", "Project", "Customer", "Internal", "Type", "Vehicle(s)", "Status", "First Date", "Last Date", "Days", "Regular Hrs", "OT Hrs", "Holiday Hrs", "Total Hrs", "Est. Cost"];
+    const assignmentRows = (assignments || []).map((a) => [
+        a.assignmentCode || "-",
+        a.project?.name || "-",
+        a.customer?.companyName || "-",
+        a.isInternal ? "Yes" : "No",
+        workTypeLabel(a.blockTypes),
+        a.vehicleCodes.length > 0 ? a.vehicleCodes.join(", ") : "-",
+        a.status,
+        format(new Date(a.firstDate), "dd MMM yyyy"),
+        format(new Date(a.lastDate), "dd MMM yyyy"),
+        String(a.daysWorked),
+        a.regularHours.toFixed(1),
+        a.overtimeHours.toFixed(1),
+        a.holidayHours.toFixed(1),
+        a.workedHours.toFixed(1),
+        a.estimatedCost.toFixed(2),
+    ]);
+
+    return [
+        { heading: "Summary", headers: ["Metric", "Value"], rows: summaryRows },
+        { heading: "Assignments", headers: assignmentHeaders, rows: assignmentRows },
+    ];
 }

@@ -9,15 +9,15 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Card, CardContent } from "@/app/Components/ui/card";
 import { toast } from "sonner";
 import { generateReportPDF, generateReportExcel, formatDataForExport } from "@/app/lib/export-utils";
-import { startOfMonth, endOfMonth, format } from "date-fns";
+import { format } from "date-fns";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/Components/ui/select";
 import { useQuery } from "@tanstack/react-query";
 
 export default function OperatorUtilizationReportPage() {
     const [page, setPage] = useState(1);
     const perPage = 50;
-    const [dateFrom, setDateFrom] = useState(startOfMonth(new Date()));
-    const [dateTo, setDateTo] = useState(endOfMonth(new Date()));
+    const [dateFrom, setDateFrom] = useState(undefined);
+    const [dateTo, setDateTo] = useState(undefined);
     const [operatorId, setOperatorId] = useState("all");
 
     // Query for operator options
@@ -48,8 +48,8 @@ export default function OperatorUtilizationReportPage() {
     const total = data?.total || 0;
 
     const clearFilters = () => {
-        setDateFrom(startOfMonth(new Date()));
-        setDateTo(endOfMonth(new Date()));
+        setDateFrom(undefined);
+        setDateTo(undefined);
         setOperatorId("all");
         setPage(1);
     };

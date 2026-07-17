@@ -10,13 +10,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Card, CardContent } from "@/app/Components/ui/card";
 import { toast } from "sonner";
 import { generateReportPDF, generateReportExcel, formatDataForExport } from "@/app/lib/export-utils";
-import { startOfMonth, endOfMonth, format } from "date-fns";
+import { format } from "date-fns";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/Components/ui/select";
 export default function VehicleUtilizationReportPage() {
     const [page, setPage] = useState(1);
     const perPage = 50;
-    const [dateFrom, setDateFrom] = useState(startOfMonth(new Date()));
-    const [dateTo, setDateTo] = useState(endOfMonth(new Date()));
+    const [dateFrom, setDateFrom] = useState(undefined);
+    const [dateTo, setDateTo] = useState(undefined);
     const [vehicleId, setVehicleId] = useState("all");
 
     const { data: vehicleOptions = [] } = useQuery({
@@ -47,8 +47,8 @@ export default function VehicleUtilizationReportPage() {
     const total = reportData?.total || 0;
 
     const clearFilters = () => {
-        setDateFrom(startOfMonth(new Date()));
-        setDateTo(endOfMonth(new Date()));
+        setDateFrom(undefined);
+        setDateTo(undefined);
         setVehicleId("all");
         setPage(1);
     };

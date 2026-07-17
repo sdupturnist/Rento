@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { dbTenant } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
-import { startOfMonth, endOfMonth, differenceInDays } from "date-fns";
+import { differenceInDays } from "date-fns";
 
 export async function GET(request) {
     try {
@@ -19,23 +19,18 @@ export async function GET(request) {
         const dateTo = searchParams.get("dateTo");
         const offset = (page - 1) * perPage;
 
-        const formatDate = (date) => {
-            const y = date.getFullYear();
-            const m = String(date.getMonth() + 1).padStart(2, '0');
-            const d = String(date.getDate()).padStart(2, '0');
-            return `${y}-${m}-${d}`;
-        };
-
         const parseLocalDate = (dateStr) => {
             const [y, m, d] = dateStr.split("-").map(Number);
             return new Date(y, m - 1, d);
         };
 
-        const rawDateFrom = dateFrom ? dateFrom.substring(0, 10) : formatDate(startOfMonth(new Date()));
-        const rawDateTo = dateTo ? dateTo.substring(0, 10) : formatDate(endOfMonth(new Date()));
-        const startDateStr = `${rawDateFrom} 00:00:00`;
-        const endDateStr = `${rawDateTo} 23:59:59.999`;
-        const periodDays = differenceInDays(parseLocalDate(rawDateTo), parseLocalDate(rawDateFrom)) + 1;
+        // No date filter means "all time" — only bound the query by whichever side was given.
+        const rawDateFrom = dateFrom ? dateFrom.substring(0, 10) : null;
+        const rawDateTo = dateTo ? dateTo.substring(0, 10) : null;
+        const dtlDateParams = [];
+        let dtlDateWhere = "";
+        if (rawDateFrom) { dtlDateWhere += " AND date >= ?"; dtlDateParams.push(`${rawDateFrom} 00:00:00`); }
+        if (rawDateTo) { dtlDateWhere += " AND date <= ?"; dtlDateParams.push(`${rawDateTo} 23:59:59.999`); }
 
         let whereClause = "WHERE 1=1";
         const params = [];
@@ -59,12 +54,13 @@ export async function GET(request) {
             const [dtlRows] = await dbTenant(`
                 SELECT operatorId,
                        COUNT(DISTINCT date) as assignedDays,
-                       SUM(workedHours) as workedHours
+                       SUM(workedHours) as workedHours,
+                       MIN(date) as firstDate,
+                       MAX(date) as lastDate
                 FROM \`daily_time_logs\`
-                WHERE operatorId IN (${placeholders})
-                  AND date >= ? AND date <= ?
+                WHERE operatorId IN (${placeholders}) ${dtlDateWhere}
                 GROUP BY operatorId
-            `, [...operatorIds, startDateStr, endDateStr]);
+            `, [...operatorIds, ...dtlDateParams]);
             for (const row of dtlRows) {
                 opStats[row.operatorId] = row;
             }
@@ -73,6 +69,16 @@ export async function GET(request) {
         const operatorUtilization = (operators || []).map(o => {
             const stats = opStats[o.id] || {};
             const occupied = Number(stats.assignedDays) || 0;
+
+            // Period length for the % denominator: the requested date bound when given,
+            // otherwise fall back to this operator's own actual first/last logged date
+            // (i.e. utilization across the span of data actually on record for them).
+            const effectiveFrom = rawDateFrom || (stats.firstDate ? String(stats.firstDate).substring(0, 10) : null);
+            const effectiveTo = rawDateTo || (stats.lastDate ? String(stats.lastDate).substring(0, 10) : null);
+            const periodDays = effectiveFrom && effectiveTo
+                ? differenceInDays(parseLocalDate(effectiveTo), parseLocalDate(effectiveFrom)) + 1
+                : 0;
+
             return {
                 operatorName: o.name,
                 assignedDays: occupied,

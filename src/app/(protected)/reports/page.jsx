@@ -81,8 +81,8 @@ const reports = [
         category: "people",
     },
     {
-        title: "Operator Overtime Summary",
-        description: "Overtime hours by operator",
+        title: "Operator Report",
+        description: "Operator hours, OT and holiday breakdown by project and customer for a period",
         icon: Clock,
         href: "/reports/operator-overtime",
         category: "people",
