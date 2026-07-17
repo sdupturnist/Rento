@@ -174,7 +174,7 @@ export default async function AssignmentViewPage({ params }) {
             <div className="bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm border border-slate-200/60 dark:border-slate-800/60 rounded-2xl p-2 overflow-x-auto">
                 <TabsList className="flex-nowrap">
                     <TabsTrigger className="px-3 py-2 sm:px-4 sm:py-2.5 text-sm font-medium rounded-xl transition-all data-[state=active]:bg-white data-[state=active]:dark:bg-slate-800 data-[state=active]:shadow-sm data-[state=active]:border data-[state=active]:border-slate-200/60 data-[state=active]:dark:border-slate-700/60 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 whitespace-nowrap" value="overview">Overview</TabsTrigger>
-                    <TabsTrigger className="px-3 py-2 sm:px-4 sm:py-2.5 text-sm font-medium rounded-xl transition-all data-[state=active]:bg-white data-[state=active]:dark:bg-slate-800 data-[state=active]:shadow-sm data-[state=active]:border data-[state=active]:border-slate-200/60 data-[state=active]:dark:border-slate-700/60 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 whitespace-nowrap" value="blocks">Vehicle Blocks</TabsTrigger>
+                    <TabsTrigger className="px-3 py-2 sm:px-4 sm:py-2.5 text-sm font-medium rounded-xl transition-all data-[state=active]:bg-white data-[state=active]:dark:bg-slate-800 data-[state=active]:shadow-sm data-[state=active]:border data-[state=active]:border-slate-200/60 data-[state=active]:dark:border-slate-700/60 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 whitespace-nowrap" value="blocks">Blocks</TabsTrigger>
                     <TabsTrigger className="px-3 py-2 sm:px-4 sm:py-2.5 text-sm font-medium rounded-xl transition-all data-[state=active]:bg-white data-[state=active]:dark:bg-slate-800 data-[state=active]:shadow-sm data-[state=active]:border data-[state=active]:border-slate-200/60 data-[state=active]:dark:border-slate-700/60 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 whitespace-nowrap" value="attachments">Attachments</TabsTrigger>
                     <TabsTrigger className="px-3 py-2 sm:px-4 sm:py-2.5 text-sm font-medium rounded-xl transition-all data-[state=active]:bg-white data-[state=active]:dark:bg-slate-800 data-[state=active]:shadow-sm data-[state=active]:border data-[state=active]:border-slate-200/60 data-[state=active]:dark:border-slate-700/60 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 whitespace-nowrap" value="activity">Activity Log</TabsTrigger>
                 </TabsList>
@@ -221,7 +221,7 @@ export default async function AssignmentViewPage({ params }) {
                         <InfoGrid>
                             <InfoField label="Start Date" value={format(new Date(assignment.startDate), "dd MMM yyyy")} />
                             <InfoField label="End Date" value={format(new Date(assignment.endDate), "dd MMM yyyy")} />
-                            <InfoField label="Total Vehicle Blocks" value={assignment.blocks.length} />
+                            <InfoField label="Total Blocks" value={assignment.blocks.length} />
                         </InfoGrid>
                     </OverviewSection>
 
@@ -238,12 +238,12 @@ export default async function AssignmentViewPage({ params }) {
                 </div>
             </TabsContent>
 
-            {/* Vehicle Blocks Tab */}
+            {/* Blocks Tab */}
             <TabsContent value="blocks" className="space-y-4">
                 {assignment.blocks.length === 0 ? (
                     <Card>
                         <CardContent className="py-8 text-center text-muted-foreground">
-                            No vehicle blocks assigned
+                            No blocks assigned
                         </CardContent>
                     </Card>
                 ) : (
@@ -253,7 +253,7 @@ export default async function AssignmentViewPage({ params }) {
                                 {(block.blockType === "VEHICLE" || !block.blockType) && (<>
                                     <InfoField label="Vehicle" value={block.vehicle ? (
                                         <Link href={`/vehicles/${block.vehicle.id}`} className="text-primary hover:underline">
-                                            {block.vehicle.regNo} — {block.vehicle.model?.name}
+                                            {block.vehicle.vehicleCode} ({block.vehicle.regNo}) — {block.vehicle.model?.name}
                                         </Link>
                                     ) : "No vehicle assigned"} />
                                     <InfoField label="Operator" value={block.withOperator && block.operator ? (
@@ -291,7 +291,7 @@ export default async function AssignmentViewPage({ params }) {
                                                             <div className="space-y-1 text-sm">
                                                                 {child.blockType === "VEHICLE" && (
                                                                     <>
-                                                                        <div><strong>Vehicle:</strong> {child.vehicle ? `${child.vehicle.regNo} (${child.vehicle.model?.name || ''})` : "Unassigned"}</div>
+                                                                        <div><strong>Vehicle:</strong> {child.vehicle ? `${child.vehicle.vehicleCode} (${child.vehicle.regNo}) — ${child.vehicle.model?.name || ''}` : "Unassigned"}</div>
                                                                         {!!child.withOperator && (
                                                                             <div><strong>Operator:</strong> {child.operator ? `${child.operator.name} (${child.operator.operatorCode})` : "Unassigned"}</div>
                                                                         )}
