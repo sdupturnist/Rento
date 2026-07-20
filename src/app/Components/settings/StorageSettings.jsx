@@ -62,7 +62,7 @@ export function StorageSettings() {
         );
     }
 
-    const { driver, bucket, keyPrefix, bytesUsed, fileCount, maxStorageBytes, lastRecalculatedAt } = data || {};
+    const { driver, bucket, keyPrefix, bytesUsed, maxStorageBytes, lastRecalculatedAt } = data || {};
     const hasLimit = maxStorageBytes !== null && maxStorageBytes !== undefined;
     const pct = hasLimit ? Math.min(100, ((Number(bytesUsed) || 0) / maxStorageBytes) * 100) : 0;
     const barColor = pct >= 90 ? "bg-red-500" : pct >= 70 ? "bg-amber-500" : "bg-blue-500";
@@ -100,7 +100,6 @@ export function StorageSettings() {
                         <HardDrive className="w-4 h-4 text-muted-foreground" />
                         {formatBytes(bytesUsed)} used
                         {hasLimit ? <> of {formatBytes(maxStorageBytes)}</> : <span className="text-muted-foreground">(no limit set)</span>}
-                        <span className="text-muted-foreground">· {fileCount || 0} file{fileCount === 1 ? "" : "s"}</span>
                     </div>
 
                     {hasLimit && (
