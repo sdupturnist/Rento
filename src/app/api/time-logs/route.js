@@ -7,6 +7,8 @@ import { logActivity } from "@/app/lib/logger";
 import { toLocalDateStr } from "@/app/lib/date-utils";
 import { ensureDailyTimeLogColumns } from "@/app/lib/daily-time-log-columns";
 import { findBlockingTimesheet } from "@/app/lib/timesheet-helpers";
+import { computeShiftStartAt, computeShiftEndAt, formatShiftLabel, isValidShiftTimeString } from "@/app/lib/shift-utils";
+import { checkTimeLogShiftConflict, checkFutureBlockShiftConflict } from "@/app/lib/availability";
 
 const timeLogSchema = z.object({
     date: z.coerce.date(),
@@ -17,6 +19,11 @@ const timeLogSchema = z.object({
     quantity: z.coerce.number().min(0).optional().nullable(),
     isWeekend: z.coerce.boolean().default(false),
     isHoliday: z.coerce.boolean().default(false),
+    // A manual entry can flag itself as a one-off timed shift independent of whatever
+    // the underlying block is configured with — undefined means "inherit from the block"
+    // (unchanged legacy behaviour), matching the same override semantics as the PUT route.
+    isTimedShift: z.coerce.boolean().optional(),
+    shiftStartTime: z.string().nullable().optional(),
     remarks: z.string().optional().nullable(),
 });
 
@@ -219,8 +226,22 @@ export async function POST(request) {
             }, { status: 409 });
         }
 
+        // A manual entry inherits the block's shift pattern by default (mirrors what
+        // auto-generation would have produced), but can override or set it explicitly —
+        // e.g. a one-off night shift on a block that was never configured as timed, or a
+        // corrected start time for a day the shift actually started late.
+        if (data.isTimedShift && (blockType === "MATERIAL" || blockType === "LABOUR")) {
+            return NextResponse.json({ message: "Timed shifts don't apply to material/labour entries." }, { status: 400 });
+        }
+        const isTimedShift = data.isTimedShift !== undefined ? !!data.isTimedShift : !!block.isTimedShift;
+        const shiftTimeStr = data.shiftStartTime || block.shiftStartTime || null;
+        if (isTimedShift && !isValidShiftTimeString(shiftTimeStr)) {
+            return NextResponse.json({ message: "A valid shift start time (HH:MM) is required for a timed shift." }, { status: 400 });
+        }
+        const shiftStartAt = isTimedShift ? computeShiftStartAt(logDateStr, shiftTimeStr) : null;
+
         let vehicleId = null, operatorId = null, materialId = null, labourTypeId = null;
-        let workType = data.workType || block.workType || "Full Day";
+        let workType = data.workType || block.workType || (isTimedShift ? "Shift" : "Full Day");
         let quantity = null;
         let workedHours = 0;
         let regularHours = 0, overtimeHours = 0, holidayHours = 0;
@@ -312,6 +333,40 @@ export async function POST(request) {
             }
         }
 
+        if (isTimedShift) {
+            const intervalEnd = computeShiftEndAt(shiftStartAt, workedHours);
+            const conflict = await checkTimeLogShiftConflict({
+                vehicleId, operatorId,
+                dateStr: logDateStr,
+                intervalStart: shiftStartAt,
+                intervalEnd,
+            });
+            if (conflict.conflict) {
+                const other = conflict.conflictingLog;
+                const otherLabel = other.isTimedShift && other.shiftStartAt
+                    ? `a shift ${formatShiftLabel(other.shiftStartAt, other.workedHours)}`
+                    : `a full-day entry on ${toLocalDateStr(other.date)}`;
+                return NextResponse.json({
+                    message: `This would overlap with another ${conflict.resourceType} booking — ${other.resourceNameSnapshot || `log #${other.id}`} has ${otherLabel}. Adjust the time or resolve the other entry first.`,
+                }, { status: 409 });
+            }
+
+            // Also check against other blocks' PLANNED patterns for the adjacent day(s) —
+            // catches a conflict with a booking that hasn't auto-generated its log yet.
+            const futureConflict = await checkFutureBlockShiftConflict({
+                excludeBlockId: data.assignmentBlockId,
+                vehicleId, operatorId,
+                dateStr: logDateStr,
+                intervalStart: shiftStartAt,
+                intervalEnd,
+            });
+            if (futureConflict.conflict) {
+                return NextResponse.json({
+                    message: `This would overlap with a planned ${futureConflict.resourceType} booking on ${futureConflict.date} that hasn't generated its time log yet. Adjust the time or resolve the other booking first.`,
+                }, { status: 409 });
+            }
+        }
+
         const [result] = await dbTenant(
             `INSERT INTO \`daily_time_logs\` (
                 date, assignmentId, assignmentBlockId, customerId, projectId,
@@ -321,8 +376,9 @@ export async function POST(request) {
                 workedHours, regularHours, overtimeHours, holidayHours,
                 isWeekend, isHoliday, autoGenerated,
                 resourceNameSnapshot, rateSnapshot, operatorRateSnapshot, detourBlockId,
+                isTimedShift, shiftStartAt,
                 remarks, createdAt, updatedAt
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, NOW(), NOW())`,
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())`,
             [
                 normalizedDate, data.assignmentId, data.assignmentBlockId,
                 assignment.customerId || null, assignment.projectId || null,
@@ -332,6 +388,7 @@ export async function POST(request) {
                 workedHours, regularHours, overtimeHours, holidayHours,
                 data.isWeekend ? 1 : 0, data.isHoliday ? 1 : 0,
                 resourceNameSnapshot, rateSnapshot, operatorRateSnapshot, block.detourBlockId ?? null,
+                isTimedShift ? 1 : 0, shiftStartAt,
                 data.remarks || null,
             ]
         );

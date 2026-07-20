@@ -8,6 +8,7 @@ import { autoCompleteMaintenances } from "@/app/lib/maintenance-utils";
 import { checkEntityUsage, buildUsageError } from "@/app/lib/entity-usage";
 import { ensureVehicleDocumentsSchema } from "@/app/lib/vehicle-documents-schema";
 import { revalidatePath } from "next/cache";
+import { deleteFilesByUrl } from "@/app/lib/storage";
 
 const vehicleSchema = z.object({
     typeId: z.number(),
@@ -94,6 +95,9 @@ export async function PUT(request, props) {
         const [existingRows] = await dbTenant(`SELECT status FROM \`vehicles\` WHERE id = ? LIMIT 1`, [id]);
         const existingVehicle = existingRows?.[0] || null;
 
+        const [oldDocRows] = await dbTenant(`SELECT url FROM \`vehicle_documents\` WHERE vehicleId = ?`, [id]);
+        const oldDocUrls = (oldDocRows || []).map((d) => d.url).filter(Boolean);
+
         await withTenantTransaction(async (tx) => {
             await tx.execute(
                 `UPDATE \`vehicles\` SET
@@ -139,6 +143,14 @@ export async function PUT(request, props) {
                 }
             }
         });
+
+        // Best-effort cleanup of documents that were removed/replaced — after
+        // commit so a storage hiccup can't roll back the DB write.
+        const newDocUrls = new Set((data.documents || []).map((d) => d.url).filter(Boolean));
+        const removedDocUrls = oldDocUrls.filter((u) => !newDocUrls.has(u));
+        if (removedDocUrls.length > 0) {
+            await deleteFilesByUrl(removedDocUrls);
+        }
 
         // Auto-complete maintenances if reactivated
         if (existingVehicle?.status === "UNDER_MAINTENANCE" && data.status === "ACTIVE") {
@@ -186,10 +198,17 @@ export async function DELETE(request, props) {
         if (inUse)
             return NextResponse.json({ message: buildUsageError(usedIn, counts) }, { status: 409 });
 
+        const [docRows] = await dbTenant(`SELECT url FROM \`vehicle_documents\` WHERE vehicleId = ?`, [id]);
+        const docUrls = (docRows || []).map((d) => d.url).filter(Boolean);
+
         await withTenantTransaction(async (tx) => {
             await tx.execute(`DELETE FROM \`vehicle_documents\` WHERE vehicleId = ?`, [id]);
             await tx.execute(`DELETE FROM \`vehicles\` WHERE id = ?`, [id]);
         });
+
+        if (docUrls.length > 0) {
+            await deleteFilesByUrl(docUrls);
+        }
 
         await logActivity("VEHICLE", id, "DELETE", `Deleted vehicle ${vehicle.vehicleCode}`);
         revalidatePath("/vehicles");

@@ -7,6 +7,7 @@ import {
     checkMaterialAvailability,
     checkLabourAvailability,
 } from "@/app/lib/availability";
+import { ensureAssignmentBlockShiftColumns } from "@/app/lib/assignment-block-columns";
 
 const schema = z.object({
     vehicleId: z.coerce.number().nullable().optional(),
@@ -18,6 +19,9 @@ const schema = z.object({
     endDate: z.coerce.date(),
     includeWeekends: z.coerce.boolean().default(true),
     excludeAssignmentId: z.coerce.number().nullable().optional(),
+    isTimedShift: z.coerce.boolean().default(false),
+    shiftStartTime: z.string().nullable().optional(),
+    shiftDurationHours: z.coerce.number().nullable().optional(),
 });
 
 export async function POST(request) {
@@ -25,14 +29,18 @@ export async function POST(request) {
     if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
 
     try {
+        await ensureAssignmentBlockShiftColumns();
         const body = await request.json();
         const data = schema.parse(body);
         const result = {};
+        const shiftOptions = data.isTimedShift
+            ? { shiftStartTime: data.shiftStartTime, shiftDurationHours: data.shiftDurationHours }
+            : null;
 
         if (data.vehicleId) {
             const check = await checkVehicleAvailability(
                 data.vehicleId, data.startDate, data.endDate,
-                data.includeWeekends, data.excludeAssignmentId
+                data.includeWeekends, data.excludeAssignmentId, shiftOptions
             );
             result.vehicleAvailable = check.available;
             result.vehicleConflicts = check.conflicts;
@@ -41,7 +49,7 @@ export async function POST(request) {
         if (data.operatorId) {
             const check = await checkOperatorAvailability(
                 data.operatorId, data.startDate, data.endDate,
-                data.includeWeekends, data.excludeAssignmentId
+                data.includeWeekends, data.excludeAssignmentId, shiftOptions
             );
             result.operatorAvailable = check.available;
             result.operatorConflicts = check.conflicts;

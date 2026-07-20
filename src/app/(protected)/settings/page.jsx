@@ -10,6 +10,7 @@ import { CompanySettings } from "@/app/Components/settings/CompanySettings";
 import { BrandingSettings } from "@/app/Components/settings/BrandingSettings";
 import { LocalizationSettings } from "@/app/Components/settings/LocalizationSettings";
 import { NotificationSettings } from "@/app/Components/settings/NotificationSettings";
+import { AutomationSettings } from "@/app/Components/settings/AutomationSettings";
 import { SMTPSettings } from "@/app/Components/settings/SMTPSettings";
 import { UnsavedChangesAlert } from "@/app/Components/ui/unsaved-changes-alert";
 import { VehicleBrandsManager } from "@/app/Components/settings/VehicleBrandsManager";
@@ -47,6 +48,7 @@ const NAV_GROUPS = [
             { value: "localization", label: "Localization" },
             { value: "email", label: "Email / SMTP" },
             { value: "notifications", label: "Notifications" },
+            { value: "automation", label: "Automation" },
         ],
     },
     {
@@ -248,6 +250,7 @@ function SettingsContent() {
                     {activeTab === "localization" && <LocalizationSettings onDirtyStateChange={setHasUnsavedChanges} />}
                     {activeTab === "email" && <SMTPSettings onDirtyStateChange={setHasUnsavedChanges} />}
                     {activeTab === "notifications" && <NotificationSettings onDirtyStateChange={setHasUnsavedChanges} />}
+                    {activeTab === "automation" && <AutomationSettings onDirtyStateChange={setHasUnsavedChanges} />}
                     {activeTab === "vehicle" && <VehicleSettings onDirtyStateChange={setHasUnsavedChanges} />}
                     {activeTab === "operator" && <OperatorSettings onDirtyStateChange={setHasUnsavedChanges} />}
                     {activeTab === "customer" && <CustomerSettings onDirtyStateChange={setHasUnsavedChanges} />}

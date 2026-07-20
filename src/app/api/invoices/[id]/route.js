@@ -6,6 +6,7 @@ import { logActivity } from "@/app/lib/logger";
 
 import { ensureInvoiceColumns } from "@/app/lib/invoice-schema";
 import { fetchInvoiceItems } from "@/app/lib/invoice-helpers";
+import { deleteFilesByUrl } from "@/app/lib/storage";
 
 export async function GET(request, { params }) {
     const { id: paramId } = await params;
@@ -79,12 +80,12 @@ export async function DELETE(request, { params }) {
     }
     try {
         const [rows] = await dbTenant(`
-            SELECT i.id, i.timesheetId, i.invoiceNumber, t.timesheetCode 
-            FROM \`invoices\` i 
+            SELECT i.id, i.timesheetId, i.invoiceNumber, i.attachmentPath, i.lpoAttachmentPath, t.timesheetCode
+            FROM \`invoices\` i
             LEFT JOIN \`timesheets\` t ON t.id = i.timesheetId
             WHERE i.id = ? LIMIT 1
         `, [id]);
-        
+
         if (!rows || rows.length === 0) {
             return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
         }
@@ -93,7 +94,7 @@ export async function DELETE(request, { params }) {
         await withTenantTransaction(async (tx) => {
             await tx.execute(`DELETE FROM \`invoice_items\` WHERE invoiceId = ?`, [id]);
             await tx.execute(`DELETE FROM \`invoices\` WHERE id = ?`, [id]);
-            
+
             if (invoice.timesheetId) {
                 await tx.execute(
                     `UPDATE \`timesheets\` SET status = 'EXPORTED' WHERE id = ?`,
@@ -101,6 +102,11 @@ export async function DELETE(request, { params }) {
                 );
             }
         });
+
+        const invoiceFileUrls = [invoice.attachmentPath, invoice.lpoAttachmentPath].filter(Boolean);
+        if (invoiceFileUrls.length > 0) {
+            await deleteFilesByUrl(invoiceFileUrls);
+        }
 
         await logActivity("INVOICE", id, "DELETE", `Invoice ${invoice.invoiceNumber} deleted. Timesheet ${invoice.timesheetCode} unlocked.`);
         if (invoice.timesheetId) {
@@ -138,6 +144,8 @@ export async function PATCH(request, { params }) {
         // Attachment update
         if (action === "update-attachment") {
             const { attachmentPath, attachmentName, isSignedTimesheet, signatureDate, lpoNumber, lpoAttachmentPath, lpoAttachmentName } = body;
+            const finalAttachmentPath = attachmentPath ?? invoice.attachmentPath;
+            const finalLpoAttachmentPath = lpoAttachmentPath ?? invoice.lpoAttachmentPath;
             await dbTenant(`
                 UPDATE \`invoices\` SET
                     attachmentPath = ?, attachmentName = ?,
@@ -146,15 +154,24 @@ export async function PATCH(request, { params }) {
                     updatedAt = NOW()
                 WHERE id = ?
             `, [
-                attachmentPath ?? invoice.attachmentPath,
+                finalAttachmentPath,
                 attachmentName ?? invoice.attachmentName,
                 isSignedTimesheet != null ? (isSignedTimesheet ? 1 : 0) : (invoice.isSignedTimesheet ?? 0),
                 signatureDate || invoice.signatureDate || null,
                 lpoNumber ?? invoice.lpoNumber,
-                lpoAttachmentPath ?? invoice.lpoAttachmentPath,
+                finalLpoAttachmentPath,
                 lpoAttachmentName ?? invoice.lpoAttachmentName,
                 id,
             ]);
+
+            const replacedUrls = [
+                invoice.attachmentPath && invoice.attachmentPath !== finalAttachmentPath ? invoice.attachmentPath : null,
+                invoice.lpoAttachmentPath && invoice.lpoAttachmentPath !== finalLpoAttachmentPath ? invoice.lpoAttachmentPath : null,
+            ].filter(Boolean);
+            if (replacedUrls.length > 0) {
+                await deleteFilesByUrl(replacedUrls);
+            }
+
             await logActivity("INVOICE", id, "UPDATE", `Invoice ${invoice.invoiceNumber} attachment updated.`);
             const [updRows] = await dbTenant("SELECT * FROM `invoices` WHERE id = ? LIMIT 1", [id]);
             return NextResponse.json(updRows[0]);
@@ -341,6 +358,14 @@ export async function PUT(request, { params }) {
             const [updatedRows] = await tx.execute("SELECT * FROM `invoices` WHERE id = ? LIMIT 1", [id]);
             return updatedRows[0];
         });
+
+        const replacedUrls = [
+            invoice.attachmentPath && invoice.attachmentPath !== updatedInvoice.attachmentPath ? invoice.attachmentPath : null,
+            invoice.lpoAttachmentPath && invoice.lpoAttachmentPath !== updatedInvoice.lpoAttachmentPath ? invoice.lpoAttachmentPath : null,
+        ].filter(Boolean);
+        if (replacedUrls.length > 0) {
+            await deleteFilesByUrl(replacedUrls);
+        }
 
         await logActivity("INVOICE", id, "UPDATE", `Invoice ${invoice.invoiceNumber} details and items updated.`);
 

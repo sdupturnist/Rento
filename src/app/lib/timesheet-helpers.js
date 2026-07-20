@@ -1,5 +1,41 @@
 import { dbTenant } from "@/app/lib/db";
 import { format } from "date-fns";
+import { formatShiftLabel } from "@/app/lib/shift-utils";
+
+/**
+ * Appended to a grouping key for a timed-shift DTL row so two different
+ * shift blocks for the same resource on the same date produce separate
+ * timesheet lines (per-shift billing), instead of collapsing into one row
+ * the way two overlapping legacy day-blocks for the same resource never
+ * could in the first place (availability checks already prevent that).
+ * Legacy (non-timed) rows are completely unaffected — this is always "".
+ */
+function shiftKeySuffix(log) {
+    return log.isTimedShift ? `-b${log.assignmentBlockId}` : "";
+}
+
+/**
+ * Human-readable shift time range to append to a timesheet line's resource
+ * label (e.g. "Operator X [06:00–14:00]"), so a customer/report reading two
+ * same-day, same-resource lines can tell them apart. workedHours is used as
+ * the duration since that's the log's actual (possibly manually-corrected)
+ * hours — matches what was really billed better than the block's originally
+ * planned duration would.
+ */
+function shiftLabelSuffix(log) {
+    if (!log.isTimedShift || !log.shiftStartAt) return "";
+    return ` [${formatShiftLabel(log.shiftStartAt, log.workedHours)}]`;
+}
+
+/**
+ * Safely appends the shift label suffix to a (possibly null) base name —
+ * avoids `null + string` silently producing the literal text "null [...]".
+ */
+function appendShiftLabel(baseName, log) {
+    const suffix = shiftLabelSuffix(log);
+    if (!suffix) return baseName ?? null;
+    return baseName ? `${baseName}${suffix}` : suffix.trim();
+}
 
 /**
  * Fetch timesheet_lines with all resource JOINs for a given timesheet ID.
@@ -87,7 +123,7 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
 
         if (blockType === "VEHICLE" && log.operatorId) {
             // 1. Process Vehicle Part (Dry Rent)
-            const vehicleKey = `V-${dateStr}-${log.vehicleId}-0`;
+            const vehicleKey = `V-${dateStr}-${log.vehicleId}-0${shiftKeySuffix(log)}`;
             if (!groupedLines.has(vehicleKey)) {
                 groupedLines.set(vehicleKey, {
                     blockType: "VEHICLE",
@@ -100,7 +136,8 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
                     regularHours: 0, overtimeHours: 0, holidayHours: 0,
                     quantity: 0, calculatedAmount: 0,
                     detourBlockId: log.detourBlockId ?? null,
-                    resourceNameSnapshot: log.vehicle_regNo ?? log.resourceNameSnapshot ?? null,
+                    assignmentBlockId: log.assignmentBlockId ?? null,
+                    resourceNameSnapshot: appendShiftLabel(log.vehicle_regNo ?? log.resourceNameSnapshot ?? null, log),
                     rateSnapshot: log.rateSnapshot ?? log.baseRentAmount ?? null,
                 });
             }
@@ -138,7 +175,7 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
             vehicleEntry.calculatedAmount += vehicleCost;
 
             // 2. Process Operator Part
-            const operatorKey = `O-${dateStr}-${log.operatorId}`;
+            const operatorKey = `O-${dateStr}-${log.operatorId}${shiftKeySuffix(log)}`;
             if (!groupedLines.has(operatorKey)) {
                 const operatorName = log.operator_name || "Operator";
                 const vehicleReg = log.vehicle_regNo ? ` (on ${log.vehicle_regNo})` : "";
@@ -153,7 +190,8 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
                     regularHours: 0, overtimeHours: 0, holidayHours: 0,
                     quantity: 0, calculatedAmount: 0,
                     detourBlockId: log.detourBlockId ?? null,
-                    resourceNameSnapshot: `${operatorName}${vehicleReg}`,
+                    assignmentBlockId: log.assignmentBlockId ?? null,
+                    resourceNameSnapshot: appendShiftLabel(`${operatorName}${vehicleReg}`, log),
                     // operatorRateSnapshot is captured for VEHICLE+operator blocks; falls back to
                     // the live rate for DTL rows created before that column existed.
                     rateSnapshot: log.operatorRateSnapshot ?? log.hourlyRate ?? null,
@@ -182,8 +220,8 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
         } else {
             // Process normally (VEHICLE without operator, OPERATOR, MATERIAL, LABOUR)
             let key;
-            if (blockType === "VEHICLE") key = `V-${dateStr}-${log.vehicleId}-0`;
-            else if (blockType === "OPERATOR") key = `O-${dateStr}-${log.operatorId}`;
+            if (blockType === "VEHICLE") key = `V-${dateStr}-${log.vehicleId}-0${shiftKeySuffix(log)}`;
+            else if (blockType === "OPERATOR") key = `O-${dateStr}-${log.operatorId}${shiftKeySuffix(log)}`;
             else if (blockType === "MATERIAL") key = `M-${dateStr}-${log.materialId}`;
             else key = `L-${dateStr}-${log.labourTypeId}`;
 
@@ -193,6 +231,10 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
                 else if (blockType === "OPERATOR") { resourceNameSnapshot = log.operator_name; rateSnapshot = log.rateSnapshot ?? log.hourlyRate; }
                 else if (blockType === "MATERIAL") { resourceNameSnapshot = log.material_name; rateSnapshot = log.rateSnapshot ?? log.material_costPerDay; }
                 else { resourceNameSnapshot = log.labour_type_name; rateSnapshot = log.rateSnapshot ?? log.labour_costPerDay; }
+
+                // MATERIAL/LABOUR blocks are never timed shifts (quantity-based, not
+                // hours-based) — appendShiftLabel is a no-op for them either way.
+                resourceNameSnapshot = appendShiftLabel(resourceNameSnapshot ?? log.resourceNameSnapshot ?? null, log);
 
                 groupedLines.set(key, {
                     blockType,
@@ -205,7 +247,8 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
                     regularHours: 0, overtimeHours: 0, holidayHours: 0,
                     quantity: 0, calculatedAmount: 0,
                     detourBlockId: log.detourBlockId ?? null,
-                    resourceNameSnapshot: resourceNameSnapshot ?? log.resourceNameSnapshot ?? null,
+                    assignmentBlockId: log.assignmentBlockId ?? null,
+                    resourceNameSnapshot,
                     rateSnapshot: rateSnapshot ?? null,
                 });
             }
@@ -307,16 +350,16 @@ export async function insertTimesheetLines(tx, timesheetId, lines) {
                 vehicleId, operatorId, materialId, labourTypeId,
                 regularHours, overtimeHours, holidayHours, totalHours,
                 quantity, calculatedAmount,
-                detourBlockId, resourceNameSnapshot, rateSnapshot,
+                detourBlockId, assignmentBlockId, resourceNameSnapshot, rateSnapshot,
                 createdAt, updatedAt
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
         `, [
             timesheetId, line.date,
             line.blockType, line.isBillable,
             line.vehicleId, line.operatorId, line.materialId, line.labourTypeId,
             line.regularHours, line.overtimeHours, line.holidayHours, totalHours,
             line.quantity || null, line.calculatedAmount,
-            line.detourBlockId, line.resourceNameSnapshot, line.rateSnapshot,
+            line.detourBlockId, line.assignmentBlockId ?? null, line.resourceNameSnapshot, line.rateSnapshot,
         ]);
     }
 }

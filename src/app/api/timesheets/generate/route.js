@@ -9,6 +9,7 @@ import { buildDTLQuery, aggregateLogsIntoLines, insertTimesheetLines } from "@/a
 import { ensureTimesheetSettingsColumns } from "@/app/lib/timesheet-settings-schema";
 import { ensureTimesheetColumns } from "@/app/lib/timesheet-schema";
 import { ensureDailyTimeLogColumns } from "@/app/lib/daily-time-log-columns";
+import { ensureTimesheetLineColumns } from "@/app/lib/timesheet-line-columns";
 import { AppError } from "@/app/lib/errors";
 
 export async function POST(request) {
@@ -135,6 +136,7 @@ export async function POST(request) {
         await ensureTimesheetSettingsColumns();
         await ensureTimesheetColumns();
         await ensureDailyTimeLogColumns();
+        await ensureTimesheetLineColumns();
         const [[tsSettings]] = await dbTenant("SELECT defaultIncludeVehicleDetailsInPdf, defaultIncludeOperatorInPdf FROM `timesheet_settings` LIMIT 1");
         const defaultIncludeVehicleDetailsInPdf = tsSettings?.defaultIncludeVehicleDetailsInPdf ? 1 : 0;
         const defaultIncludeOperatorInPdf = tsSettings?.defaultIncludeOperatorInPdf ? 1 : 0;

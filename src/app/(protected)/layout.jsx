@@ -2,6 +2,8 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 import { Sidebar, SidebarNav } from "@/app/Components/layout/Sidebar";
 import { RouteProgressBar } from "@/app/Components/layout/RouteProgressBar";
+import { NavigationLoadingProvider } from "@/app/Components/layout/NavigationLoadingProvider";
+import { PageLoadingOverlay } from "@/app/Components/layout/PageLoadingOverlay";
 import { UserNav } from "@/app/Components/layout/UserNav";
 import { ExpiryNotificationBell } from "@/app/Components/layout/ExpiryNotificationBell";
 import { Sheet, SheetContent, SheetTrigger } from "@/app/Components/ui/sheet";
@@ -11,6 +13,7 @@ import { BrandingChip } from "@/app/Components/layout/BrandingChip";
 import { PermissionsProvider } from "@/app/Components/auth/PermissionsProvider";
 import { getResolvedTenantBranding } from "@/app/lib/branding-resolver";
 import Link from "next/link";
+import packageJson from "../../../package.json";
 
 export default async function DashboardLayout({ children, }) {
     let primaryColor = null;
@@ -31,6 +34,7 @@ export default async function DashboardLayout({ children, }) {
     }
 
     return (<PermissionsProvider>
+        <NavigationLoadingProvider>
         <RouteProgressBar />
         {primaryColor && (
             <style dangerouslySetInnerHTML={{ __html: `:root { --primary: ${primaryColor}; --ring: ${primaryColor}; }` }} />
@@ -68,15 +72,17 @@ export default async function DashboardLayout({ children, }) {
                         <UserNav />
                     </div>
                 </header>
-                <main className="flex-1 overflow-y-auto px-3 pb-4 md:px-8 md:pb-10 pt-3 md:pt-6">
+                <main className="relative flex-1 overflow-y-auto px-3 pb-4 md:px-8 md:pb-10 pt-3 md:pt-6">
+                    <PageLoadingOverlay />
                     <div className="mx-auto max-w-7xl w-full space-y-6">{children}</div>
                     <footer className="mx-auto max-w-7xl w-full mt-10 pt-4 border-t border-border/50">
                         <p className="text-center text-xs text-slate-400 dark:text-slate-600 tracking-wide">
-                            © {new Date().getFullYear()} UPTURNIST Fleet Management Operation. All rights reserved.
+                            © {new Date().getFullYear()} UPTURNIST Fleet Management Operation. All rights reserved. · v{packageJson.version}
                         </p>
                     </footer>
                 </main>
             </div>
         </div>
+        </NavigationLoadingProvider>
     </PermissionsProvider>);
 }

@@ -17,10 +17,11 @@ export async function POST(request) {
         const targetDate = date ? new Date(date) : new Date();
         const result = await generateDailyTimeLogs(targetDate);
         
-        await logActivity("ADMIN", 0, "GENERATE_TIME_LOGS", `Auto-log generation run: ${result.created} created, ${result.skipped} skipped`);
+        await logActivity("ADMIN", 0, "GENERATE_TIME_LOGS", `Auto-log generation run: ${result.created} created, ${result.skipped} skipped, ${result.conflicted || 0} conflicted`);
         return NextResponse.json({
             success: true,
-            message: `Generated ${result.created} logs. Skipped ${result.skipped}.`,
+            message: `Generated ${result.created} logs. Skipped ${result.skipped}.`
+                + (result.conflicted ? ` ${result.conflicted} skipped due to a shift-time conflict — needs manual review.` : ""),
             data: result
         });
     }

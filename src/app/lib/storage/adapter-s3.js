@@ -1,0 +1,105 @@
+let clientPromise = null;
+
+async function getClient() {
+    if (!clientPromise) {
+        clientPromise = import("@aws-sdk/client-s3").then((mod) => {
+            const { S3Client } = mod;
+            const endpoint = process.env.S3_ENDPOINT?.trim() || undefined;
+            const client = new S3Client({
+                region: process.env.S3_REGION?.trim() || "us-east-1",
+                endpoint,
+                forcePathStyle: !!endpoint,
+                credentials: {
+                    accessKeyId: process.env.S3_ACCESS_KEY_ID,
+                    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY,
+                },
+            });
+            return { mod, client };
+        });
+    }
+    return clientPromise;
+}
+
+function getBucket() {
+    const bucket = process.env.S3_BUCKET?.trim();
+    if (!bucket) throw new Error("S3_BUCKET is not configured");
+    return bucket;
+}
+
+function toObjectKey(key) {
+    const prefix = process.env.S3_KEY_PREFIX?.trim().replace(/^\/+|\/+$/g, "");
+    return prefix ? `${prefix}/${key}` : key;
+}
+
+export const s3Adapter = {
+    async save({ key, buffer, contentType }) {
+        const { mod, client } = await getClient();
+        await client.send(
+            new mod.PutObjectCommand({
+                Bucket: getBucket(),
+                Key: toObjectKey(key),
+                Body: buffer,
+                ContentType: contentType || undefined,
+            })
+        );
+    },
+
+    async read(key) {
+        const { mod, client } = await getClient();
+        const response = await client.send(
+            new mod.GetObjectCommand({ Bucket: getBucket(), Key: toObjectKey(key) })
+        );
+        const bytes = await response.Body.transformToByteArray();
+        return Buffer.from(bytes);
+    },
+
+    async delete(key) {
+        const { mod, client } = await getClient();
+        try {
+            await client.send(
+                new mod.DeleteObjectCommand({ Bucket: getBucket(), Key: toObjectKey(key) })
+            );
+        } catch (err) {
+            if (err?.name !== "NoSuchKey") throw err;
+        }
+    },
+
+    async exists(key) {
+        const { mod, client } = await getClient();
+        try {
+            await client.send(
+                new mod.HeadObjectCommand({ Bucket: getBucket(), Key: toObjectKey(key) })
+            );
+            return true;
+        } catch {
+            return false;
+        }
+    },
+
+    async list(prefix = "") {
+        const { mod, client } = await getClient();
+        const bucket = getBucket();
+        const basePrefix = process.env.S3_KEY_PREFIX?.trim().replace(/^\/+|\/+$/g, "");
+        const objectPrefix = toObjectKey(prefix || "");
+        const keys = [];
+        let continuationToken;
+        do {
+            const response = await client.send(
+                new mod.ListObjectsV2Command({
+                    Bucket: bucket,
+                    Prefix: objectPrefix,
+                    ContinuationToken: continuationToken,
+                })
+            );
+            for (const item of response.Contents || []) {
+                let itemKey = item.Key;
+                if (basePrefix && itemKey.startsWith(`${basePrefix}/`)) {
+                    itemKey = itemKey.slice(basePrefix.length + 1);
+                }
+                keys.push(itemKey);
+            }
+            continuationToken = response.IsTruncated ? response.NextContinuationToken : undefined;
+        } while (continuationToken);
+        return keys;
+    },
+};

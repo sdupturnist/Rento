@@ -270,4 +270,83 @@ describe("timesheet helpers - aggregateLogsIntoLines", () => {
             expect(vehicle.calculatedAmount).toBe(1200); // 12 * 100
         });
     });
+
+    describe("shift-aware grouping (isTimedShift)", () => {
+        const shiftSettings = { fullDayHours: 8, overtimeStartsAfter: 8, overtimeMultiplier: 1.5, holidayMultiplier: 2.0 };
+
+        it("two independent same-day OPERATOR shifts on different blocks produce two separate lines, each with independent OT", () => {
+            const logs = [
+                {
+                    blockType: "OPERATOR", date: "2026-07-18", operatorId: 5, assignmentBlockId: 101,
+                    workedHours: 6, isHoliday: false, isWeekend: false, hourlyRate: 50, operator_name: "Ali",
+                    isTimedShift: true, shiftStartAt: new Date(2026, 6, 18, 6, 0, 0),
+                },
+                {
+                    blockType: "OPERATOR", date: "2026-07-18", operatorId: 5, assignmentBlockId: 102,
+                    workedHours: 6, isHoliday: false, isWeekend: false, hourlyRate: 50, operator_name: "Ali",
+                    isTimedShift: true, shiftStartAt: new Date(2026, 6, 18, 18, 0, 0),
+                },
+            ];
+            const results = aggregateLogsIntoLines(logs, shiftSettings);
+
+            expect(results).toHaveLength(2);
+            // Each shift's 6h sits entirely under the 8h threshold on its own — all regular, no OT.
+            for (const line of results) {
+                expect(line.regularHours).toBe(6);
+                expect(line.overtimeHours).toBe(0);
+                expect(line.calculatedAmount).toBe(300); // 6*50
+            }
+            // Had these merged (legacy same-resource/day behavior), the combined 12h against an
+            // 8h threshold would give 8 regular + 4 OT — proving independence, not just a count check.
+            const totalRegular = results.reduce((s, l) => s + l.regularHours, 0);
+            const totalOvertime = results.reduce((s, l) => s + l.overtimeHours, 0);
+            expect(totalRegular).toBe(12);
+            expect(totalOvertime).toBe(0);
+        });
+
+        it("resourceNameSnapshot includes the shift time label, including overnight (+1) notation", () => {
+            const logs = [{
+                blockType: "OPERATOR", date: "2026-07-18", operatorId: 5, assignmentBlockId: 101,
+                workedHours: 8, isHoliday: false, isWeekend: false, hourlyRate: 50, operator_name: "Ali",
+                isTimedShift: true, shiftStartAt: new Date(2026, 6, 18, 22, 0, 0),
+            }];
+            const results = aggregateLogsIntoLines(logs, shiftSettings);
+            expect(results[0].resourceNameSnapshot).toBe("Ali [22:00–06:00 (+1)]");
+        });
+
+        it("a VEHICLE+operator timed shift pair splits into a distinctly-keyed vehicle line and operator line", () => {
+            const logs = [
+                {
+                    blockType: "VEHICLE", date: "2026-07-18", vehicleId: 1, operatorId: 5, assignmentBlockId: 101,
+                    workedHours: 6, isHoliday: false, isWeekend: false,
+                    baseRentAmount: 100, baseRentType: "HOURLY", defaultRentCycle: "HOURLY", block_billingCycle: "HOURLY",
+                    hourlyRate: 50, operator_name: "Ali", vehicle_regNo: "V-1", isTimedShift: true,
+                    shiftStartAt: new Date(2026, 6, 18, 6, 0, 0),
+                },
+                {
+                    blockType: "VEHICLE", date: "2026-07-18", vehicleId: 1, operatorId: 5, assignmentBlockId: 102,
+                    workedHours: 6, isHoliday: false, isWeekend: false,
+                    baseRentAmount: 100, baseRentType: "HOURLY", defaultRentCycle: "HOURLY", block_billingCycle: "HOURLY",
+                    hourlyRate: 50, operator_name: "Ali", vehicle_regNo: "V-1", isTimedShift: true,
+                    shiftStartAt: new Date(2026, 6, 18, 18, 0, 0),
+                },
+            ];
+            const results = aggregateLogsIntoLines(logs, shiftSettings);
+            // 2 vehicle lines + 2 operator lines = 4, not 2 (which is what legacy same-vehicle/day merging would give)
+            expect(results).toHaveLength(4);
+            expect(results.filter(r => r.blockType === "VEHICLE")).toHaveLength(2);
+            expect(results.filter(r => r.blockType === "OPERATOR")).toHaveLength(2);
+        });
+
+        it("legacy (non-timed) same-resource/day rows still merge into one line regardless of assignmentBlockId, unaffected by shift support", () => {
+            const logs = [
+                { blockType: "OPERATOR", date: "2026-07-18", operatorId: 5, assignmentBlockId: 101, workedHours: 4, isHoliday: false, isWeekend: false, hourlyRate: 50, operator_name: "Ali" },
+                { blockType: "OPERATOR", date: "2026-07-18", operatorId: 5, assignmentBlockId: 202, workedHours: 4, isHoliday: false, isWeekend: false, hourlyRate: 50, operator_name: "Ali" },
+            ];
+            const results = aggregateLogsIntoLines(logs, shiftSettings);
+            expect(results).toHaveLength(1);
+            expect(results[0].regularHours).toBe(8);
+            expect(results[0].resourceNameSnapshot).toBe("Ali");
+        });
+    });
 });

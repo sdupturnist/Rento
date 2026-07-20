@@ -6,6 +6,7 @@ import { logActivity } from "@/app/lib/logger";
 import { checkEntityUsage, buildUsageError } from "@/app/lib/entity-usage";
 import { revalidatePath } from "next/cache";
 import { ensureCustomerColumns } from "@/app/lib/customer-schema";
+import { deleteFilesByUrl } from "@/app/lib/storage";
 
 export async function GET(request, props) {
     const params = await props.params;
@@ -54,6 +55,9 @@ export async function PUT(request, props) {
         if (!existing || existing.length === 0)
             return NextResponse.json({ message: "Customer not found" }, { status: 404 });
 
+        const [oldDocRows] = await dbTenant(`SELECT url FROM \`customer_documents\` WHERE customerId = ?`, [id]);
+        const oldDocUrls = (oldDocRows || []).map((d) => d.url).filter(Boolean);
+
         await withTenantTransaction(async (tx) => {
             // Update main customer record
             const fields = [];
@@ -94,6 +98,14 @@ export async function PUT(request, props) {
                 }
             }
         });
+
+        if (Array.isArray(body.documents)) {
+            const newDocUrls = new Set(body.documents.map((d) => d.url).filter(Boolean));
+            const removedDocUrls = oldDocUrls.filter((u) => !newDocUrls.has(u));
+            if (removedDocUrls.length > 0) {
+                await deleteFilesByUrl(removedDocUrls);
+            }
+        }
 
         const [updRows] = await dbTenant(`SELECT * FROM \`customers\` WHERE id = ? LIMIT 1`, [id]);
         const [contacts] = await dbTenant(`SELECT * FROM \`contact_persons\` WHERE customerId = ?`, [id]);
@@ -136,11 +148,18 @@ export async function DELETE(request, props) {
         if (inUse)
             return NextResponse.json({ message: buildUsageError(usedIn, counts) }, { status: 409 });
 
+        const [docRows] = await dbTenant(`SELECT url FROM \`customer_documents\` WHERE customerId = ?`, [id]);
+        const docUrls = (docRows || []).map((d) => d.url).filter(Boolean);
+
         await withTenantTransaction(async (tx) => {
             await tx.execute(`DELETE FROM \`contact_persons\` WHERE customerId = ?`, [id]);
             await tx.execute(`DELETE FROM \`customer_documents\` WHERE customerId = ?`, [id]);
             await tx.execute(`DELETE FROM \`customers\` WHERE id = ?`, [id]);
         });
+
+        if (docUrls.length > 0) {
+            await deleteFilesByUrl(docUrls);
+        }
 
         await logActivity("CUSTOMER", id, "DELETE", `Deleted customer: ${customer.companyName} (${customer.customerCode})`);
         revalidatePath("/customers");

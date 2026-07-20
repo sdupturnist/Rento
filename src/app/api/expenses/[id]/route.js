@@ -3,6 +3,7 @@ import { dbTenant } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
+import { deleteFilesByUrl } from "@/app/lib/storage";
 
 export async function GET(request, { params }) {
     try {
@@ -74,11 +75,20 @@ export async function PUT(request, { params }) {
         if (projectId !== undefined) { fields.push("projectId = ?"); values.push(projectId ? parseInt(projectId) : null); }
         if (assignmentId !== undefined) { fields.push("assignmentId = ?"); values.push(assignmentId ? parseInt(assignmentId) : null); }
         if (description !== undefined) { fields.push("description = ?"); values.push(description); }
-        if (attachmentUrl !== undefined) { fields.push("attachmentUrl = ?"); values.push(attachmentUrl); }
+        let oldAttachmentUrl = null;
+        if (attachmentUrl !== undefined) {
+            fields.push("attachmentUrl = ?"); values.push(attachmentUrl);
+            const [oldRows] = await dbTenant("SELECT attachmentUrl FROM `expenses` WHERE id = ? LIMIT 1", [id]);
+            oldAttachmentUrl = oldRows?.[0]?.attachmentUrl || null;
+        }
         fields.push("updatedAt = NOW()");
 
         const [res] = await dbTenant(`UPDATE \`expenses\` SET ${fields.join(", ")} WHERE id = ?`, [...values, id]);
         if (res.affectedRows === 0) return NextResponse.json({ message: "Expense not found" }, { status: 404 });
+
+        if (oldAttachmentUrl && oldAttachmentUrl !== attachmentUrl) {
+            await deleteFilesByUrl([oldAttachmentUrl]);
+        }
 
         const [rows] = await dbTenant(`
             SELECT e.*, et.name as expenseType_name 
@@ -107,11 +117,15 @@ export async function DELETE(request, { params }) {
 
         const id = parseInt((await params).id);
 
-        const [rows] = await dbTenant("SELECT expenseCode FROM `expenses` WHERE id = ? LIMIT 1", [id]);
+        const [rows] = await dbTenant("SELECT expenseCode, attachmentUrl FROM `expenses` WHERE id = ? LIMIT 1", [id]);
         if (!rows || rows.length === 0) return NextResponse.json({ message: "Expense not found" }, { status: 404 });
         const expense = rows[0];
 
         await dbTenant("DELETE FROM `expenses` WHERE id = ?", [id]);
+
+        if (expense.attachmentUrl) {
+            await deleteFilesByUrl([expense.attachmentUrl]);
+        }
 
         await logActivity("EXPENSES", id, "DELETE", `Deleted expense ${expense.expenseCode}`);
 

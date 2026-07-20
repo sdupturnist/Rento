@@ -10,8 +10,6 @@ import { Checkbox } from "@/app/Components/ui/checkbox";
 import { Button } from "@/app/Components/ui/button";
 import { toast } from "sonner";
 import { Loader2, Bell } from "lucide-react";
-import { Input } from "@/app/Components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/Components/ui/select";
 
 const EXPIRY_OPTIONS = [
     { label: "7 Days", value: 7 },
@@ -39,7 +37,6 @@ export function NotificationSettings({ onDirtyStateChange }) {
     const [saving, setSaving] = useState(false);
     const isNotificationsLocked = false;
     const isExpiryTrackingLocked = false;
-    const isExpiryEmailLocked = false;
     const form = useForm({
         resolver: zodResolver(notificationSettingsSchema),
         defaultValues: {
@@ -58,7 +55,6 @@ export function NotificationSettings({ onDirtyStateChange }) {
     });
     const { isDirty } = form.formState;
     const enableExpiryNotifications = form.watch("enableExpiryNotifications");
-    const enableExpiryEmailReminders = form.watch("enableExpiryEmailReminders");
     const enableMaintenanceReminders = form.watch("enableMaintenanceReminders");
     useEffect(() => {
         if (onDirtyStateChange)
@@ -122,7 +118,7 @@ export function NotificationSettings({ onDirtyStateChange }) {
                 Notification Preferences
             </CardTitle>
             <CardDescription>
-                Control automated email notifications for system events.
+                Control dashboard alerts for upcoming expirations and maintenance.
             </CardDescription>
         </CardHeader>
         <CardContent>
@@ -130,35 +126,6 @@ export function NotificationSettings({ onDirtyStateChange }) {
                 <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
                     <fieldset disabled={isNotificationsLocked} className="space-y-6">
                         <div className="space-y-4">
-                        <FormField control={form.control} name="sendInvoiceToCustomer" render={({ field }) => (<FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
-                            <div className="space-y-0.5">
-                                <FormLabel className="text-base">
-                                    Send Invoice to Customer
-                                </FormLabel>
-                                <FormDescription>
-                                    Automatically email invoice to customer when created.
-                                </FormDescription>
-                            </div>
-                            <FormControl>
-                                <Switch checked={field.value} onCheckedChange={field.onChange} />
-                            </FormControl>
-                        </FormItem>)} />
-                        <FormField control={form.control} name="attachTimesheetWithInvoice" render={({ field }) => (<FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
-                            <div className="space-y-0.5">
-                                <FormLabel className="text-base">
-                                    Attach Timesheet PDF with Invoice
-                                </FormLabel>
-                                <FormDescription>
-                                    Include the generated Timesheet PDF alongside the Invoice email.
-                                </FormDescription>
-                            </div>
-                            <FormControl>
-                                <Switch checked={field.value} onCheckedChange={field.onChange} />
-                            </FormControl>
-                        </FormItem>)} />
-                    </div>
-
-                    <div className="space-y-4 pt-4 border-t">
                         <div className="mb-4">
                             <h3 className="text-lg font-medium tracking-tight">Expiry Reminders</h3>
                             <p className="text-sm text-muted-foreground">Control dashboard alerts for upcoming document and validity expirations.</p>
@@ -309,75 +276,6 @@ export function NotificationSettings({ onDirtyStateChange }) {
                             </div>
                         )}
                     </div>
-
-                    <div className="space-y-4 pt-4 border-t mt-6">
-                        <div className="mb-4">
-                                <h3 className="text-lg font-medium tracking-tight">Automated Email Reminders</h3>
-                                <p className="text-sm text-muted-foreground">Automatically send periodic emails summarizing upcoming expiries.</p>
-                            </div>
-                            <FormField control={form.control} name="enableExpiryEmailReminders" render={({ field }) => (
-                                <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4 shadow-sm bg-slate-50/50 dark:bg-slate-900/10">
-                                    <div className="space-y-0.5">
-                                        <FormLabel className="text-base">Enable Expiry Email Reminders</FormLabel>
-                                        <FormDescription>Automatically email the configured recipients about upcoming and expired items.</FormDescription>
-                                    </div>
-                                    <FormControl>
-                                        <Switch checked={field.value} onCheckedChange={field.onChange} />
-                                    </FormControl>
-                                </FormItem>
-                            )} />
-
-                            {(!isExpiryEmailLocked && enableExpiryEmailReminders) && (
-                                    <div className="grid gap-6 p-6 border rounded-lg bg-slate-50/30 dark:bg-slate-900/30 transition-all">
-                                        <FormField control={form.control} name="expiryReminderRecipients" render={({ field }) => (
-                                            <FormItem>
-                                                <FormLabel>Recipients (Comma separated)</FormLabel>
-                                                <FormControl>
-                                                    <Input
-                                                        placeholder="admin@example.com, manager@example.com"
-                                                        value={Array.isArray(field.value) ? field.value.join(", ") : ""}
-                                                        onChange={(e) => {
-                                                            const arr = e.target.value.split(",").map(val => val.trim()).filter(Boolean);
-                                                            field.onChange(arr);
-                                                        }}
-                                                    />
-                                                </FormControl>
-                                                <FormDescription>The email addresses that will receive the summary.</FormDescription>
-                                            </FormItem>
-                                        )} />
-
-                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                            <FormField control={form.control} name="expiryReminderFrequency" render={({ field }) => (
-                                                <FormItem>
-                                                    <FormLabel>Frequency</FormLabel>
-                                                    <Select onValueChange={field.onChange} defaultValue={field.value}>
-                                                        <FormControl>
-                                                            <SelectTrigger>
-                                                                <SelectValue placeholder="Select a frequency" />
-                                                            </SelectTrigger>
-                                                        </FormControl>
-                                                        <SelectContent>
-                                                            <SelectItem value="DAILY">Daily</SelectItem>
-                                                            <SelectItem value="WEEKLY">Weekly (Mondays)</SelectItem>
-                                                        </SelectContent>
-                                                    </Select>
-                                                    <FormDescription>How often to send the reminder email.</FormDescription>
-                                                </FormItem>
-                                            )} />
-
-                                            <FormField control={form.control} name="expiryReminderSendTime" render={({ field }) => (
-                                                <FormItem>
-                                                    <FormLabel>Send Time</FormLabel>
-                                                    <FormControl>
-                                                        <Input type="time" {...field} />
-                                                    </FormControl>
-                                                    <FormDescription>Local time when the email should be sent.</FormDescription>
-                                                </FormItem>
-                                            )} />
-                                        </div>
-                                    </div>
-                                )}
-                        </div>
 
                     <div className="flex justify-end pt-4">
                         <Button type="submit" disabled={saving || isNotificationsLocked} size="lg">

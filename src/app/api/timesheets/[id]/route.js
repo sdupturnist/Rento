@@ -5,6 +5,7 @@ import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { fetchTimesheetLines } from "@/app/lib/timesheet-helpers";
 import { ensureTimesheetColumns } from "@/app/lib/timesheet-schema";
+import { deleteFilesByUrl } from "@/app/lib/storage";
 
 export async function GET(request, props) {
     const params = await props.params;
@@ -131,7 +132,7 @@ export async function DELETE(request, props) {
 
     try {
         const id = parseInt(params.id);
-        const [rows] = await dbTenant("SELECT status, approvedAt FROM `timesheets` WHERE id = ?", [id]);
+        const [rows] = await dbTenant("SELECT status, approvedAt, attachmentPath FROM `timesheets` WHERE id = ?", [id]);
         const timesheet = rows?.[0];
 
         if (!timesheet) return NextResponse.json({ error: "Timesheet not found" }, { status: 404 });
@@ -143,6 +144,11 @@ export async function DELETE(request, props) {
             await tx.execute("DELETE FROM `timesheet_lines` WHERE timesheetId = ?", [id]);
             await tx.execute("DELETE FROM `timesheets` WHERE id = ?", [id]);
         });
+
+        if (timesheet.attachmentPath) {
+            await deleteFilesByUrl([timesheet.attachmentPath]);
+        }
+
         await logActivity("Timesheet", id, "DELETE", `Timesheet ID ${id} deleted`);
 
         return NextResponse.json({ success: true });
@@ -170,7 +176,7 @@ export async function PATCH(request, props) {
         const canPerform = await verifySessionPermission(session, "Timesheet", permissionAction);
         if (!canPerform) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-        const [rows] = await dbTenant("SELECT status, approvedAt FROM `timesheets` WHERE id = ?", [id]);
+        const [rows] = await dbTenant("SELECT status, approvedAt, attachmentPath FROM `timesheets` WHERE id = ?", [id]);
         if (!rows?.[0]) return NextResponse.json({ error: "Timesheet not found" }, { status: 404 });
         const freshTimesheet = rows[0];
 
@@ -182,6 +188,7 @@ export async function PATCH(request, props) {
         }
 
         if (action === "approve") {
+            const finalAttachmentPath = attachmentPath || null;
             await dbTenant(`
                 UPDATE \`timesheets\` SET
                     approvedAt = ?, approvedBy = ?, approvalNote = ?,
@@ -190,9 +197,12 @@ export async function PATCH(request, props) {
                 WHERE id = ?
             `, [
                 approvedAt ? new Date(approvedAt) : new Date(), Number(session.userId), approvalNote || null,
-                isSignedTimesheet ? 1 : 0, signatureDate ? new Date(signatureDate) : null, attachmentPath || null, attachmentName || null,
+                isSignedTimesheet ? 1 : 0, signatureDate ? new Date(signatureDate) : null, finalAttachmentPath, attachmentName || null,
                 id,
             ]);
+            if (freshTimesheet.attachmentPath && freshTimesheet.attachmentPath !== finalAttachmentPath) {
+                await deleteFilesByUrl([freshTimesheet.attachmentPath]);
+            }
             await logActivity("Timesheet", id, "APPROVE", `Timesheet approved by user ${session.userId}. Note: ${approvalNote || "None"}`);
         } else if (action === "unapprove") {
             await dbTenant(`
@@ -202,6 +212,9 @@ export async function PATCH(request, props) {
                     updatedAt = NOW()
                 WHERE id = ?
             `, [id]);
+            if (freshTimesheet.attachmentPath) {
+                await deleteFilesByUrl([freshTimesheet.attachmentPath]);
+            }
             await logActivity("Timesheet", id, "UNAPPROVE", `Timesheet approval removed by user ${session.userId}.`);
         } else if (action === "update-view-mode") {
             await dbTenant("UPDATE `timesheets` SET viewMode = ?, updatedAt = NOW() WHERE id = ?", [viewMode || "DETAILED", id]);

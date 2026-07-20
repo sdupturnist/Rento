@@ -12,6 +12,7 @@ import { DeleteButton } from "@/app/Components/common/DeleteButton";
 import { OverviewPage, OverviewSection, SectionGrid, InfoGrid, InfoField } from "@/app/Components/common/Overview";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { Forbidden } from "@/app/Components/common/Forbidden";
+import { formatShiftLabel } from "@/app/lib/shift-utils";
 
 export default async function DailyTimeLogViewPage({ params }) {
     const session = await verifySession();
@@ -97,6 +98,11 @@ export default async function DailyTimeLogViewPage({ params }) {
                         <InfoGrid>
                             <InfoField label="Date" value={format(log.date, "EEEE, MMMM do, yyyy")} />
                             <InfoField label="Work Type" value={<Badge variant="outline">{log.workType}</Badge>} />
+                            {log.isTimedShift && log.shiftStartAt && (
+                                <InfoField label="Shift Time" value={<Badge variant="outline" className="border-blue-200 text-blue-700 dark:border-blue-800 dark:text-blue-400">
+                                    {formatShiftLabel(log.shiftStartAt, log.workedHours)}
+                                </Badge>} />
+                            )}
                             
                             {/* Dynamic Resource Fields based on blockType */}
                             {log.blockType === "VEHICLE" && log.vehicle && (

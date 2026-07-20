@@ -8,7 +8,7 @@ export async function ensureTimesheetColumns() {
          FROM INFORMATION_SCHEMA.COLUMNS
          WHERE TABLE_SCHEMA = DATABASE()
            AND TABLE_NAME = 'timesheets'
-           AND COLUMN_NAME IN ('includeVehicleDetailsInPdf', 'includeOperatorInPdf')`
+           AND COLUMN_NAME IN ('includeVehicleDetailsInPdf', 'includeOperatorInPdf', 'isSignedTimesheet', 'signatureDate', 'attachmentPath', 'attachmentName')`
     );
     const existingColumns = new Set((rows || []).map((row) => row.COLUMN_NAME));
 
@@ -17,5 +17,17 @@ export async function ensureTimesheetColumns() {
     }
     if (!existingColumns.has("includeOperatorInPdf")) {
         await pool.query("ALTER TABLE `timesheets` ADD COLUMN `includeOperatorInPdf` TINYINT(1) NOT NULL DEFAULT 0");
+    }
+    if (!existingColumns.has("isSignedTimesheet")) {
+        await pool.query("ALTER TABLE `timesheets` ADD COLUMN `isSignedTimesheet` TINYINT(1) NOT NULL DEFAULT 0");
+    }
+    if (!existingColumns.has("signatureDate")) {
+        await pool.query("ALTER TABLE `timesheets` ADD COLUMN `signatureDate` DATETIME NULL");
+    }
+    if (!existingColumns.has("attachmentPath")) {
+        await pool.query("ALTER TABLE `timesheets` ADD COLUMN `attachmentPath` VARCHAR(500) NULL");
+    }
+    if (!existingColumns.has("attachmentName")) {
+        await pool.query("ALTER TABLE `timesheets` ADD COLUMN `attachmentName` VARCHAR(255) NULL");
     }
 }

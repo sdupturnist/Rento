@@ -6,6 +6,10 @@ import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { toLocalDateStr } from "@/app/lib/date-utils";
 import { findBlockingTimesheet } from "@/app/lib/timesheet-helpers";
+import { computeShiftStartAt, computeShiftEndAt, formatShiftLabel, isValidShiftTimeString } from "@/app/lib/shift-utils";
+import { ensureDailyTimeLogColumns } from "@/app/lib/daily-time-log-columns";
+import { ensureAssignmentBlockShiftColumns } from "@/app/lib/assignment-block-columns";
+import { checkTimeLogShiftConflict, checkFutureBlockShiftConflict } from "@/app/lib/availability";
 
 const timeLogUpdateSchema = z.object({
     date: z.coerce.date().optional(),
@@ -14,6 +18,10 @@ const timeLogUpdateSchema = z.object({
     quantity: z.coerce.number().min(0).optional().nullable(),
     isWeekend: z.coerce.boolean().optional(),
     isHoliday: z.coerce.boolean().optional(),
+    // Independent, per-log override of the shift state — see the matching comment in
+    // api/time-logs/route.js POST for why this doesn't just mirror the block.
+    isTimedShift: z.coerce.boolean().optional(),
+    shiftStartTime: z.string().nullable().optional(),
     remarks: z.string().optional().nullable(),
 });
 
@@ -26,6 +34,7 @@ export async function GET(request, { params }) {
         return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
     const id = parseInt((await params).id);
+    await ensureDailyTimeLogColumns();
     const [rows] = await dbTenant(`
         SELECT dtl.*,
                a.assignmentCode,
@@ -76,12 +85,14 @@ export async function PUT(request, { params }) {
 
     const id = parseInt((await params).id);
     try {
+        await ensureDailyTimeLogColumns();
+        await ensureAssignmentBlockShiftColumns();
         const body = await request.json();
         const data = timeLogUpdateSchema.parse(body);
 
         // Fetch existing log
         const [existing] = await dbTenant(`
-            SELECT dtl.*, b.blockType as block_blockType
+            SELECT dtl.*, b.blockType as block_blockType, b.shiftStartTime as block_shiftStartTime
             FROM \`daily_time_logs\` dtl
             LEFT JOIN \`assignment_blocks\` b ON b.id = dtl.assignmentBlockId
             WHERE dtl.id = ? LIMIT 1
@@ -144,11 +155,83 @@ export async function PUT(request, { params }) {
 
         const fields = [];
         const values = [];
-        if (data.date !== undefined) {
-            const normalizedDateStr = toLocalDateStr(data.date) + " 00:00:00";
+        const dateChanged = data.date !== undefined;
+        const newDateStr = dateChanged ? toLocalDateStr(data.date) : null;
+        if (dateChanged) {
             fields.push("date = ?");
-            values.push(normalizedDateStr);
+            values.push(`${newDateStr} 00:00:00`);
         }
+
+        // Timed-shift state combines the log's date, time-of-day, and duration, so any of
+        // date/isTimedShift/shiftStartTime/workedHours changing means recomputing the real
+        // interval and re-checking it for overlap. A manual entry can override or set this
+        // independent of the underlying block — e.g. a one-off night shift on a block never
+        // configured as timed, or a corrected start time for a day the shift started late.
+        const shiftFieldsChanged = data.isTimedShift !== undefined || data.shiftStartTime !== undefined;
+        const durationChanged = data.workedHours !== undefined;
+        if (!isQtyBased && (dateChanged || shiftFieldsChanged || durationChanged)) {
+            const newIsTimedShift = data.isTimedShift !== undefined ? !!data.isTimedShift : !!existingLog.isTimedShift;
+            const effectiveDateStr = newDateStr || toLocalDateStr(existingLog.date);
+            let shiftStartAtValue = null;
+
+            if (newIsTimedShift) {
+                let timeStr = data.shiftStartTime;
+                if (!timeStr && existingLog.shiftStartAt) {
+                    const d = new Date(existingLog.shiftStartAt);
+                    timeStr = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:${String(d.getSeconds()).padStart(2, "0")}`;
+                }
+                if (!timeStr) timeStr = existingLog.block_shiftStartTime;
+                if (!isValidShiftTimeString(timeStr)) {
+                    return NextResponse.json({ message: "A valid shift start time (HH:MM) is required for a timed shift." }, { status: 400 });
+                }
+                shiftStartAtValue = computeShiftStartAt(effectiveDateStr, timeStr);
+
+                // Only a (still-)timed shift has a real sub-day interval worth checking for
+                // overlap — a legacy full-day log's conflicts are already caught at
+                // assignment-creation time by the block-level availability check, and toggling
+                // a shift OFF only shrinks its footprint, never something a new check should block.
+                const intervalEnd = computeShiftEndAt(shiftStartAtValue, worked);
+                const conflict = await checkTimeLogShiftConflict({
+                    excludeLogId: id,
+                    vehicleId: existingLog.vehicleId,
+                    operatorId: existingLog.operatorId,
+                    dateStr: effectiveDateStr,
+                    intervalStart: shiftStartAtValue,
+                    intervalEnd,
+                });
+                if (conflict.conflict) {
+                    const other = conflict.conflictingLog;
+                    const otherLabel = other.isTimedShift && other.shiftStartAt
+                        ? `a shift ${formatShiftLabel(other.shiftStartAt, other.workedHours)}`
+                        : `a full-day entry on ${toLocalDateStr(other.date)}`;
+                    return NextResponse.json({
+                        message: `This would overlap with another ${conflict.resourceType} booking — ${other.resourceNameSnapshot || `log #${other.id}`} has ${otherLabel}. Adjust the time or resolve the other entry first.`,
+                    }, { status: 409 });
+                }
+
+                // Also check against other blocks' PLANNED patterns for the adjacent day(s) —
+                // e.g. tomorrow's vehicle block hasn't auto-generated its log yet, so it isn't
+                // visible to the check above, but this shift would still collide with it once
+                // it does.
+                const futureConflict = await checkFutureBlockShiftConflict({
+                    excludeBlockId: existingLog.assignmentBlockId,
+                    vehicleId: existingLog.vehicleId,
+                    operatorId: existingLog.operatorId,
+                    dateStr: effectiveDateStr,
+                    intervalStart: shiftStartAtValue,
+                    intervalEnd,
+                });
+                if (futureConflict.conflict) {
+                    return NextResponse.json({
+                        message: `This would overlap with a planned ${futureConflict.resourceType} booking on ${futureConflict.date} that hasn't generated its time log yet. Adjust the time or resolve the other booking first.`,
+                    }, { status: 409 });
+                }
+            }
+
+            fields.push("isTimedShift = ?", "shiftStartAt = ?");
+            values.push(newIsTimedShift ? 1 : 0, shiftStartAtValue);
+        }
+
         if (data.workType !== undefined) { fields.push("workType = ?"); values.push(data.workType); }
         
         if (isQtyBased) {

@@ -6,6 +6,7 @@ import { logActivity } from "@/app/lib/logger";
 import * as z from "zod";
 import { checkEntityUsage, buildUsageError } from "@/app/lib/entity-usage";
 import { revalidatePath } from "next/cache";
+import { deleteFilesByUrl } from "@/app/lib/storage";
 
 const operatorSchema = z.object({
     name: z.string().min(1),
@@ -80,6 +81,9 @@ export async function PUT(request, props) {
         const body = await request.json();
         const data = operatorSchema.parse(body);
 
+        const [oldDocRows] = await dbTenant(`SELECT url FROM \`operator_documents\` WHERE operatorId = ?`, [id]);
+        const oldDocUrls = (oldDocRows || []).map((d) => d.url).filter(Boolean);
+
         await withTenantTransaction(async (tx) => {
             // Update operator
             await tx.execute(`
@@ -108,6 +112,12 @@ export async function PUT(request, props) {
                 }
             }
         });
+
+        const newDocUrls = new Set((data.documents || []).map((d) => d.url).filter(Boolean));
+        const removedDocUrls = oldDocUrls.filter((u) => !newDocUrls.has(u));
+        if (removedDocUrls.length > 0) {
+            await deleteFilesByUrl(removedDocUrls);
+        }
 
         // Refetch for response
         const [rows] = await dbTenant(`SELECT * FROM \`operators\` WHERE id = ? LIMIT 1`, [id]);
@@ -144,10 +154,17 @@ export async function DELETE(request, props) {
         const [opRows] = await dbTenant(`SELECT name FROM \`operators\` WHERE id = ? LIMIT 1`, [id]);
         const opName = opRows?.[0]?.name ?? `ID:${id}`;
 
+        const [docRows] = await dbTenant(`SELECT url FROM \`operator_documents\` WHERE operatorId = ?`, [id]);
+        const docUrls = (docRows || []).map((d) => d.url).filter(Boolean);
+
         await withTenantTransaction(async (tx) => {
             await tx.execute(`DELETE FROM \`operator_documents\` WHERE operatorId = ?`, [id]);
             await tx.execute(`DELETE FROM \`operators\` WHERE id = ?`, [id]);
         });
+
+        if (docUrls.length > 0) {
+            await deleteFilesByUrl(docUrls);
+        }
 
         await logActivity("OPERATOR", id, "DELETE", `Deleted operator: ${opName}`);
         revalidatePath("/operators");

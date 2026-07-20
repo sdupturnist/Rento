@@ -7,6 +7,7 @@ import { hash } from "bcryptjs";
 import { z } from "zod";
 import { getTenantSecuritySettings, validatePasswordAgainstSettings } from "@/app/lib/security-settings";
 import { logActivity } from "@/app/lib/logger";
+import { deleteFilesByUrl } from "@/app/lib/storage";
 
 const updateUserSchema = z.object({
     name: z.string().min(1, "Name is required").optional(),
@@ -239,6 +240,11 @@ export async function DELETE(request, props) {
         }
 
         await dbTenant(`DELETE FROM \`users\` WHERE id = ?`, [userId]);
+
+        if (user.avatarUrl) {
+            await deleteFilesByUrl([user.avatarUrl]);
+        }
+
         await logActivity("USER", userId, "DELETE", `User deleted: ${user.name} (${user.email})`);
         return NextResponse.json({ message: "User deleted successfully" });
     }

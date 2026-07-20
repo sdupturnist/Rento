@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { readFile } from "fs/promises";
 import path from "path";
 import { getAppBranding } from "@/app/lib/branding-resolver";
-import { getUploadRootDir } from "@/app/lib/file-storage";
+import { readFileFromStorage } from "@/app/lib/storage";
+import { keyFromUrl } from "@/app/lib/storage/keys";
 
 export const dynamic = "force-dynamic";
 
@@ -12,29 +13,32 @@ export async function GET() {
         const faviconUrl = branding.faviconUrl || "";
 
         // If branding has an upload path, serve that file directly
-        if (faviconUrl.startsWith("/api/uploads/")) {
-            const segments = faviconUrl.replace("/api/uploads/", "").split("/").map((s) => path.basename(s));
-            let filePath = path.join(getUploadRootDir(), ...segments);
+        if (faviconUrl.startsWith("/api/uploads/") || faviconUrl.startsWith("/api/storage/")) {
+            const key = keyFromUrl(faviconUrl);
+            let servedKey = key;
             let fileData = null;
 
-            try {
-                fileData = await readFile(filePath);
-            } catch {
-                // If it fails and we have a legacy scoped URL (e.g. ['highway', 'branding', 'file.png']),
-                // fall back to reading from the flat directory (omitting the first scope segment).
-                if (segments.length > 2) {
-                    const flatFilePath = path.join(getUploadRootDir(), ...segments.slice(1));
-                    try {
-                        fileData = await readFile(flatFilePath);
-                        filePath = flatFilePath;
-                    } catch {
-                        // Both locations failed
+            if (key) {
+                try {
+                    fileData = await readFileFromStorage(key);
+                } catch {
+                    // If it fails and we have a legacy scoped key (e.g. "highway/branding/file.png"),
+                    // fall back to reading with the first scope segment omitted.
+                    const segments = key.split("/");
+                    if (segments.length > 2) {
+                        const flatKey = segments.slice(1).join("/");
+                        try {
+                            fileData = await readFileFromStorage(flatKey);
+                            servedKey = flatKey;
+                        } catch {
+                            // Both locations failed
+                        }
                     }
                 }
             }
 
             if (fileData) {
-                const ext = path.extname(filePath).toLowerCase();
+                const ext = path.extname(servedKey).toLowerCase();
                 const contentType = ext === ".svg" ? "image/svg+xml" : ext === ".png" ? "image/png" : "image/x-icon";
                 return new NextResponse(fileData, {
                     status: 200,

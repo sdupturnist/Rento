@@ -19,6 +19,7 @@ import { StickyFooter } from "@/app/Components/ui/sticky-footer";
 import { useRouter } from "next/navigation";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { usePermissions } from "@/app/Components/auth/PermissionsProvider";
+import { shiftInterval, intervalsOverlap, isValidShiftDuration, isValidShiftTimeString, computeShiftStartAt, formatShiftLabel } from "@/app/lib/shift-utils";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -69,6 +70,15 @@ const blockSchema = z.object({
     includeWeekendsForAutoLogs: z.coerce.boolean().default(false),
     hasTimeLogs: z.boolean().optional(),
     status: z.string().optional(),
+    isTimedShift: z.coerce.boolean().default(false),
+    shiftStartTime: z.string().nullable().optional(),
+    shiftDurationHours: z.coerce.number().nullable().optional(),
+}).refine(b => !b.isTimedShift || isValidShiftTimeString(b.shiftStartTime), {
+    message: "A valid shift start time is required for a timed shift.",
+    path: ["shiftStartTime"],
+}).refine(b => !b.isTimedShift || isValidShiftDuration(b.shiftDurationHours), {
+    message: "Shift duration must be greater than 0 and at most 24 hours.",
+    path: ["shiftDurationHours"],
 });
 
 const assignmentSchema = z.object({
@@ -155,6 +165,9 @@ function defaultBlockForType(type, settings, watchStartDate) {
         includeWeekendsForAutoLogs: settings?.includeWeekendsForAutoLogs ?? false,
         hasTimeLogs: false,
         detourChildren: [],
+        isTimedShift: false,
+        shiftStartTime: null,
+        shiftDurationHours: null,
     };
     if (type === "VEHICLE") return { ...base, withOperator: settings?.defaultWithOperator ?? false, billingCycle: null };
     if (type === "OPERATOR") return { ...base, billingCycle: null };
@@ -243,6 +256,10 @@ export function AssignmentForm({ initialData, canSplit = false }) {
                 includeWeekendsForAutoLogs: b.includeWeekendsForAutoLogs ?? false,
                 hasTimeLogs: b.hasTimeLogs ?? false,
                 status: b.status ?? undefined,
+                isTimedShift: !!b.isTimedShift,
+                // TIME columns can come back from the API as "HH:MM:SS" — <input type="time"> wants "HH:MM".
+                shiftStartTime: b.shiftStartTime ? String(b.shiftStartTime).slice(0, 5) : null,
+                shiftDurationHours: b.shiftDurationHours ?? null,
             })),
             attachments: initialData.attachments || [],
         } : {
@@ -265,8 +282,19 @@ export function AssignmentForm({ initialData, canSplit = false }) {
     const prevBlockLengthRef = useRef(null);
     useEffect(() => {
         if (prevBlockLengthRef.current !== null && blockFields.length > prevBlockLengthRef.current) {
-            const newEl = blockRefs.current[blockFields.length - 1];
-            if (newEl) newEl.scrollIntoView({ behavior: "smooth", block: "start" });
+            const newIndex = blockFields.length - 1;
+            // A newly-added block's conditional fields (withOperator/operatorId,
+            // enableAutoTimeLogs's overtime+weekends pair, etc.) mount a frame after
+            // this effect runs, growing the block's real height — scrolling
+            // immediately computes "start" against that shorter, pre-growth layout,
+            // so the resting scroll position lands past the block's actual top.
+            // Two rAFs wait for that layout to settle (mount + reflow) before scrolling.
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                    const newEl = blockRefs.current[newIndex];
+                    if (newEl) newEl.scrollIntoView({ behavior: "smooth", block: "start" });
+                });
+            });
         }
         prevBlockLengthRef.current = blockFields.length;
     }, [blockFields.length]);
@@ -487,6 +515,9 @@ export function AssignmentForm({ initialData, canSplit = false }) {
                                 id: child.vehicleId,
                                 startDate: b.startDate,
                                 endDate: b.endDate,
+                                isTimedShift: b.isTimedShift,
+                                shiftStartTime: b.shiftStartTime,
+                                shiftDurationHours: b.shiftDurationHours,
                                 source: `Detour Service #${i + 1} -> Vehicle Slot #${j + 1}`
                             });
                             if (child.withOperator) {
@@ -498,6 +529,9 @@ export function AssignmentForm({ initialData, canSplit = false }) {
                                     id: child.operatorId,
                                     startDate: b.startDate,
                                     endDate: b.endDate,
+                                    isTimedShift: b.isTimedShift,
+                                    shiftStartTime: b.shiftStartTime,
+                                    shiftDurationHours: b.shiftDurationHours,
                                     source: `Detour Service #${i + 1} -> Operator in Vehicle Slot #${j + 1}`
                                 });
                             }
@@ -510,6 +544,9 @@ export function AssignmentForm({ initialData, canSplit = false }) {
                                 id: child.operatorId,
                                 startDate: b.startDate,
                                 endDate: b.endDate,
+                                isTimedShift: b.isTimedShift,
+                                shiftStartTime: b.shiftStartTime,
+                                shiftDurationHours: b.shiftDurationHours,
                                 source: `Detour Service #${i + 1} -> Operator Slot #${j + 1}`
                             });
                         } else if (childType === "MATERIAL" && !child.materialId) {
@@ -527,6 +564,9 @@ export function AssignmentForm({ initialData, canSplit = false }) {
                         id: b.vehicleId,
                         startDate: b.startDate,
                         endDate: b.endDate,
+                        isTimedShift: b.isTimedShift,
+                        shiftStartTime: b.shiftStartTime,
+                        shiftDurationHours: b.shiftDurationHours,
                         source: `Vehicle Block #${i + 1}`
                     });
                     if (b.withOperator) {
@@ -538,6 +578,9 @@ export function AssignmentForm({ initialData, canSplit = false }) {
                             id: b.operatorId,
                             startDate: b.startDate,
                             endDate: b.endDate,
+                            isTimedShift: b.isTimedShift,
+                            shiftStartTime: b.shiftStartTime,
+                            shiftDurationHours: b.shiftDurationHours,
                             source: `Operator in Vehicle Block #${i + 1}`
                         });
                     }
@@ -550,6 +593,9 @@ export function AssignmentForm({ initialData, canSplit = false }) {
                         id: b.operatorId,
                         startDate: b.startDate,
                         endDate: b.endDate,
+                        isTimedShift: b.isTimedShift,
+                        shiftStartTime: b.shiftStartTime,
+                        shiftDurationHours: b.shiftDurationHours,
                         source: `Operator Block #${i + 1}`
                     });
                 } else if (blockType === "MATERIAL" && !b.materialId) {
@@ -564,18 +610,57 @@ export function AssignmentForm({ initialData, canSplit = false }) {
                 const date = new Date(d);
                 return new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, 0, 0, 0);
             };
-            const datesOverlap = (startA, endA, startB, endB) => {
-                const sA = parseDateMidnight(startA);
-                const eA = parseDateMidnight(endA);
-                const sB = parseDateMidnight(startB);
-                const eB = parseDateMidnight(endB);
-                return sA <= eB && sB <= eA;
+            const toDateStr = (d) => {
+                const date = parseDateMidnight(d);
+                return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+            };
+            const eachDateStr = (startDate, endDate) => {
+                const dates = [];
+                let cur = parseDateMidnight(startDate);
+                const end = parseDateMidnight(endDate);
+                while (cur <= end) {
+                    dates.push(toDateStr(cur));
+                    cur.setDate(cur.getDate() + 1);
+                }
+                return dates;
+            };
+            // Same-day-range pre-check, unchanged from before shift support. When either
+            // allocation is a legacy date-only block, a date-range overlap alone is a real
+            // conflict — matches the pre-shift-support behavior exactly. When BOTH carry a
+            // shift pattern, a shared date range doesn't necessarily mean a real conflict
+            // (e.g. a 06:00-14:00 shift and a 14:00-22:00 shift on the same day) — resolve
+            // it with a precise per-day interval check instead (mirrors the server-side
+            // logic in availability.js).
+            const datesOverlap = (allocA, allocB) => {
+                const sA = parseDateMidnight(allocA.startDate), eA = parseDateMidnight(allocA.endDate);
+                const sB = parseDateMidnight(allocB.startDate), eB = parseDateMidnight(allocB.endDate);
+                if (!(sA <= eB && sB <= eA)) return false;
+
+                const aTimed = allocA.isTimedShift && allocA.shiftStartTime && allocA.shiftDurationHours;
+                const bTimed = allocB.isTimedShift && allocB.shiftStartTime && allocB.shiftDurationHours;
+                if (!aTimed || !bTimed) return true;
+
+                const aDays = eachDateStr(allocA.startDate, allocA.endDate);
+                const bDaySet = new Set(eachDateStr(allocB.startDate, allocB.endDate));
+                for (const aDay of aDays) {
+                    const aOcc = shiftInterval(aDay, allocA.shiftStartTime, allocA.shiftDurationHours);
+                    const aDayDate = parseDateMidnight(aDay);
+                    for (const offset of [-1, 0, 1]) {
+                        const candidate = new Date(aDayDate);
+                        candidate.setDate(candidate.getDate() + offset);
+                        const candidateStr = toDateStr(candidate);
+                        if (!bDaySet.has(candidateStr)) continue;
+                        const bOcc = shiftInterval(candidateStr, allocB.shiftStartTime, allocB.shiftDurationHours);
+                        if (intervalsOverlap(aOcc.startAt, aOcc.endAt, bOcc.startAt, bOcc.endAt)) return true;
+                    }
+                }
+                return false;
             };
 
             for (let i = 0; i < allocations.length; i++) {
                 for (let j = i + 1; j < allocations.length; j++) {
                     if (allocations[i].type === allocations[j].type && allocations[i].id === allocations[j].id) {
-                        if (datesOverlap(allocations[i].startDate, allocations[i].endDate, allocations[j].startDate, allocations[j].endDate)) {
+                        if (datesOverlap(allocations[i], allocations[j])) {
                             throw new Error(`Double Booking: Same ${allocations[i].type.toLowerCase()} is assigned to both "${allocations[i].source}" and "${allocations[j].source}" with overlapping dates. Please resolve before saving.`);
                         }
                     }
@@ -834,6 +919,9 @@ function VehicleBlockFields({ blockIndex, form, vehicles, operators, workTypes, 
         <div className="space-y-4">
             {canSplit && hasTimeLogs && <TimeLogsWarning />}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <BlockDateFields blockIndex={blockIndex} form={form} watchStart={watchStart} watchEnd={watchEnd} onCheckAvailability={onCheckAvailability} />
+                <ShiftFields blockIndex={blockIndex} form={form} />
+
                 <FormField control={form.control} name={`blocks.${blockIndex}.vehicleId`} render={({ field }) => (
                     <FormItem>
                         <FormLabel>Vehicle <span className="text-red-500">*</span></FormLabel>
@@ -886,7 +974,6 @@ function VehicleBlockFields({ blockIndex, form, vehicles, operators, workTypes, 
                     )} />
                 )}
 
-                <BlockDateFields blockIndex={blockIndex} form={form} watchStart={watchStart} watchEnd={watchEnd} onCheckAvailability={onCheckAvailability} />
                 <BillingCycleField blockIndex={blockIndex} form={form} watchBillingCycle={watchBillingCycle} />
                 <AutoLogsField blockIndex={blockIndex} form={form} />
                 {enableAuto && <OvertimeField blockIndex={blockIndex} form={form} />}
@@ -914,6 +1001,9 @@ function OperatorBlockFields({ blockIndex, form, operators, workTypes, watchStar
     return (
         <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <BlockDateFields blockIndex={blockIndex} form={form} watchStart={watchStart} watchEnd={watchEnd} onCheckAvailability={onCheckAvailability} />
+                <ShiftFields blockIndex={blockIndex} form={form} />
+
                 <FormField control={form.control} name={`blocks.${blockIndex}.operatorId`} render={({ field }) => (
                     <FormItem>
                         <FormLabel>Operator <span className="text-red-500">*</span></FormLabel>
@@ -943,7 +1033,6 @@ function OperatorBlockFields({ blockIndex, form, operators, workTypes, watchStar
                     )} />
                 )}
 
-                <BlockDateFields blockIndex={blockIndex} form={form} watchStart={watchStart} watchEnd={watchEnd} onCheckAvailability={onCheckAvailability} />
                 <BillingCycleField blockIndex={blockIndex} form={form} watchBillingCycle={watchBillingCycle} />
                 <AutoLogsField blockIndex={blockIndex} form={form} />
                 {enableAuto && <OvertimeField blockIndex={blockIndex} form={form} />}
@@ -1204,6 +1293,7 @@ function DetourBlockFields({ blockIndex, form, detourTemplates, vehicles, operat
                     </FormItem>
                 )} />
 
+                <ShiftFields blockIndex={blockIndex} form={form} />
                 <BillingCycleField blockIndex={blockIndex} form={form} watchBillingCycle={watchBillingCycle} />
 
                 {isBundleCostEnabled && (
@@ -1422,6 +1512,72 @@ function BlockDateFields({ blockIndex, form, watchStart, watchEnd, onCheckAvaila
     );
 }
 
+// A timed shift's clock pattern (start time + duration) repeats every active day in the
+// block's date range — same as a legacy block's date range already means "every day
+// within this range", just with a specific time window instead of the whole day.
+function ShiftFields({ blockIndex, form }) {
+    const isTimedShift = form.watch(`blocks.${blockIndex}.isTimedShift`);
+    const shiftStartTime = form.watch(`blocks.${blockIndex}.shiftStartTime`);
+    const shiftDurationHours = form.watch(`blocks.${blockIndex}.shiftDurationHours`);
+
+    // Planned OT hours is a legacy full-day concept — a timed shift's duration IS the full
+    // worked hours, so it doesn't apply. Clear it so a stale value can't linger in form state
+    // and resurface if the shift toggle is switched back off.
+    useEffect(() => {
+        if (isTimedShift) {
+            form.setValue(`blocks.${blockIndex}.plannedOvertimeHours`, 0);
+        }
+    }, [isTimedShift, blockIndex, form]);
+
+    let shiftPreview = null;
+    if (isTimedShift && isValidShiftTimeString(shiftStartTime) && isValidShiftDuration(shiftDurationHours)) {
+        // The calendar date here is a throwaway — only the time-of-day math matters for the preview.
+        const startAt = computeShiftStartAt("2000-01-01", shiftStartTime);
+        shiftPreview = formatShiftLabel(startAt, Number(shiftDurationHours));
+    }
+
+    return (
+        <>
+            <FormField control={form.control} name={`blocks.${blockIndex}.isTimedShift`} render={({ field }) => (
+                <FormItem className="flex items-center space-x-3 space-y-0 pt-4 col-span-1 md:col-span-2">
+                    <FormControl><Checkbox checked={field.value} onCheckedChange={field.onChange} /></FormControl>
+                    <div>
+                        <FormLabel>Timed Shift</FormLabel>
+                        <FormDescription className="text-xs">
+                            Book a specific start time + duration instead of a full day — lets this resource run multiple shifts (including overnight) in one day.
+                        </FormDescription>
+                    </div>
+                </FormItem>
+            )} />
+
+            {!!isTimedShift && (
+                <>
+                    <FormField control={form.control} name={`blocks.${blockIndex}.shiftStartTime`} render={({ field }) => (
+                        <FormItem className="self-start">
+                            <FormLabel>Shift Start Time <span className="text-red-500">*</span></FormLabel>
+                            <FormControl><Input type="time" {...field} value={field.value || ""} /></FormControl>
+                            <FormMessage />
+                        </FormItem>
+                    )} />
+                    <FormField control={form.control} name={`blocks.${blockIndex}.shiftDurationHours`} render={({ field }) => (
+                        <FormItem className="self-start">
+                            <FormLabel>Shift Duration (hours) <span className="text-red-500">*</span></FormLabel>
+                            <FormControl><Input type="number" step="0.5" min="0.5" max="24" {...field} value={field.value ?? ""} onChange={e => field.onChange(parseFloat(e.target.value) || 0)} /></FormControl>
+                            {shiftPreview && (
+                                <FormDescription className="text-xs">
+                                    {shiftPreview}
+                                    {shiftPreview.includes("(+1)") && " — crosses midnight into the next day."}
+                                </FormDescription>
+                            )}
+                            <FormMessage />
+                        </FormItem>
+                    )} />
+                </>
+            )}
+        </>
+    );
+}
+
 function BillingCycleField({ blockIndex, form, watchBillingCycle }) {
     return (
         <FormField control={form.control} name={`blocks.${blockIndex}.billingCycle`} render={({ field }) => (
@@ -1453,6 +1609,11 @@ function AutoLogsField({ blockIndex, form }) {
 }
 
 function OvertimeField({ blockIndex, form }) {
+    // Doesn't apply to timed shifts — the shift's duration already IS the full worked
+    // hours (see the "Duration is the full hours" decision for shift support).
+    const isTimedShift = form.watch(`blocks.${blockIndex}.isTimedShift`);
+    if (isTimedShift) return null;
+
     return (
         <FormField control={form.control} name={`blocks.${blockIndex}.plannedOvertimeHours`} render={({ field }) => (
             <FormItem>

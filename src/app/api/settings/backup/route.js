@@ -7,9 +7,9 @@ import mysql from "mysql2/promise";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
-import { getDbScope, getScopedDir } from "@/app/lib/file-storage";
 import { getTenantDbConfig } from "@/app/lib/db-config";
 import { assertSafeDbName, dumpMysqlDatabaseToFile, writeMysqlDefaultsFile } from "@/app/lib/mysql-cli";
+import { listFiles, readFileFromStorage } from "@/app/lib/storage";
 
 export async function GET(req) {
     try {
@@ -82,15 +82,16 @@ export async function GET(req) {
         // 4. Add SQL Database Dump
         archive.file(sqlDumpPath, { name: "database.sql" });
 
-        // 5. Add File Storage Directory (if it exists)
-        const uploadsDir = getScopedDir(getDbScope());
+        // 5. Add File Storage (via the storage layer, so this works regardless
+        // of the active STORAGE_DRIVER — local disk or S3).
         try {
-            const stat = await fs.stat(uploadsDir);
-            if (stat.isDirectory()) {
-                archive.directory(uploadsDir, 'files');
+            const keys = await listFiles("");
+            for (const key of keys) {
+                const buffer = await readFileFromStorage(key);
+                archive.append(buffer, { name: `files/${key}` });
             }
         } catch (err) {
-            // Uploads directory might not exist yet if no files uploaded.
+            // Uploads directory/bucket might not exist yet if no files uploaded.
             // This is expected for new tenants — no log noise needed.
         }
 

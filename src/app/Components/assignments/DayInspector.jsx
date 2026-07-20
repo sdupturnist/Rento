@@ -1,8 +1,28 @@
 "use client";
-import { X, ExternalLink } from "lucide-react";
+import { X, ExternalLink, Clock } from "lucide-react";
 import { format } from "date-fns";
 import { Badge } from "@/app/Components/ui/badge";
 import { Button } from "@/app/Components/ui/button";
+import { computeShiftStartAt, formatShiftLabel } from "@/app/lib/shift-utils";
+
+// A calendar event's shift pattern (start time + duration) is a recurring daily pattern
+// on the block, not tied to one specific day — combine it with the day currently being
+// inspected to get this day's actual shift label (e.g. "22:00–06:00 (+1)").
+function shiftTimeLabel(event, date) {
+    if (!event.isTimedShift || !event.shiftStartTime || !event.shiftDurationHours) return null;
+    const dateStr = format(date, "yyyy-MM-dd");
+    const startAt = computeShiftStartAt(dateStr, event.shiftStartTime);
+    return formatShiftLabel(startAt, Number(event.shiftDurationHours));
+}
+
+function ShiftBadge({ label }) {
+    if (!label) return null;
+    return (
+        <Badge variant="outline" className="text-[10px] gap-1 border-blue-200 text-blue-700 dark:border-blue-800 dark:text-blue-400">
+            <Clock className="h-2.5 w-2.5" /> {label}
+        </Badge>
+    );
+}
 
 export function DayInspector({ date, events, fleetTotals, onClose, onViewAssignment, onAddAssignment, canAdd, canView }) {
     if (!date) return null;
@@ -84,6 +104,7 @@ export function DayInspector({ date, events, fleetTotals, onClose, onViewAssignm
                                                 ))}
                                             </div>
                                         </div>
+                                        <ShiftBadge label={shiftTimeLabel(parent, date)} />
                                         {canView && (
                                             <ViewButton onClick={() => onViewAssignment(parent.assignmentId)} />
                                         )}
@@ -108,6 +129,7 @@ export function DayInspector({ date, events, fleetTotals, onClose, onViewAssignm
                                         {e.operator && <div>👷 {e.operator.name}</div>}
                                         <div>{customerLabel(e)} {e.project ? `• ${e.project}` : ""}</div>
                                     </div>
+                                    <ShiftBadge label={shiftTimeLabel(e, date)} />
                                     {canView && (
                                         <ViewButton onClick={() => onViewAssignment(e.assignmentId)} />
                                     )}
@@ -126,6 +148,7 @@ export function DayInspector({ date, events, fleetTotals, onClose, onViewAssignm
                                         {e.workType && <div>{e.workType}</div>}
                                         <div>{customerLabel(e)} {e.project ? `• ${e.project}` : ""}</div>
                                     </div>
+                                    <ShiftBadge label={shiftTimeLabel(e, date)} />
                                     {canView && (
                                         <ViewButton onClick={() => onViewAssignment(e.assignmentId)} />
                                     )}

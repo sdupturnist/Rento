@@ -1,36 +1,90 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# RentO (RentERP)
 
-## Getting Started
+A heavy-equipment and vehicle rental / workforce ERP. Vehicles, operators, labourers, materials and detour services are tracked as resources, booked against customer projects through assignments, and flow through daily time logs, timesheets, invoices, maintenance, expenses and reporting.
 
-First, run the development server:
+Built with Next.js 16 (App Router) and React 19, backed by MySQL.
+
+## Features
+
+- **Resources**: vehicles, operators, labourers, materials, detour services — each with configurable code rules, document types, and expiry tracking.
+- **Customers & projects**: client records and the projects they're billed against.
+- **Assignments**: calendar-based booking of resources to projects, with availability and conflict checks.
+- **Daily time logs & timesheets**: auto-generated from active assignments, aggregated into timesheets for approval and billing.
+- **Invoices & expenses**: billing generated from timesheets/assignments, plus expense tracking with approval status.
+- **Maintenance**: scheduled and auto-started maintenance windows for vehicles/equipment.
+- **Reports**: project and operator-level reporting.
+- **Users, roles & permissions**: database-driven RBAC with a full audit log (per-entity JSON log files plus DB history).
+- **Settings**: company profile, branding, SMTP/email, security, API keys, backup/restore, and a background job scheduler.
+
+## Getting started
+
+### Prerequisites
+
+- Node.js
+- A MySQL database
+
+### Setup
+
+```bash
+npm install
+```
+
+Create a `.env` file with at least:
+
+```
+DATABASE_URL=mysql://user:password@host:3306/dbname   # or the individual DB_HOST/DB_USER/DB_PASSWORD/DB_NAME/DB_PORT vars
+JWT_SECRET=
+PORT=3000
+APP_BASE_URL=
+NEXT_PUBLIC_APP_URL=
+UPLOAD_PATH=
+UPLOAD_DIR_NAME=
+CRON_SECRET=
+SMTP_SECRET_KEY=
+```
+
+Run the dev server:
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The app is available at `http://localhost:3000`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Background jobs
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Scheduled work (auto-completing assignments, generating daily time logs, expiry email reminders, auto-starting maintenance) runs as a **separate** daemon so it doesn't share the web server's process — see `RENT_CRON/README.md` for setup and running it with PM2.
 
-## Learn More
+## Scripts
 
-To learn more about Next.js, take a look at the following resources:
+| Command | Description |
+| --- | --- |
+| `npm run dev` | Start the Next.js dev server (Turbopack) |
+| `npm run build` | Production build |
+| `npm start` | Start the production server |
+| `npm run lint` | Run ESLint |
+| `npm run test:unit` | Run unit tests (Vitest) |
+| `npm run test:e2e` | Run end-to-end tests (Playwright) |
+| `npm test` | Run unit and e2e tests |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+One-off database migration and seed scripts live under `scripts/` and are run individually with `node scripts/<name>.js`; some are also exposed as `npm run migrate:*` / `npm run seed:*` commands (see `package.json`).
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Deployment
 
-## Deploy on Vercel
+`server.js` provides a custom Node HTTP entry point (used instead of `next start` directly) for self-hosted deployment behind IIS (`web.config` proxies to `http://localhost:3011`) or PM2.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Versioning
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The app version lives in `package.json` (`version` field) and is shown in the footer of every authenticated page. **Every code change must bump this version** (semver: patch for fixes/small changes, minor for new features, major for breaking changes) and add a corresponding row below.
+
+## History
+
+| Version | Date | User | Notes |
+| --- | --- | --- | --- |
+| 2.2.1 | 2026-07-20 | idc.rabeeh@gmail.com | Timesheet PDF, "Group by Detour" view only: the top Summary box's "Total Hours" metric was misleading since the table below it shows day counts (not hours) for detour rows — now shows "Total Days" (distinct dates across the timesheet's lines) instead, in both `generateTimesheetPDF` (download) and `generateTimesheetPDFBuffer` (email attachment) in `timesheet-pdf.js`. Other view modes' PDF summary and the on-screen timesheet detail view are unchanged. |
+| 2.2.0 | 2026-07-20 | idc.rabeeh@gmail.com | Assignment blocks: (1) reordered Vehicle/Operator block fields so Start/End Date + Timed Shift come first (matching Detour's existing order) instead of after resource selection. (2) New save-time check — sibling timed-shift blocks for the same vehicle/operator with overlapping date ranges must agree on "Include Weekends" (`checkTimedShiftWeekendConsistency` in `availability.js`, plus a new exported `dateRangesOverlap` helper), checked both within a single payload and against the DB, so a Saturday can no longer generate a DTL for one shift but not a sibling shift of the same resource. (3) Fixed "Add Block" scrolling past the new block's top — the scroll now waits two `requestAnimationFrame`s for the block's conditional fields to mount/reflow before calling `scrollIntoView`. Added 4 new `dateRangesOverlap` unit tests (16/16 passing). |
+| 2.1.1 | 2026-07-20 | idc.rabeeh@gmail.com | Split the Settings → Notifications tab in two: new "Automation" tab (`AutomationSettings.jsx`) now holds "Send Invoice to Customer", "Attach Timesheet PDF with Invoice", and the "Automated Email Reminders" (expiry summary email) section; the Notifications tab keeps only the dashboard/bell alert config (Expiry Reminders, Routine Maintenance Reminders). Both tabs still read/write the same `/api/settings/notifications` endpoint and full settings shape, so saving one never resets the other's fields. No backend changes — Email/SMTP tab (`SMTPSettings.jsx`) was already in place. |
+| 2.1.0 | 2026-07-19 | idc.rabeeh@gmail.com | Centralized file storage behind a swappable layer (`src/app/lib/storage/`) driven by `STORAGE_DRIVER` (`local` or `s3`, via new `@aws-sdk/client-s3` dep) — every upload/read/delete now goes through `saveFile`/`readFileFromStorage`/`deleteFile`/`deleteFilesByUrl` instead of raw `fs` calls scattered across routes. Also fixed a long-standing orphan-file bug: replacing or deleting an attachment/document/avatar/branding asset (vehicles, operators, customers, assignments, expenses, invoices, projects, timesheets, users, profile, branding) now deletes the old file instead of leaving it on disk forever. Backup/restore now stream through the same layer so they work with either backend. |
+| 2.0.2 | 2026-07-19 | sd@upturnist.com | Fixed Daily Time Log "Enter all blocks for this day" (`BulkTimeLogEntry.jsx`) per-row Timed checkbox misalignment against the Hours column — it lacked the label-above-input structure the Hours/Quantity fields have, so `items-end` on the row baseline-aligned it too low. Gave it a matching label + `h-10` wrapper (and the same for the Start Time field it reveals), and renamed the checkbox from "Timed" to "Timed Shift". |
+| 2.0.1 | 2026-07-19 | sd@upturnist.com | Fixed Assignment block Timed Shift fields: Shift Start Time and Shift Duration `FormItem`s were stretching to match row height in the 2-column grid, so entering a duration (which adds preview text below it) caused the Start Time field's internal grid rows to redistribute the extra space, visually shifting it out of alignment. Added `self-start` to both `FormItem`s so they no longer stretch to the taller sibling. |
+| 2.0.0 | 2026-07-19 | sd@upturnist.com | Added README.md with app summary/setup docs, versioning rule, and this History log; added version number to footer (read from `package.json`); reset baseline version to 2.0.0. |

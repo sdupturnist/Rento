@@ -12,6 +12,8 @@ import {
     checkMaterialAvailability,
     checkLabourAvailability,
 } from "@/app/lib/availability";
+import { isValidShiftDuration, isValidShiftTimeString } from "@/app/lib/shift-utils";
+import { ensureAssignmentBlockShiftColumns } from "@/app/lib/assignment-block-columns";
 
 const attachmentSchema = z.object({
     name: z.string().min(1),
@@ -61,6 +63,15 @@ const blockSchema = z.object({
     plannedOvertimeHours: z.coerce.number().default(0),
     includeWeekendsForAutoLogs: z.coerce.boolean().default(false),
     attachments: z.array(attachmentSchema).nullable().optional(),
+    isTimedShift: z.coerce.boolean().default(false),
+    shiftStartTime: z.string().nullable().optional(),
+    shiftDurationHours: z.coerce.number().nullable().optional(),
+}).refine(b => !b.isTimedShift || isValidShiftTimeString(b.shiftStartTime), {
+    message: "A valid shift start time is required for a timed shift.",
+    path: ["shiftStartTime"],
+}).refine(b => !b.isTimedShift || isValidShiftDuration(b.shiftDurationHours), {
+    message: "Shift duration must be greater than 0 and at most 24 hours.",
+    path: ["shiftDurationHours"],
 });
 
 const createAssignmentSchema = z.object({
@@ -279,6 +290,8 @@ export async function POST(request) {
     try {
 
 
+        await ensureAssignmentBlockShiftColumns();
+
         const body = await request.json();
         const parsed = createAssignmentSchema.parse(body);
 
@@ -356,8 +369,9 @@ export async function POST(request) {
                         INSERT INTO \`assignment_blocks\`
                         (assignmentId, blockType, detourTemplateId, withOperator, startDate, endDate, defaultHours,
                          plannedOvertimeHours, bundleBilling, bundlePrice, billingCycle, enableAutoTimeLogs,
-                         includeWeekendsForAutoLogs, status, createdAt, updatedAt)
-                        VALUES (?, 'DETOUR', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', NOW(), NOW())
+                         includeWeekendsForAutoLogs, isTimedShift, shiftStartTime, shiftDurationHours,
+                         status, createdAt, updatedAt)
+                        VALUES (?, 'DETOUR', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', NOW(), NOW())
                     `, [
                         newId,
                         block.detourTemplateId ?? null,
@@ -371,6 +385,9 @@ export async function POST(request) {
                         block.billingCycle ?? null,
                         block.enableAutoTimeLogs ? 1 : 0,
                         block.includeWeekendsForAutoLogs ? 1 : 0,
+                        block.isTimedShift ? 1 : 0,
+                        block.shiftStartTime ?? null,
+                        block.shiftDurationHours ?? null,
                     ]);
                     const detourBlockId = detourResult.insertId;
 
@@ -422,13 +439,18 @@ async function insertBlock(tx, assignmentId, block, overrideStart, overrideEnd, 
     const endDate = overrideEnd ?? block.endDate;
     const enableAuto = block.enableAutoTimeLogs ? 1 : 0;
 
+    // Detour children don't carry their own isTimedShift/shiftStartTime/shiftDurationHours
+    // (block.isTimedShift etc. are simply undefined for them, per detourChildSchema) — their
+    // own row's shift columns stay at defaults; the generator/availability code always looks
+    // up the PARENT detour block's shift pattern for children, never the child row's own.
     const [res] = await tx.execute(`
         INSERT INTO \`assignment_blocks\`
         (assignmentId, blockType, vehicleId, operatorId, withOperator, workType, isBillable,
          materialId, labourTypeId, quantity, detourBlockId,
          startDate, endDate, billingCycle, enableAutoTimeLogs, plannedOvertimeHours,
-         includeWeekendsForAutoLogs, status, createdAt, updatedAt)
-        VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', NOW(), NOW())
+         includeWeekendsForAutoLogs, isTimedShift, shiftStartTime, shiftDurationHours,
+         status, createdAt, updatedAt)
+        VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', NOW(), NOW())
     `, [
         assignmentId,
         block.blockType ?? "VEHICLE",
@@ -446,6 +468,9 @@ async function insertBlock(tx, assignmentId, block, overrideStart, overrideEnd, 
         enableAuto,
         block.plannedOvertimeHours ?? 0,
         block.includeWeekendsForAutoLogs ? 1 : 0,
+        block.isTimedShift ? 1 : 0,
+        block.shiftStartTime ?? null,
+        block.shiftDurationHours ?? null,
     ]);
 
     const blockId = res.insertId;

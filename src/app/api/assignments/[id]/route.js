@@ -5,6 +5,9 @@ import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { AppError } from "@/app/lib/errors";
+import { isValidShiftDuration, isValidShiftTimeString } from "@/app/lib/shift-utils";
+import { ensureAssignmentBlockShiftColumns } from "@/app/lib/assignment-block-columns";
+import { deleteFilesByUrl } from "@/app/lib/storage";
 
 const attachmentSchema = z.object({
     id: z.coerce.number().optional(),
@@ -53,6 +56,15 @@ const assignmentBlockSchema = z.object({
     includeWeekendsForAutoLogs: z.coerce.boolean().default(false),
     status: z.enum(["ACTIVE", "COMPLETED", "STOPPED"]).optional(),
     attachments: z.array(attachmentSchema).nullable().optional(),
+    isTimedShift: z.coerce.boolean().default(false),
+    shiftStartTime: z.string().nullable().optional(),
+    shiftDurationHours: z.coerce.number().nullable().optional(),
+}).refine(b => !b.isTimedShift || isValidShiftTimeString(b.shiftStartTime), {
+    message: "A valid shift start time is required for a timed shift.",
+    path: ["shiftStartTime"],
+}).refine(b => !b.isTimedShift || isValidShiftDuration(b.shiftDurationHours), {
+    message: "Shift duration must be greater than 0 and at most 24 hours.",
+    path: ["shiftDurationHours"],
 });
 
 const updateAssignmentSchema = z.object({
@@ -179,6 +191,8 @@ export async function PUT(request, { params }) {
     try {
         const canSplit = true;
 
+        await ensureAssignmentBlockShiftColumns();
+
         const body = await request.json();
         const parsed = updateAssignmentSchema.parse(body);
         const data = {
@@ -273,6 +287,9 @@ export async function PUT(request, { params }) {
 
         const { validateAssignmentBlocks, lockAssignmentResources } = await import("@/app/lib/availability");
 
+        const [oldAttachRows] = await dbTenant(`SELECT url FROM \`assignment_attachments\` WHERE assignmentId = ?`, [id]);
+        const oldAttachUrls = (oldAttachRows || []).map((a) => a.url).filter(Boolean);
+
         await withTenantTransaction(async (tx) => {
             // Lock resource rows first, then validate availability — both must run
             // inside this transaction so concurrent bookings can't double-allocate
@@ -321,6 +338,7 @@ export async function PUT(request, { params }) {
                           detourTemplateId = ?, defaultHours = ?, bundleBilling = ?, bundlePrice = ?,
                           startDate = ?, endDate = ?, billingCycle = ?,
                           enableAutoTimeLogs = ?, plannedOvertimeHours = ?, includeWeekendsForAutoLogs = ?,
+                          isTimedShift = ?, shiftStartTime = ?, shiftDurationHours = ?,
                           updatedAt = NOW()
                         WHERE id = ?
                     `, [
@@ -330,6 +348,7 @@ export async function PUT(request, { params }) {
                         block.detourTemplateId ?? null, block.defaultHours ?? null, block.bundleBilling ? 1 : 0, block.bundlePrice ?? null,
                         block.startDate, block.endDate, block.billingCycle ?? null,
                         block.enableAutoTimeLogs ? 1 : 0, block.plannedOvertimeHours ?? 0, block.includeWeekendsForAutoLogs ? 1 : 0,
+                        block.isTimedShift ? 1 : 0, block.shiftStartTime ?? null, block.shiftDurationHours ?? null,
                         block.id,
                     ]);
 
@@ -394,14 +413,16 @@ export async function PUT(request, { params }) {
                             INSERT INTO \`assignment_blocks\`
                             (assignmentId, blockType, detourTemplateId, withOperator, startDate, endDate, defaultHours,
                              plannedOvertimeHours, bundleBilling, bundlePrice, billingCycle, enableAutoTimeLogs,
-                             includeWeekendsForAutoLogs, status, createdAt, updatedAt)
-                            VALUES (?, 'DETOUR', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', NOW(), NOW())
+                             includeWeekendsForAutoLogs, isTimedShift, shiftStartTime, shiftDurationHours,
+                             status, createdAt, updatedAt)
+                            VALUES (?, 'DETOUR', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', NOW(), NOW())
                         `, [
                             id, block.detourTemplateId ?? null, block.withOperator ? 1 : 0, block.startDate, block.endDate,
                             block.defaultHours ?? 8, block.plannedOvertimeHours ?? 0,
                             block.bundleBilling ? 1 : 0, block.bundlePrice ?? null, block.billingCycle ?? null,
                             block.enableAutoTimeLogs ? 1 : 0,
                             block.includeWeekendsForAutoLogs ? 1 : 0,
+                            block.isTimedShift ? 1 : 0, block.shiftStartTime ?? null, block.shiftDurationHours ?? null,
                         ]);
                         const detourBlockId = detourRes.insertId;
                         for (const child of block.detourChildren || []) {
@@ -436,6 +457,12 @@ export async function PUT(request, { params }) {
                 }
             }
         });
+
+        const newAttachUrls = new Set((data.attachments || []).map((a) => a.url).filter(Boolean));
+        const removedAttachUrls = oldAttachUrls.filter((u) => !newAttachUrls.has(u));
+        if (removedAttachUrls.length > 0) {
+            await deleteFilesByUrl(removedAttachUrls);
+        }
 
         // Clean up auto-generated time logs outside new date range
         if (data.startDate > new Date(existingAssignment.startDate) || data.endDate < new Date(existingAssignment.endDate)) {
@@ -473,13 +500,18 @@ async function insertBlockInTx(tx, assignmentId, block, overrideStart, overrideE
     const startDate = overrideStart ?? block.startDate;
     const endDate = overrideEnd ?? block.endDate;
     const enableAuto = block.enableAutoTimeLogs ? 1 : 0;
+    // Detour children don't carry their own isTimedShift/shiftStartTime/shiftDurationHours
+    // (undefined on child objects, per detourChildSchema) — mirrors insertBlock() in
+    // api/assignments/route.js. The generator/availability code always looks up the
+    // PARENT detour block's shift pattern for children, never the child row's own.
     const [res] = await tx.execute(`
         INSERT INTO \`assignment_blocks\`
         (assignmentId, blockType, vehicleId, operatorId, withOperator, workType, isBillable,
          materialId, labourTypeId, quantity, detourBlockId,
          startDate, endDate, billingCycle, enableAutoTimeLogs, plannedOvertimeHours,
-         includeWeekendsForAutoLogs, status, createdAt, updatedAt)
-        VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', NOW(), NOW())
+         includeWeekendsForAutoLogs, isTimedShift, shiftStartTime, shiftDurationHours,
+         status, createdAt, updatedAt)
+        VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', NOW(), NOW())
     `, [
         assignmentId,
         block.blockType ?? "VEHICLE",
@@ -489,6 +521,7 @@ async function insertBlockInTx(tx, assignmentId, block, overrideStart, overrideE
         startDate, endDate, block.billingCycle ?? null,
         enableAuto,
         block.plannedOvertimeHours ?? 0, block.includeWeekendsForAutoLogs ? 1 : 0,
+        block.isTimedShift ? 1 : 0, block.shiftStartTime ?? null, block.shiftDurationHours ?? null,
     ]);
     const blockId = res.insertId;
     return blockId;
@@ -533,6 +566,9 @@ export async function DELETE(request, { params }) {
     try {
         // Cascade-delete: blocks → block attachments, time logs, then assignment
         const [blocks] = await dbTenant(`SELECT id FROM \`assignment_blocks\` WHERE assignmentId = ?`, [id]);
+        const [attachRows] = await dbTenant(`SELECT url FROM \`assignment_attachments\` WHERE assignmentId = ?`, [id]);
+        const attachUrls = (attachRows || []).map((a) => a.url).filter(Boolean);
+
         await withTenantTransaction(async (tx) => {
             for (const b of (blocks || [])) {
                 await tx.execute(`DELETE FROM \`daily_time_logs\` WHERE assignmentBlockId = ?`, [b.id]);
@@ -541,6 +577,10 @@ export async function DELETE(request, { params }) {
             await tx.execute(`DELETE FROM \`assignment_attachments\` WHERE assignmentId = ?`, [id]);
             await tx.execute(`DELETE FROM \`assignments\` WHERE id = ?`, [id]);
         });
+
+        if (attachUrls.length > 0) {
+            await deleteFilesByUrl(attachUrls);
+        }
 
         await logActivity("ASSIGNMENT", id, "DELETE", `Assignment ID ${id} deleted`);
         return NextResponse.json({ message: "Assignment deleted successfully" });

@@ -2,6 +2,8 @@ import { dbTenant, withTenantTransaction } from "@/app/lib/db";
 import { format } from "date-fns";
 import { toLocalDateStr } from "@/app/lib/date-utils";
 import { ensureDailyTimeLogColumns } from "@/app/lib/daily-time-log-columns";
+import { computeShiftStartAt, computeShiftEndAt } from "@/app/lib/shift-utils";
+import { checkTimeLogShiftConflict } from "@/app/lib/availability";
 
 export async function generateDailyTimeLogs(params = new Date()) {
     await ensureDailyTimeLogColumns();
@@ -44,6 +46,7 @@ export async function generateDailyTimeLogs(params = new Date()) {
 
     let createdCount = 0;
     let skippedCount = 0;
+    let conflictedCount = 0;
 
     for (const assignment of (activeAssignments || [])) {
         await withTenantTransaction(async (tx) => {
@@ -82,10 +85,16 @@ export async function generateDailyTimeLogs(params = new Date()) {
                 let enableAutoTimeLogs = block.enableAutoTimeLogs;
                 let includeWeekendsForAutoLogs = block.includeWeekendsForAutoLogs;
                 let plannedOvertimeHours = block.plannedOvertimeHours;
+                // Detour child blocks don't carry their own shift pattern — they share the
+                // parent detour block's, same as the other auto-time-log settings above.
+                let isTimedShift = block.isTimedShift;
+                let shiftStartTime = block.shiftStartTime;
+                let shiftDurationHours = block.shiftDurationHours;
 
                 if (block.detourBlockId) {
                     const [parentRows] = await tx.execute(
-                        `SELECT enableAutoTimeLogs, includeWeekendsForAutoLogs, plannedOvertimeHours 
+                        `SELECT enableAutoTimeLogs, includeWeekendsForAutoLogs, plannedOvertimeHours,
+                                isTimedShift, shiftStartTime, shiftDurationHours
                          FROM \`assignment_blocks\` WHERE id = ? LIMIT 1`,
                         [block.detourBlockId]
                     );
@@ -94,8 +103,13 @@ export async function generateDailyTimeLogs(params = new Date()) {
                         enableAutoTimeLogs = parentBlock.enableAutoTimeLogs;
                         includeWeekendsForAutoLogs = parentBlock.includeWeekendsForAutoLogs;
                         plannedOvertimeHours = parentBlock.plannedOvertimeHours;
+                        isTimedShift = parentBlock.isTimedShift;
+                        shiftStartTime = parentBlock.shiftStartTime;
+                        shiftDurationHours = parentBlock.shiftDurationHours;
                     }
                 }
+
+                const shiftStartAt = isTimedShift ? computeShiftStartAt(targetDateStr, shiftStartTime) : null;
 
                 if (!enableAutoTimeLogs) continue;
                 if (block.status === "STOPPED") continue;
@@ -117,9 +131,16 @@ export async function generateDailyTimeLogs(params = new Date()) {
                 if (blockType === "VEHICLE") {
                     vehicleId = block.vehicleId || null;
                     operatorId = block.withOperator ? (block.operatorId || null) : null;
-                    workType = "Full Day";
-                    const plannedOT = Number(plannedOvertimeHours || 0);
-                    workedHours = fullDayLimit + plannedOT;
+                    if (isTimedShift) {
+                        // Timed shift: duration IS the full worked hours — plannedOvertimeHours
+                        // (a legacy full-day-block concept) does not apply.
+                        workType = "Shift";
+                        workedHours = Number(shiftDurationHours || 0);
+                    } else {
+                        workType = "Full Day";
+                        const plannedOT = Number(plannedOvertimeHours || 0);
+                        workedHours = fullDayLimit + plannedOT;
+                    }
                     // VEHICLE: weekday and weekend behave identically — no overtime, just worked hours x rate
                     regularHours = workedHours;
                     if (block.vehicleId) {
@@ -139,9 +160,14 @@ export async function generateDailyTimeLogs(params = new Date()) {
                     }
                 } else if (blockType === "OPERATOR") {
                     operatorId = block.operatorId || null;
-                    workType = block.workType || "Full Day";
-                    const plannedOT = Number(plannedOvertimeHours || 0);
-                    workedHours = fullDayLimit + plannedOT;
+                    if (isTimedShift) {
+                        workType = "Shift";
+                        workedHours = Number(shiftDurationHours || 0);
+                    } else {
+                        workType = block.workType || "Full Day";
+                        const plannedOT = Number(plannedOvertimeHours || 0);
+                        workedHours = fullDayLimit + plannedOT;
+                    }
                     if (isWknd && weekendTreatedAs === "HOLIDAY") {
                         isHolidayFlag = 1;
                         holidayHours = workedHours;
@@ -186,6 +212,31 @@ export async function generateDailyTimeLogs(params = new Date()) {
                     }
                 }
 
+                // Defensive backstop: a timed shift generated for this block/date could
+                // collide with another block's log that already exists for the same
+                // vehicle/operator (e.g. someone hand-edited a nearby day's shift into an
+                // overlap after this block's pattern was set up). Rather than silently
+                // creating a double-booked row, skip it and flag it for review — the
+                // conflict-check on create/edit is the primary defense; this only catches
+                // whatever slips past it.
+                if (isTimedShift && (blockType === "VEHICLE" || blockType === "OPERATOR")) {
+                    const shiftEndAt = computeShiftEndAt(shiftStartAt, workedHours);
+                    const conflict = await checkTimeLogShiftConflict({
+                        vehicleId, operatorId,
+                        dateStr: targetDateStr,
+                        intervalStart: shiftStartAt,
+                        intervalEnd: shiftEndAt,
+                    });
+                    if (conflict.conflict) {
+                        console.warn(
+                            `[timeLogGenerator] Skipped block ${block.id} (${blockType}) for ${targetDateStr}: ` +
+                            `would overlap ${conflict.resourceType} log #${conflict.conflictingLog.id}. Needs manual review.`
+                        );
+                        conflictedCount++;
+                        continue;
+                    }
+                }
+
                 await tx.execute(`
                     INSERT INTO \`daily_time_logs\` (
                         date, assignmentId, assignmentBlockId, customerId, projectId,
@@ -195,8 +246,9 @@ export async function generateDailyTimeLogs(params = new Date()) {
                         workedHours, regularHours, overtimeHours, holidayHours,
                         isWeekend, isHoliday, autoGenerated,
                         resourceNameSnapshot, rateSnapshot, operatorRateSnapshot, detourBlockId,
+                        isTimedShift, shiftStartAt,
                         remarks, createdAt, updatedAt
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, NOW(), NOW())
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
                 `, [
                     targetDateStr, assignment.id, block.id,
                     assignment.customerId || null, assignment.projectId || null,
@@ -206,6 +258,7 @@ export async function generateDailyTimeLogs(params = new Date()) {
                     workedHours, regularHours, overtimeHours, holidayHours,
                     isWknd ? 1 : 0, isHolidayFlag,
                     resourceNameSnapshot, rateSnapshot, operatorRateSnapshot, block.detourBlockId ?? null,
+                    isTimedShift ? 1 : 0, shiftStartAt,
                     "Auto-generated based on assignment plan",
                 ]);
 
@@ -214,5 +267,5 @@ export async function generateDailyTimeLogs(params = new Date()) {
         });
     }
 
-    return { created: createdCount, skipped: skippedCount };
+    return { created: createdCount, skipped: skippedCount, conflicted: conflictedCount };
 }

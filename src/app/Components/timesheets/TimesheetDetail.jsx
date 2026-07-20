@@ -22,12 +22,27 @@ import { FormattedDatePicker } from "@/app/Components/ui/formatted-date-picker";
 import { Textarea } from "@/app/Components/ui/textarea";
 import { Label } from "@/app/Components/ui/label";
 import { ActivityLogList } from "@/app/Components/common/ActivityLogList";
+import { extractShiftLabel } from "@/app/lib/shift-utils";
 
 const VIEW_MODES = [
     { value: "DETAILED", label: "Detailed" },
     { value: "GROUP_BY_RESOURCE", label: "Group by Resource" },
     { value: "GROUP_BY_DETOUR", label: "Group by Detour" },
 ];
+
+/**
+ * A VEHICLE line and its paired OPERATOR line share a date+vehicleId — that
+ * pairing key must also include assignmentBlockId, otherwise two timed
+ * shifts for the same vehicle on the same date collide: the second VEHICLE
+ * line's Map.set would silently overwrite the first, and both OPERATOR lines
+ * would then merge into whichever one survived, dropping a whole shift's
+ * hours from the table. assignmentBlockId is null for pre-shift-support
+ * data, so legacy lines (never more than one per vehicle+date anyway) key
+ * exactly as before. Mirrors timesheet-pdf.js's vehiclePairingKey.
+ */
+function vehiclePairingKey(dateStr, line) {
+    return `${dateStr}-${line.vehicleId}-${line.assignmentBlockId ?? ""}`;
+}
 
 function buildDetailedRows(lines) {
     const detailedMap = new Map();
@@ -41,8 +56,8 @@ function buildDetailedRows(lines) {
         const bt = line.blockType || "VEHICLE";
 
         if (bt === "VEHICLE") {
-            const key = `${dateStr}-${line.vehicleId}`;
-            detailedMap.set(key, { ...line, _dateLabel: format(dVal, "dd MMM") });
+            const key = vehiclePairingKey(dateStr, line);
+            detailedMap.set(key, { ...line, _dateLabel: format(dVal, "dd MMM"), _shiftLabel: extractShiftLabel(line.resourceNameSnapshot) });
         } else {
             remainingLines.push(line);
         }
@@ -56,7 +71,7 @@ function buildDetailedRows(lines) {
         const bt = line.blockType || "VEHICLE";
 
         if (bt === "OPERATOR" && line.vehicleId) {
-            const key = `${dateStr}-${line.vehicleId}`;
+            const key = vehiclePairingKey(dateStr, line);
             if (detailedMap.has(key)) {
                 const vehicleEntry = detailedMap.get(key);
                 vehicleEntry.operator = line.operator || { name: line.resourceNameSnapshot, id: line.operatorId };
@@ -73,7 +88,7 @@ function buildDetailedRows(lines) {
             }
         }
         const uniqueKey = `OTHER-${line.id || Math.random()}`;
-        detailedMap.set(uniqueKey, { ...line, _dateLabel: format(dVal, "dd MMM") });
+        detailedMap.set(uniqueKey, { ...line, _dateLabel: format(dVal, "dd MMM"), _shiftLabel: extractShiftLabel(line.resourceNameSnapshot) });
     }
 
     return Array.from(detailedMap.values());
@@ -760,6 +775,9 @@ export function TimesheetDetail({ timesheet }) {
                                 <TableRow key={line.id ?? idx}>
                                     <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
                                         {line._dateLabel}
+                                        {line._shiftLabel && (
+                                            <div className="text-[10px] text-slate-400 dark:text-slate-500">{line._shiftLabel}</div>
+                                        )}
                                     </TableCell>
                                     <TableCell>
                                         <Badge variant="outline" className="text-[10px] px-1 h-5 font-normal">

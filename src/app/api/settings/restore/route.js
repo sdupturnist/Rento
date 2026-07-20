@@ -6,10 +6,28 @@ import mysql from "mysql2/promise";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
-import { getDbScope, getScopedDir } from "@/app/lib/file-storage";
 import { getTenantDbConfig } from "@/app/lib/db-config";
 import { assertSafeDbName, importMysqlDatabaseFromFile, writeMysqlDefaultsFile } from "@/app/lib/mysql-cli";
 import { extractZipBufferSafely } from "@/app/lib/zip-security";
+import { deleteFile, listFiles, saveFile } from "@/app/lib/storage";
+
+async function walkLocalDir(dir, prefix, out) {
+    let entries;
+    try {
+        entries = await fs.readdir(dir, { withFileTypes: true });
+    } catch {
+        return;
+    }
+    for (const entry of entries) {
+        const absPath = path.join(dir, entry.name);
+        const relKey = prefix ? `${prefix}/${entry.name}` : entry.name;
+        if (entry.isDirectory()) {
+            await walkLocalDir(absPath, relKey, out);
+        } else {
+            out.push({ key: relKey, absPath });
+        }
+    }
+}
 
 export async function POST(req) {
     let tempDir = null;
@@ -95,21 +113,21 @@ export async function POST(req) {
         }
 
         if (restoreFiles) {
-            // 5. Replace Files Directory
-            const tenantUploadsDir = getScopedDir(getDbScope());
-
+            // 5. Replace stored files via the storage layer (works for local disk or S3)
             try {
                 const hasRestoredFiles = await fs.stat(restoredFilesDir).then(() => true).catch(() => false);
 
                 if (hasRestoredFiles) {
-                    // Wipe current directory securely before pasting backup
-                    await fs.rm(tenantUploadsDir, { recursive: true, force: true }).catch(() => { });
+                    // Wipe everything currently in storage before restoring the backup
+                    const existingKeys = await listFiles("");
+                    await Promise.allSettled(existingKeys.map((key) => deleteFile(key)));
 
-                    // Make sure parent directories are fine
-                    await fs.mkdir(path.dirname(tenantUploadsDir), { recursive: true });
-
-                    // Move from Extracted > Real location
-                    await fs.rename(restoredFilesDir, tenantUploadsDir);
+                    const restoredEntries = [];
+                    await walkLocalDir(restoredFilesDir, "", restoredEntries);
+                    for (const { key, absPath } of restoredEntries) {
+                        const buffer = await fs.readFile(absPath);
+                        await saveFile({ key, buffer });
+                    }
                 }
             } catch (fileErr) {
                 console.warn("Issue replacing files during restore:", fileErr);

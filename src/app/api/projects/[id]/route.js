@@ -7,6 +7,7 @@ import { logActivity } from "@/app/lib/logger";
 import { checkEntityUsage, buildUsageError } from "@/app/lib/entity-usage";
 import { revalidatePath } from "next/cache";
 import { ensureProjectColumns } from "@/app/lib/project-schema";
+import { deleteFilesByUrl } from "@/app/lib/storage";
 
 const updateProjectSchema = z.object({
     name: z.string().min(1),
@@ -62,15 +63,22 @@ export async function PUT(request, { params }) {
         const body = await request.json();
         const data = updateProjectSchema.parse(body);
 
+        const [oldRows] = await dbTenant(`SELECT lpoAttachmentPath FROM \`projects\` WHERE id = ? LIMIT 1`, [id]);
+        const oldLpoAttachmentPath = oldRows?.[0]?.lpoAttachmentPath || null;
+
         await dbTenant(`
             UPDATE \`projects\` SET name = ?, description = ?, location = ?, billingCycle = ?, customerId = ?, status = ?,
-                lpoNumber = ?, lpoAttachmentPath = ?, lpoAttachmentName = ?, 
+                lpoNumber = ?, lpoAttachmentPath = ?, lpoAttachmentName = ?,
                 fullDayHours = ?, overtimeStartsAfter = ?, updatedAt = NOW()
             WHERE id = ?
         `, [data.name, data.description || null, data.location || null, data.billingCycle, data.customerId, data.status || null,
             data.lpoNumber || null, data.lpoAttachmentPath || null, data.lpoAttachmentName || null,
             data.fullDayHours !== undefined ? data.fullDayHours : null,
             data.overtimeStartsAfter !== undefined ? data.overtimeStartsAfter : null, id]);
+
+        if (oldLpoAttachmentPath && oldLpoAttachmentPath !== (data.lpoAttachmentPath || null)) {
+            await deleteFilesByUrl([oldLpoAttachmentPath]);
+        }
 
         const [rows] = await dbTenant(`SELECT * FROM \`projects\` WHERE id = ? LIMIT 1`, [id]);
         await logActivity("PROJECT", id, "UPDATE", `Project ${data.name} updated`);
@@ -98,7 +106,15 @@ export async function DELETE(request, { params }) {
         if (inUse)
             return NextResponse.json({ message: buildUsageError(usedIn, counts) }, { status: 409 });
 
+        const [projRows] = await dbTenant(`SELECT lpoAttachmentPath FROM \`projects\` WHERE id = ? LIMIT 1`, [id]);
+        const lpoAttachmentPath = projRows?.[0]?.lpoAttachmentPath || null;
+
         await dbTenant(`DELETE FROM \`projects\` WHERE id = ?`, [id]);
+
+        if (lpoAttachmentPath) {
+            await deleteFilesByUrl([lpoAttachmentPath]);
+        }
+
         await logActivity("PROJECT", id, "DELETE", `Project ID ${id} deleted`);
         revalidatePath("/projects");
         revalidatePath(`/projects/${id}`);
@@ -137,7 +153,18 @@ export async function PATCH(request, { params }) {
         if (data.overtimeStartsAfter !== undefined) { fields.push("overtimeStartsAfter = ?"); values.push(data.overtimeStartsAfter); }
         fields.push("updatedAt = NOW()");
 
+        let oldLpoAttachmentPath = null;
+        if (data.lpoAttachmentPath !== undefined) {
+            const [oldRows] = await dbTenant(`SELECT lpoAttachmentPath FROM \`projects\` WHERE id = ? LIMIT 1`, [id]);
+            oldLpoAttachmentPath = oldRows?.[0]?.lpoAttachmentPath || null;
+        }
+
         await dbTenant(`UPDATE \`projects\` SET ${fields.join(", ")} WHERE id = ?`, [...values, id]);
+
+        if (oldLpoAttachmentPath && oldLpoAttachmentPath !== (data.lpoAttachmentPath || null)) {
+            await deleteFilesByUrl([oldLpoAttachmentPath]);
+        }
+
         const [rows] = await dbTenant(`SELECT * FROM \`projects\` WHERE id = ? LIMIT 1`, [id]);
         await logActivity("PROJECT", id, "PATCH", `Project ${rows[0]?.name} partially updated`);
         revalidatePath("/projects");

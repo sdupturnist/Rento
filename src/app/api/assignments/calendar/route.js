@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { dbTenant } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
+import { ensureAssignmentBlockShiftColumns } from "@/app/lib/assignment-block-columns";
 
 export async function GET(request) {
     try {
@@ -12,6 +13,8 @@ export async function GET(request) {
         const hasCalendarPermission = await verifySessionPermission(session, "Assignment", "Calendar View");
         if (!hasCalendarPermission)
             return NextResponse.json({ message: "Forbidden: Missing 'Calendar View' permission" }, { status: 403 });
+
+        await ensureAssignmentBlockShiftColumns();
 
         const { searchParams } = new URL(request.url);
         const start = searchParams.get("start");
@@ -27,6 +30,7 @@ export async function GET(request) {
                    b.withOperator, b.vehicleId, b.operatorId,
                    b.materialId, b.labourTypeId, b.detourTemplateId, b.detourBlockId,
                    b.quantity, b.workType,
+                   b.isTimedShift, b.shiftStartTime, b.shiftDurationHours,
                    v.vehicleCode, vt.name as vehicleType_name,
                    o.name as operator_name,
                    mat.name as material_name,
@@ -74,6 +78,9 @@ export async function GET(request) {
             detourBlockId: block.detourBlockId || null,
             quantity: block.quantity,
             workType: block.workType,
+            isTimedShift: !!block.isTimedShift,
+            shiftStartTime: block.shiftStartTime,
+            shiftDurationHours: block.shiftDurationHours,
             startDate: block.startDate,
             endDate: block.endDate,
             blockStatus: block.blockStatus,

@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient, useMutation, useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -11,10 +11,13 @@ import { Input } from "@/app/Components/ui/input";
 import { Textarea } from "@/app/Components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, } from "@/app/Components/ui/select";
 import { FormattedDatePicker } from "@/app/Components/ui/formatted-date-picker";
+import { Switch } from "@/app/Components/ui/switch";
 import { toast } from "sonner";
 import { Calendar } from "lucide-react";
 import { FormCard } from "@/app/Components/ui/form-card";
 import { StickyFooter } from "@/app/Components/ui/sticky-footer";
+import { computeShiftStartAt, formatShiftLabel, isValidShiftTimeString } from "@/app/lib/shift-utils";
+import { BulkTimeLogEntry } from "@/app/Components/time-logs/BulkTimeLogEntry";
 const timeLogSchema = z.object({
     date: z.date({ message: "Date is required" }),
     assignmentId: z.coerce.number().min(1, "Assignment is required"),
@@ -24,13 +27,23 @@ const timeLogSchema = z.object({
     quantity: z.coerce.number().min(0, "Quantity must be positive").optional().nullable(),
     isWeekend: z.coerce.boolean().default(false),
     isHoliday: z.coerce.boolean().default(false),
+    // One-off/override shift flag for this specific log entry — independent of whatever
+    // the underlying block is configured with (see api/time-logs/route.js POST).
+    isTimedShift: z.coerce.boolean().default(false),
+    shiftStartTime: z.string().nullable().optional(),
     remarks: z.string().optional(),
+}).refine(v => !v.isTimedShift || isValidShiftTimeString(v.shiftStartTime), {
+    message: "A valid start time is required for a timed shift",
+    path: ["shiftStartTime"],
 });
 export function TimeLogForm({ initialData }) {
     const router = useRouter();
     const queryClient = useQueryClient();
     const [assignments, setAssignments] = useState([]);
-    
+    const [entryMode, setEntryMode] = useState("single");
+    const [bulkSubmitting, setBulkSubmitting] = useState(false);
+    const bulkRef = useRef(null);
+
     const form = useForm({
         resolver: zodResolver(timeLogSchema),
         defaultValues: {
@@ -42,6 +55,10 @@ export function TimeLogForm({ initialData }) {
             quantity: initialData?.quantity !== undefined ? initialData.quantity : 1,
             isWeekend: initialData?.isWeekend || false,
             isHoliday: initialData?.isHoliday || false,
+            isTimedShift: !!initialData?.isTimedShift,
+            shiftStartTime: initialData?.shiftStartAt
+                ? new Date(initialData.shiftStartAt).toTimeString().slice(0, 5)
+                : null,
             remarks: initialData?.remarks || "",
         },
     });
@@ -74,8 +91,12 @@ export function TimeLogForm({ initialData }) {
         enabled: !!watchedAssignmentId && watchedAssignmentId !== "0" && watchedAssignmentId !== 0,
     });
 
-    const availableBlocks = [];
-    if (assignmentDetails?.blocks) {
+    // Memoized so the array reference is stable across unrelated re-renders — BulkTimeLogEntry
+    // resets its row state whenever this prop changes, so a fresh array every render would wipe
+    // in-progress edits any time the parent re-renders for an unrelated reason (e.g. a watched field).
+    const availableBlocks = useMemo(() => {
+        const blocks = [];
+        if (!assignmentDetails?.blocks) return blocks;
         assignmentDetails.blocks.forEach(b => {
             if (b.blockType === "DETOUR") {
                 if (b.detourChildren) {
@@ -92,7 +113,7 @@ export function TimeLogForm({ initialData }) {
                         } else {
                             resourceLabel = `${child.blockType} Resource`;
                         }
-                        availableBlocks.push({
+                        blocks.push({
                             id: child.id,
                             blockType: child.blockType,
                             label: `Detour: ${b.detourTemplate?.name || "Detour"} -> ${resourceLabel}`,
@@ -113,7 +134,7 @@ export function TimeLogForm({ initialData }) {
                 } else {
                     resourceLabel = `${b.blockType} Resource`;
                 }
-                availableBlocks.push({
+                blocks.push({
                     id: b.id,
                     blockType: b.blockType,
                     label: `${b.blockType}: ${resourceLabel}`,
@@ -121,11 +142,22 @@ export function TimeLogForm({ initialData }) {
                 });
             }
         });
-    }
+        return blocks;
+    }, [assignmentDetails]);
 
     const selectedBlock = availableBlocks.find(b => b.id === Number(watchedBlockId));
     const blockType = selectedBlock?.blockType || initialData?.blockType || "VEHICLE";
     const isQtyBased = blockType === "MATERIAL" || blockType === "LABOUR";
+
+    const watchedIsTimedShift = form.watch("isTimedShift");
+    const watchedShiftStartTime = form.watch("shiftStartTime");
+    const watchedWorkedHours = form.watch("workedHours");
+    let shiftPreview = null;
+    if (watchedIsTimedShift && isValidShiftTimeString(watchedShiftStartTime) && Number(watchedWorkedHours) > 0) {
+        // The calendar date here is a throwaway — only the time-of-day math matters for the preview.
+        const startAt = computeShiftStartAt("2000-01-01", watchedShiftStartTime);
+        shiftPreview = formatShiftLabel(startAt, Number(watchedWorkedHours));
+    }
 
     // Fetch Company Settings (Full Day Hours, Weekend Days)
     const [weekendDays, setWeekendDays] = useState([]);
@@ -156,8 +188,16 @@ export function TimeLogForm({ initialData }) {
             const block = availableBlocks.find(b => b.id === Number(watchedBlockId));
             if (block) {
                 if (block.blockType === "VEHICLE" || block.blockType === "OPERATOR") {
-                    const hours = block.raw?.defaultHours || (fullDayHours + Number(block.raw?.plannedOvertimeHours || 0));
+                    // A timed-shift block's hours ARE its defined shift duration — the legacy
+                    // "planned overtime hours" concept doesn't apply to it.
+                    const hours = block.raw?.isTimedShift
+                        ? Number(block.raw?.shiftDurationHours || 0)
+                        : (block.raw?.defaultHours || (fullDayHours + Number(block.raw?.plannedOvertimeHours || 0)));
                     form.setValue("workedHours", hours);
+                    // Default the shift toggle from the block's own pattern — still fully
+                    // editable below (a one-off shift, or a correction to the block default).
+                    form.setValue("isTimedShift", !!block.raw?.isTimedShift);
+                    form.setValue("shiftStartTime", block.raw?.shiftStartTime ? String(block.raw.shiftStartTime).slice(0, 5) : null);
                 } else if (block.blockType === "MATERIAL" || block.blockType === "LABOUR") {
                     const qty = block.raw?.quantity || 1;
                     form.setValue("quantity", qty);
@@ -213,11 +253,13 @@ export function TimeLogForm({ initialData }) {
             workedHours: isQtyBased ? 0 : Number(values.workedHours || 0),
             quantity: isQtyBased ? Number(values.quantity || 1) : null,
             workType: isQtyBased ? (blockType === "MATERIAL" ? "Material" : "Labour") : (values.workType || "Full Day"),
+            isTimedShift: isQtyBased ? false : !!values.isTimedShift,
+            shiftStartTime: isQtyBased ? null : (values.isTimedShift ? values.shiftStartTime : null),
         };
         saveTimeLog(payload);
     };
     return (<Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8 pb-24">
+            <form onSubmit={entryMode === "single" ? form.handleSubmit(onSubmit) : (e) => e.preventDefault()} className="space-y-8 pb-24">
                 <FormCard title="Time Log Details" description="Record daily vehicle and operator time" icon={Calendar}>
                     <div className="grid gap-6 md:grid-cols-2">
 
@@ -251,52 +293,131 @@ export function TimeLogForm({ initialData }) {
                                 </FormItem>)}/>
                         </div>
 
-                        <div className="md:col-span-2">
-                            <FormField control={form.control} name="assignmentBlockId" render={({ field }) => (<FormItem>
-                                    <FormLabel>Deployment Block <span className="text-red-500">*</span></FormLabel>
-                                    <Select onValueChange={field.onChange} value={field.value ? String(field.value) : undefined} disabled={!watchedAssignmentId || !!initialData}>
-                                        <FormControl>
-                                            <SelectTrigger>
-                                                <SelectValue placeholder={initialData ? "Loading Block..." : "Select Block"}/>
-                                            </SelectTrigger>
-                                        </FormControl>
-                                        <SelectContent>
-                                            {availableBlocks.map((b) => (<SelectItem key={b.id} value={String(b.id)}>
-                                                    {b.label}
-                                                </SelectItem>))}
-                                            {initialData && availableBlocks.length === 0 && (
-                                                <SelectItem value={String(initialData.assignmentBlockId)}>
-                                                    {initialData.resourceNameSnapshot || `Block #${initialData.assignmentBlockId}`}
-                                                </SelectItem>
-                                            )}
-                                        </SelectContent>
-                                    </Select>
-                                    <FormMessage />
-                                </FormItem>)}/>
-                        </div>
+                        {entryMode === "single" && (
+                            <div className="md:col-span-2">
+                                <FormField control={form.control} name="assignmentBlockId" render={({ field }) => (<FormItem>
+                                        <FormLabel>Deployment Block <span className="text-red-500">*</span></FormLabel>
+                                        <Select onValueChange={field.onChange} value={field.value ? String(field.value) : undefined} disabled={!watchedAssignmentId || !!initialData}>
+                                            <FormControl>
+                                                <SelectTrigger>
+                                                    <SelectValue placeholder={initialData ? "Loading Block..." : "Select Block"}/>
+                                                </SelectTrigger>
+                                            </FormControl>
+                                            <SelectContent>
+                                                {availableBlocks.map((b) => (<SelectItem key={b.id} value={String(b.id)}>
+                                                        {b.label}
+                                                    </SelectItem>))}
+                                                {initialData && availableBlocks.length === 0 && (
+                                                    <SelectItem value={String(initialData.assignmentBlockId)}>
+                                                        {initialData.resourceNameSnapshot || `Block #${initialData.assignmentBlockId}`}
+                                                    </SelectItem>
+                                                )}
+                                            </SelectContent>
+                                        </Select>
+                                        <FormMessage />
+                                    </FormItem>)}/>
+                            </div>
+                        )}
 
                         {/* Work Type Removed from UI - defaults to 'Full Day' via form defaultValues */}
                         <input type="hidden" {...form.register("workType")}/>
 
-                        <div className="grid grid-cols-2 gap-4 md:col-span-2">
-                            {isQtyBased ? (
-                                <FormField control={form.control} name="quantity" render={({ field }) => (<FormItem>
-                                            <FormLabel>Quantity <span className="text-red-500">*</span></FormLabel>
+                        {!initialData && (
+                            <div className="md:col-span-2 flex items-center justify-between gap-3 p-3 border rounded-md bg-muted/30">
+                                <div className="space-y-0.5">
+                                    <div className="text-sm font-medium">Enter all blocks for this day</div>
+                                    <div className="text-xs text-muted-foreground">
+                                        {watchedAssignmentId
+                                            ? "Switch on to fill in every deployment block for this assignment and date from one screen, instead of picking a single block."
+                                            : "Select an assignment first."}
+                                    </div>
+                                </div>
+                                <Switch
+                                    checked={entryMode === "bulk"}
+                                    onCheckedChange={(checked) => setEntryMode(checked ? "bulk" : "single")}
+                                    disabled={!watchedAssignmentId}
+                                />
+                            </div>
+                        )}
+
+                        {entryMode === "bulk" && watchedAssignmentId && (
+                            <div className="md:col-span-2">
+                                <BulkTimeLogEntry
+                                    ref={bulkRef}
+                                    date={watchedDate}
+                                    assignmentId={watchedAssignmentId}
+                                    availableBlocks={availableBlocks}
+                                    isWeekend={form.watch("isWeekend")}
+                                    isHoliday={form.watch("isHoliday")}
+                                    fullDayHours={fullDayHours}
+                                    onSubmittingChange={setBulkSubmitting}
+                                    onDone={() => {
+                                        router.refresh();
+                                        router.push("/time-logs");
+                                    }}
+                                />
+                            </div>
+                        )}
+
+                        {entryMode === "single" && !isQtyBased && (
+                            <div className="md:col-span-2 flex flex-col gap-3 p-3 border rounded-md">
+                                <FormField control={form.control} name="isTimedShift" render={({ field }) => (
+                                    <FormItem className="flex flex-row items-center space-x-3 space-y-0">
+                                        <FormControl>
+                                            <input type="checkbox" checked={!!field.value} onChange={field.onChange} className="h-4 w-4"/>
+                                        </FormControl>
+                                        <div className="space-y-1 leading-none">
+                                            <FormLabel>Timed shift</FormLabel>
+                                            <FormDescription className="text-xs">
+                                                Record a specific start time for this entry instead of a full day —
+                                                independent of the block's own shift setup (a one-off shift, or a
+                                                corrected start time for a day it started late).
+                                            </FormDescription>
+                                        </div>
+                                    </FormItem>
+                                )}/>
+                                {!!watchedIsTimedShift && (
+                                    <FormField control={form.control} name="shiftStartTime" render={({ field }) => (
+                                        <FormItem>
+                                            <FormLabel>Shift Start Time <span className="text-red-500">*</span></FormLabel>
                                             <FormControl>
-                                                <Input type="number" step="1" min="1" {...field} onChange={e => field.onChange(Number(e.target.value))}/>
+                                                <Input type="time" {...field} value={field.value || ""}/>
                                             </FormControl>
+                                            {shiftPreview && (
+                                                <FormDescription className="text-xs">
+                                                    {shiftPreview}
+                                                    {shiftPreview.includes("(+1)") && " — crosses midnight into the next day."}
+                                                    {" "}Worked hours below is the shift's duration.
+                                                </FormDescription>
+                                            )}
                                             <FormMessage />
-                                        </FormItem>)}/>
-                            ) : (
-                                <FormField control={form.control} name="workedHours" render={({ field }) => (<FormItem>
-                                            <FormLabel>Worked Hours <span className="text-red-500">*</span></FormLabel>
-                                            <FormControl>
-                                                <Input type="number" step="0.5" min="0" max="24" {...field} onChange={e => field.onChange(Number(e.target.value))}/>
-                                            </FormControl>
-                                            <FormMessage />
-                                        </FormItem>)}/>
-                            )}
-                        </div>
+                                        </FormItem>
+                                    )}/>
+                                )}
+                            </div>
+                        )}
+
+                        {entryMode === "single" && (
+                            <div className="grid grid-cols-2 gap-4 md:col-span-2">
+                                {isQtyBased ? (
+                                    <FormField control={form.control} name="quantity" render={({ field }) => (<FormItem>
+                                                <FormLabel>Quantity <span className="text-red-500">*</span></FormLabel>
+                                                <FormControl>
+                                                    <Input type="number" step="1" min="1" {...field} onChange={e => field.onChange(Number(e.target.value))}/>
+                                                </FormControl>
+                                                <FormMessage />
+                                            </FormItem>)}/>
+                                ) : (
+                                    <FormField control={form.control} name="workedHours" render={({ field }) => (<FormItem>
+                                                <FormLabel>Worked Hours <span className="text-red-500">*</span></FormLabel>
+                                                <FormControl>
+                                                    <Input type="number" step="0.5" min="0" max="24" {...field} onChange={e => field.onChange(Number(e.target.value))}/>
+                                                </FormControl>
+                                                <FormMessage />
+                                            </FormItem>)}/>
+                                )}
+                            </div>
+                        )}
 
                         <div className="flex gap-6 md:col-span-2">
                             {/* Weekend Indicator - Only show if true */}
@@ -319,20 +440,27 @@ export function TimeLogForm({ initialData }) {
                                     </FormItem>)}/>
                         </div>
 
-                        <div className="md:col-span-2">
-                            <FormField control={form.control} name="remarks" render={({ field }) => (<FormItem>
-                                        <FormLabel>Remarks</FormLabel>
-                                        <FormControl>
-                                            <Textarea {...field} placeholder="Optional remarks..."/>
-                                        </FormControl>
-                                        <FormMessage />
-                                    </FormItem>)}/>
-                        </div>
+                        {entryMode === "single" && (
+                            <div className="md:col-span-2">
+                                <FormField control={form.control} name="remarks" render={({ field }) => (<FormItem>
+                                            <FormLabel>Remarks</FormLabel>
+                                            <FormControl>
+                                                <Textarea {...field} placeholder="Optional remarks..."/>
+                                            </FormControl>
+                                            <FormMessage />
+                                        </FormItem>)}/>
+                            </div>
+                        )}
 
                     </div>
                 </FormCard>
 
-                <StickyFooter isSaving={loading} cancelLink="/time-logs" saveLabel={initialData ? "Update Time Log" : "Create Time Log"}/>
+                <StickyFooter
+                    isSaving={entryMode === "single" ? loading : bulkSubmitting}
+                    cancelLink="/time-logs"
+                    saveLabel={entryMode === "single" ? (initialData ? "Update Time Log" : "Create Time Log") : "Save All Entries"}
+                    onSave={entryMode === "bulk" ? () => bulkRef.current?.submit() : undefined}
+                />
             </form>
         </Form>);
 }

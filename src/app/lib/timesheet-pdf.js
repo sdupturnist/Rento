@@ -1,6 +1,7 @@
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { format } from "date-fns";
+import { extractShiftLabel } from "@/app/lib/shift-utils";
 
 function formatPDFDate(dateVal, formatType = "dd/MM/yyyy") {
     if (!dateVal) return "-";
@@ -132,7 +133,21 @@ function getLogoDimensions(dataUrl, maxW, maxH) {
     return { w: maxW, h: fallbackH };
 }
 
-function buildDetailedRows(lines) {
+/**
+ * A VEHICLE line and its paired OPERATOR line share a date+vehicleId — that
+ * pairing key must also include assignmentBlockId, otherwise two timed
+ * shifts for the same vehicle on the same date (a real possibility now that
+ * shift support allows it) collide: the second VEHICLE line's Map.set would
+ * silently overwrite the first, and the OPERATOR line would pair with
+ * whichever one survived. assignmentBlockId is null for pre-shift-support
+ * data, so legacy lines (never more than one per vehicle+date anyway) key
+ * exactly as before.
+ */
+function vehiclePairingKey(dateStr, line) {
+    return `${dateStr}-${line.vehicleId}-${line.assignmentBlockId ?? ""}`;
+}
+
+export function buildDetailedRows(lines) {
     const detailedMap = new Map();
     const remainingLines = [];
 
@@ -144,8 +159,8 @@ function buildDetailedRows(lines) {
         const bt = line.blockType || "VEHICLE";
 
         if (bt === "VEHICLE") {
-            const key = `${dateStr}-${line.vehicleId}`;
-            detailedMap.set(key, { ...line, _dateLabel: formatPDFDate(dVal, "dd MMM") });
+            const key = vehiclePairingKey(dateStr, line);
+            detailedMap.set(key, { ...line, _dateLabel: formatPDFDate(dVal, "dd MMM"), _shiftLabel: extractShiftLabel(line.resourceNameSnapshot) });
         } else {
             remainingLines.push(line);
         }
@@ -159,7 +174,7 @@ function buildDetailedRows(lines) {
         const bt = line.blockType || "VEHICLE";
 
         if (bt === "OPERATOR" && line.vehicleId) {
-            const key = `${dateStr}-${line.vehicleId}`;
+            const key = vehiclePairingKey(dateStr, line);
             if (detailedMap.has(key)) {
                 const vehicleEntry = detailedMap.get(key);
                 vehicleEntry.operator = line.operator || { name: line.resourceNameSnapshot, id: line.operatorId };
@@ -175,7 +190,7 @@ function buildDetailedRows(lines) {
             }
         }
         const uniqueKey = `OTHER-${line.id || Math.random()}`;
-        detailedMap.set(uniqueKey, { ...line, _dateLabel: formatPDFDate(dVal, "dd MMM") });
+        detailedMap.set(uniqueKey, { ...line, _dateLabel: formatPDFDate(dVal, "dd MMM"), _shiftLabel: extractShiftLabel(line.resourceNameSnapshot) });
     }
 
     return Array.from(detailedMap.values());
@@ -274,7 +289,8 @@ function applyViewMode(lines, mode) {
 
 function formatPDFRow(line, activeViewMode, includeVehicleDetails) {
     const bt = line.blockType || "VEHICLE";
-    const dateLabel = line._dateLabel || formatPDFDate(line.date, "dd/MM/yyyy");
+    const baseDateLabel = line._dateLabel || formatPDFDate(line.date, "dd/MM/yyyy");
+    const dateLabel = line._shiftLabel ? `${baseDateLabel}\n${line._shiftLabel}` : baseDateLabel;
 
     if (line._isDetourGroup) {
         return [
@@ -386,6 +402,7 @@ export async function generateTimesheetPDF(timesheet, viewModeOverride = null, i
 
     const totalVehicles = timesheet.totalVehicles ?? new Set(rawLines.map((l) => l.vehicleId).filter(Boolean)).size;
     const totalOperators = timesheet.totalOperators ?? new Set(rawLines.map((l) => l.operatorId).filter(Boolean)).size;
+    const totalDays = new Set(rawLines.map((l) => l.date)).size;
     const company = timesheet.companySettings || {};
     const branding = timesheet.branding
         || await fetch("/api/settings/branding").then((r) => r.ok ? r.json() : null).catch(() => null)
@@ -514,7 +531,9 @@ export async function generateTimesheetPDF(timesheet, viewModeOverride = null, i
     doc.setFont("helvetica", "normal");
     doc.setFontSize(10);
     const summaryData = [
-        ["Total Hours", (timesheet.totalHours ?? 0).toFixed(1)],
+        activeViewMode === "GROUP_BY_DETOUR"
+            ? ["Total Days", totalDays.toString()]
+            : ["Total Hours", (timesheet.totalHours ?? 0).toFixed(1)],
         ["Total Vehicles", totalVehicles.toString()],
         ["Total Operators", totalOperators.toString()],
     ];
@@ -581,6 +600,7 @@ export async function generateTimesheetPDFBuffer(timesheet, includeVehicleDetail
 
     const totalVehicles = timesheet.totalVehicles ?? new Set(rawLines.map((l) => l.vehicleId).filter(Boolean)).size;
     const totalOperators = timesheet.totalOperators ?? new Set(rawLines.map((l) => l.operatorId).filter(Boolean)).size;
+    const totalDays = new Set(rawLines.map((l) => l.date)).size;
     const company = timesheet.companySettings || {};
     const branding = timesheet.branding || {};
     const pdfLogoUrl = company.pdfLogoUrl || branding.logoUrl;
@@ -706,7 +726,9 @@ export async function generateTimesheetPDFBuffer(timesheet, includeVehicleDetail
     doc.setFont("helvetica", "normal");
     doc.setFontSize(10);
     const summaryData = [
-        ["Total Hours", (timesheet.totalHours ?? 0).toFixed(1)],
+        activeViewMode === "GROUP_BY_DETOUR"
+            ? ["Total Days", String(totalDays)]
+            : ["Total Hours", (timesheet.totalHours ?? 0).toFixed(1)],
         ["Total Vehicles", String(totalVehicles)],
         ["Total Operators", String(totalOperators)],
     ];

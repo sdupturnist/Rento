@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { writeFile, mkdir } from "fs/promises";
-import path from "path";
 import { getSession } from "@/app/lib/auth";
-import { buildUploadUrl, getDbScope, getScopedDir, sanitizeRelativeFolder } from "@/app/lib/file-storage";
+import { buildUploadUrl, getDbScope, sanitizeRelativeFolder } from "@/app/lib/file-storage";
 import { buildStoredUploadName, validateUploadedBuffer } from "@/app/lib/upload-security";
 import { logActivity } from "@/app/lib/logger";
+import { saveFile } from "@/app/lib/storage";
+import { buildStorageKey } from "@/app/lib/storage/keys";
 
 export async function POST(request) {
     const session = await getSession();
@@ -34,10 +34,8 @@ export async function POST(request) {
     const filename = buildStoredUploadName(file.name || "upload");
     const scope = getDbScope();
     const safeFolder = sanitizeRelativeFolder(folder);
-    const targetDir = getScopedDir(scope, safeFolder);
 
-    await mkdir(targetDir, { recursive: true });
-    await writeFile(path.join(targetDir, filename), buffer);
+    await saveFile({ key: buildStorageKey(safeFolder, filename), buffer, contentType: file.type });
 
     const fileUrl = buildUploadUrl(scope, safeFolder, filename);
     await logActivity("FILE", 0, "UPLOAD", `File uploaded: ${file.name} → ${fileUrl}`);

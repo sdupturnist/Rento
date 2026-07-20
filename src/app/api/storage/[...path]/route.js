@@ -1,9 +1,7 @@
 import { NextResponse } from "next/server";
-import { readFile } from "fs/promises";
-import path from "path";
 import mime from "mime-types";
-import { getUploadRootDir } from "@/app/lib/file-storage";
 import { getSession } from "@/app/lib/auth";
+import { readFileFromStorage } from "@/app/lib/storage";
 
 export async function GET(_request, { params }) {
     try {
@@ -24,10 +22,9 @@ export async function GET(_request, { params }) {
             if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
         }
 
-        const rootDir = getUploadRootDir();
-        const filePath = path.join(rootDir, ...segments.map((s) => path.basename(s)));
-        const data = await readFile(filePath);
-        const contentType = mime.lookup(filePath) || "application/octet-stream";
+        const key = segments.join("/");
+        const data = await readFileFromStorage(key);
+        const contentType = mime.lookup(key) || "application/octet-stream";
 
         return new NextResponse(data, {
             status: 200,

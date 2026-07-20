@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSession } from "@/app/lib/auth";
 import { checkVehicleAvailability, checkOperatorAvailability } from "@/app/lib/availability";
+import { ensureAssignmentBlockShiftColumns } from "@/app/lib/assignment-block-columns";
 
 const checkSchema = z.object({
     vehicleId: z.coerce.number().optional(),
@@ -11,6 +12,9 @@ const checkSchema = z.object({
     includeWeekends: z.coerce.boolean().default(true),
     excludeBlockId: z.number().optional(),
     excludeAssignmentId: z.number().optional(),
+    isTimedShift: z.coerce.boolean().default(false),
+    shiftStartTime: z.string().nullable().optional(),
+    shiftDurationHours: z.coerce.number().nullable().optional(),
 });
 
 export async function POST(request) {
@@ -18,17 +22,26 @@ export async function POST(request) {
     if (!session)
         return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
     try {
+        await ensureAssignmentBlockShiftColumns();
         const body = await request.json();
-        const { vehicleId, operatorId, startDate, endDate, includeWeekends, excludeAssignmentId } = checkSchema.parse(body);
+        const {
+            vehicleId, operatorId, startDate, endDate, includeWeekends, excludeAssignmentId,
+            isTimedShift, shiftStartTime, shiftDurationHours,
+        } = checkSchema.parse(body);
         const start = new Date(startDate);
         const end = new Date(endDate);
 
+        // This guards the block's overall date RANGE (start <= end), not the shift clock
+        // time within a day — a same-day timed shift still has startDate === endDate here,
+        // same as a legacy single-day block, so this is unaffected by shift support.
         if (start >= end) {
             return NextResponse.json({ conflict: true, message: "Start date must be before end date." });
         }
 
+        const shiftOptions = isTimedShift ? { shiftStartTime, shiftDurationHours } : null;
+
         if (vehicleId) {
-            const check = await checkVehicleAvailability(vehicleId, start, end, includeWeekends, excludeAssignmentId);
+            const check = await checkVehicleAvailability(vehicleId, start, end, includeWeekends, excludeAssignmentId, shiftOptions);
             if (!check.available) {
                 const conf = check.conflicts[0];
                 return NextResponse.json({
@@ -41,7 +54,7 @@ export async function POST(request) {
         }
 
         if (operatorId) {
-            const check = await checkOperatorAvailability(operatorId, start, end, includeWeekends, excludeAssignmentId);
+            const check = await checkOperatorAvailability(operatorId, start, end, includeWeekends, excludeAssignmentId, shiftOptions);
             if (!check.available) {
                 const conf = check.conflicts[0];
                 return NextResponse.json({

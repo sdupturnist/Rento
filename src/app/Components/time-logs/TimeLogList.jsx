@@ -2,7 +2,8 @@
 import { truncateString } from "@/app/lib/utils";
 import { useState, useEffect, useRef } from "react";
 import { format } from "date-fns";
-import { Eye, Pencil, Trash2, Search, X, Check, XCircle } from "lucide-react";
+import { Eye, Pencil, Trash2, Search, X, Check, XCircle, Clock } from "lucide-react";
+import { formatShiftLabel } from "@/app/lib/shift-utils";
 import { Button } from "@/app/Components/ui/button";
 import { Input } from "@/app/Components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, } from "@/app/Components/ui/card";
@@ -15,6 +16,16 @@ import Link from "next/link";
 import { FormattedDatePicker } from "@/app/Components/ui/formatted-date-picker";
 import { PaginationControls } from "@/app/Components/common/PaginationControls";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+
+function ShiftTimeBadge({ log, className = "" }) {
+    if (!log.isTimedShift || !log.shiftStartAt) return null;
+    const label = formatShiftLabel(log.shiftStartAt, log.workedHours);
+    return (
+        <span className={`inline-flex items-center gap-1 text-[10px] font-medium text-blue-600 dark:text-blue-400 ${className}`}>
+            <Clock className="h-2.5 w-2.5" /> {label}
+        </span>
+    );
+}
 
 export function TimeLogList() {
     const queryClient = useQueryClient();
@@ -348,6 +359,7 @@ export function TimeLogList() {
                                                     {log.blockType || "VEHICLE"}
                                                 </Badge>
                                             </div>
+                                            <ShiftTimeBadge log={log} className="mt-1"/>
                                         </div>
                                         <div className="flex items-center gap-1">
                                             {log.isWeekend && <Badge variant="secondary" className="text-[9px] px-1 py-0 h-4">Weekend</Badge>}
@@ -495,7 +507,10 @@ export function TimeLogList() {
                                                 />
                                             </TableCell>
                                         )}
-                                        <TableCell className="w-[120px]">{format(new Date(log.date), "dd MMM yyyy")}</TableCell>
+                                        <TableCell className="w-[120px]">
+                                            <div>{format(new Date(log.date), "dd MMM yyyy")}</div>
+                                            <ShiftTimeBadge log={log} className="mt-0.5"/>
+                                        </TableCell>
                                         <TableCell>
                                             <span className="font-mono text-xs bg-muted px-2 py-1 rounded-md">
                                                 {log.assignment?.assignmentCode || "-"}

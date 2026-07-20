@@ -5,6 +5,8 @@ import { logActivity } from "@/app/lib/logger";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { ensureDailyTimeLogColumns } from "@/app/lib/daily-time-log-columns";
 import { format, min, startOfDay, addDays } from "date-fns";
+import { computeShiftStartAt, computeShiftEndAt } from "@/app/lib/shift-utils";
+import { checkTimeLogShiftConflict } from "@/app/lib/availability";
 
 export async function POST(request) {
     const session = await getSession();
@@ -41,6 +43,7 @@ export async function POST(request) {
 
         let totalCreated = 0;
         let totalSkipped = 0;
+        let totalConflicted = 0;
         let processedCount = 0;
 
         await withTenantTransaction(async (tx) => {
@@ -80,16 +83,26 @@ export async function POST(request) {
                 let enableAutoTimeLogs = block.enableAutoTimeLogs;
                 let includeWeekendsForAutoLogs = block.includeWeekendsForAutoLogs;
                 let plannedOvertimeHours = block.plannedOvertimeHours;
+                // Detour child blocks don't carry their own shift pattern — they share the
+                // parent detour block's, same as the other auto-time-log settings above.
+                let isTimedShift = block.isTimedShift;
+                let shiftStartTime = block.shiftStartTime;
+                let shiftDurationHours = block.shiftDurationHours;
 
                 if (block.detourBlockId) {
                     const [[parentBlock]] = await tx.execute(
-                        "SELECT enableAutoTimeLogs, includeWeekendsForAutoLogs, plannedOvertimeHours FROM `assignment_blocks` WHERE id = ? LIMIT 1",
+                        `SELECT enableAutoTimeLogs, includeWeekendsForAutoLogs, plannedOvertimeHours,
+                                isTimedShift, shiftStartTime, shiftDurationHours
+                         FROM \`assignment_blocks\` WHERE id = ? LIMIT 1`,
                         [block.detourBlockId]
                     );
                     if (parentBlock) {
                         enableAutoTimeLogs = parentBlock.enableAutoTimeLogs;
                         includeWeekendsForAutoLogs = parentBlock.includeWeekendsForAutoLogs;
                         plannedOvertimeHours = parentBlock.plannedOvertimeHours;
+                        isTimedShift = parentBlock.isTimedShift;
+                        shiftStartTime = parentBlock.shiftStartTime;
+                        shiftDurationHours = parentBlock.shiftDurationHours;
                     }
                 }
 
@@ -173,8 +186,15 @@ export async function POST(request) {
                             "Auto-generated backfill missing logs",
                         ]);
                     } else {
-                        const plannedOT = Number(plannedOvertimeHours || 0);
-                        const workedHours = fullDayLimit + plannedOT;
+                        let workedHours;
+                        if (isTimedShift) {
+                            // Timed shift: duration IS the full worked hours — plannedOvertimeHours
+                            // (a legacy full-day-block concept) does not apply.
+                            workedHours = Number(shiftDurationHours || 0);
+                        } else {
+                            const plannedOT = Number(plannedOvertimeHours || 0);
+                            workedHours = fullDayLimit + plannedOT;
+                        }
                         const limit = otLimit;
                         let regularHours, overtimeHours, holidayHours = 0, isHolidayFlag = 0;
                         if (blockType === "VEHICLE") {
@@ -193,7 +213,32 @@ export async function POST(request) {
                             regularHours = isWknd ? 0 : Math.min(workedHours, limit);
                             overtimeHours = isWknd ? workedHours : Math.max(0, workedHours - limit);
                         }
-                        const workType = blockType === "OPERATOR" ? (block.workType || "Full Day") : "Full Day";
+                        const workType = isTimedShift ? "Shift" : (blockType === "OPERATOR" ? (block.workType || "Full Day") : "Full Day");
+                        const shiftStartAt = isTimedShift ? computeShiftStartAt(format(currentIterDate, "yyyy-MM-dd"), shiftStartTime) : null;
+                        const rowVehicleId = blockType === "VEHICLE" ? (block.vehicleId || null) : null;
+                        const rowOperatorId = blockType === "VEHICLE" ? (block.withOperator ? (block.operatorId || null) : null) : (blockType === "OPERATOR" ? (block.operatorId || null) : null);
+
+                        // Defensive backstop: skip (don't silently double-book) if this shift
+                        // would collide with another block's already-existing log — see the
+                        // matching comment in services/timeLogGenerator.js.
+                        if (isTimedShift) {
+                            const shiftEndAt = computeShiftEndAt(shiftStartAt, workedHours);
+                            const conflict = await checkTimeLogShiftConflict({
+                                vehicleId: rowVehicleId, operatorId: rowOperatorId,
+                                dateStr: format(currentIterDate, "yyyy-MM-dd"),
+                                intervalStart: shiftStartAt,
+                                intervalEnd: shiftEndAt,
+                            });
+                            if (conflict.conflict) {
+                                console.warn(
+                                    `[generate-missing-logs] Skipped block ${block.id} (${blockType}) for ${format(currentIterDate, "yyyy-MM-dd")}: ` +
+                                    `would overlap ${conflict.resourceType} log #${conflict.conflictingLog.id}. Needs manual review.`
+                                );
+                                totalConflicted++;
+                                currentIterDate = addDays(currentIterDate, 1);
+                                continue;
+                            }
+                        }
 
                         await tx.execute(`
                             INSERT INTO \`daily_time_logs\` (
@@ -203,17 +248,18 @@ export async function POST(request) {
                                 workType, quantity, workedHours, regularHours, overtimeHours, holidayHours,
                                 isWeekend, isHoliday, autoGenerated,
                                 resourceNameSnapshot, rateSnapshot, operatorRateSnapshot, detourBlockId,
+                                isTimedShift, shiftStartAt,
                                 remarks, createdAt, updatedAt
-                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, NULL, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, NOW(), NOW())
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, NULL, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
                         `, [
                             currentIterDate, assignment.id, block.id, assignment.customerId, assignment.projectId,
                             blockType, block.isBillable ?? 1, assignment.isInternal ?? 0,
-                            blockType === "VEHICLE" ? (block.vehicleId || null) : null,
-                            blockType === "VEHICLE" ? (block.withOperator ? (block.operatorId || null) : null) : (blockType === "OPERATOR" ? (block.operatorId || null) : null),
+                            rowVehicleId, rowOperatorId,
                             workType,
                             workedHours, regularHours, overtimeHours, holidayHours,
                             isWknd ? 1 : 0, isHolidayFlag,
                             resourceNameSnapshot, rateSnapshot, operatorRateSnapshot, block.detourBlockId ?? null,
+                            isTimedShift ? 1 : 0, shiftStartAt,
                             "Auto-generated backfill missing logs",
                         ]);
                     }
@@ -229,11 +275,13 @@ export async function POST(request) {
             return NextResponse.json({ message: "No valid assignments with deployment blocks were found to process." }, { status: 400 });
         }
 
-        await logActivity("ADMIN", 0, "GENERATE_MISSING_LOGS", `Missing logs generated for assignments [${ids.join(",")}]: ${totalCreated} created, ${totalSkipped} skipped`);
+        await logActivity("ADMIN", 0, "GENERATE_MISSING_LOGS", `Missing logs generated for assignments [${ids.join(",")}]: ${totalCreated} created, ${totalSkipped} skipped, ${totalConflicted} conflicted`);
         return NextResponse.json({
-            message: `Successfully generated ${totalCreated} missing logs across ${processedCount} assignments (Skipped ${totalSkipped} existing or excluded logs).`,
+            message: `Successfully generated ${totalCreated} missing logs across ${processedCount} assignments (Skipped ${totalSkipped} existing or excluded logs).`
+                + (totalConflicted ? ` ${totalConflicted} skipped due to a shift-time conflict — needs manual review.` : ""),
             createdCount: totalCreated,
-            skippedCount: totalSkipped
+            skippedCount: totalSkipped,
+            conflictedCount: totalConflicted
         }, { status: 200 });
 
     } catch (error) {

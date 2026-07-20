@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { dbTenant } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
 import { logActivity } from "@/app/lib/logger";
+import { deleteFilesByUrl } from "@/app/lib/storage";
 
 // GET /api/profile - Get current user profile
 export async function GET() {
@@ -44,10 +45,18 @@ export async function PUT(request) {
         if (!name)
             return NextResponse.json({ message: "Name is required" }, { status: 400 });
 
+        const finalAvatarUrl = body.avatarUrl || null;
+        const [oldRows] = await dbTenant(`SELECT avatarUrl FROM \`users\` WHERE id = ? LIMIT 1`, [Number(session.userId)]);
+        const oldAvatarUrl = oldRows?.[0]?.avatarUrl || null;
+
         await dbTenant(
             `UPDATE \`users\` SET name = ?, phone = ?, avatarUrl = ?, updatedAt = NOW() WHERE id = ?`,
-            [name, phone || null, body.avatarUrl || null, Number(session.userId)]
+            [name, phone || null, finalAvatarUrl, Number(session.userId)]
         );
+
+        if (oldAvatarUrl && oldAvatarUrl !== finalAvatarUrl) {
+            await deleteFilesByUrl([oldAvatarUrl]);
+        }
 
         const [rows] = await dbTenant(`
             SELECT u.id, u.name, u.email, u.phone, u.avatarUrl, r.name as role_name
