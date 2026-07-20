@@ -55,12 +55,37 @@ export const localAdapter = {
         }
     },
 
+    async stat(key) {
+        try {
+            const info = await fs.stat(resolvePath(key));
+            return { exists: true, size: info.size };
+        } catch {
+            return { exists: false, size: 0 };
+        }
+    },
+
     async list(prefix = "") {
         const root = getUploadRootDir();
         const startDir = prefix ? path.join(root, ...prefix.split("/").filter(Boolean)) : root;
         const out = [];
         await walk(startDir, sanitizePrefix(prefix), out);
         return out;
+    },
+
+    // Full-scan byte total for the "Recalculate" action — walks every file
+    // under the upload root (not just `prefix`) so drift from any source
+    // (manual disk changes, a crash mid-request) can be corrected in one go.
+    async usage(prefix = "") {
+        const root = getUploadRootDir();
+        const startDir = prefix ? path.join(root, ...prefix.split("/").filter(Boolean)) : root;
+        const keys = [];
+        await walk(startDir, sanitizePrefix(prefix), keys);
+        let bytesUsed = 0;
+        for (const key of keys) {
+            const info = await fs.stat(path.join(root, ...key.split("/"))).catch(() => null);
+            bytesUsed += info?.size || 0;
+        }
+        return { bytesUsed, fileCount: keys.length };
     },
 };
 

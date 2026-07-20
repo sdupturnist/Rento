@@ -76,6 +76,45 @@ export const s3Adapter = {
         }
     },
 
+    async stat(key) {
+        const { mod, client } = await getClient();
+        try {
+            const res = await client.send(
+                new mod.HeadObjectCommand({ Bucket: getBucket(), Key: toObjectKey(key) })
+            );
+            return { exists: true, size: res.ContentLength || 0 };
+        } catch {
+            return { exists: false, size: 0 };
+        }
+    },
+
+    // Full-scan byte total for the "Recalculate" action — a live
+    // ListObjectsV2 sum under the (optional) S3_KEY_PREFIX, so drift from any
+    // source (manual bucket changes, a crash mid-request) can be corrected.
+    async usage(prefix = "") {
+        const { mod, client } = await getClient();
+        const bucket = getBucket();
+        const objectPrefix = toObjectKey(prefix || "");
+        let bytesUsed = 0;
+        let fileCount = 0;
+        let continuationToken;
+        do {
+            const response = await client.send(
+                new mod.ListObjectsV2Command({
+                    Bucket: bucket,
+                    Prefix: objectPrefix,
+                    ContinuationToken: continuationToken,
+                })
+            );
+            for (const item of response.Contents || []) {
+                bytesUsed += item.Size || 0;
+                fileCount += 1;
+            }
+            continuationToken = response.IsTruncated ? response.NextContinuationToken : undefined;
+        } while (continuationToken);
+        return { bytesUsed, fileCount };
+    },
+
     async list(prefix = "") {
         const { mod, client } = await getClient();
         const bucket = getBucket();

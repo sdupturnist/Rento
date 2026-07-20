@@ -5,6 +5,7 @@ import { buildStoredUploadName, validateUploadedBuffer } from "@/app/lib/upload-
 import { logActivity } from "@/app/lib/logger";
 import { saveFile } from "@/app/lib/storage";
 import { buildStorageKey } from "@/app/lib/storage/keys";
+import { getStorageUsageStats, getMaxStorageBytes } from "@/app/lib/storage/usage-tracker";
 
 export async function POST(request) {
     const session = await getSession();
@@ -29,6 +30,17 @@ export async function POST(request) {
         const message = error?.message || "Unsupported file type";
         const status = message.includes("forbidden") ? 403 : 415;
         return NextResponse.json({ message }, { status });
+    }
+
+    const maxStorageBytes = getMaxStorageBytes();
+    if (maxStorageBytes !== null) {
+        const { bytesUsed } = await getStorageUsageStats();
+        if (Number(bytesUsed) + buffer.length > maxStorageBytes) {
+            return NextResponse.json(
+                { message: `Storage limit reached: this instance allows up to ${Math.round(maxStorageBytes / (1024 * 1024))} MB.` },
+                { status: 507 }
+            );
+        }
     }
 
     const filename = buildStoredUploadName(file.name || "upload");

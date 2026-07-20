@@ -1,6 +1,7 @@
 import { localAdapter } from "@/app/lib/storage/adapter-local";
 import { keyFromUrl } from "@/app/lib/storage/keys";
 import { logActivity } from "@/app/lib/logger";
+import { incrementStorageUsage, decrementStorageUsage, setStorageUsageStats } from "@/app/lib/storage/usage-tracker";
 
 let cachedAdapter = null;
 let cachedDriver = null;
@@ -29,7 +30,9 @@ export async function getStorage() {
 
 export async function saveFile({ key, buffer, contentType }) {
     const adapter = await resolveAdapter();
-    return adapter.save({ key, buffer, contentType });
+    const result = await adapter.save({ key, buffer, contentType });
+    await incrementStorageUsage(buffer?.length || 0);
+    return result;
 }
 
 export async function readFileFromStorage(key) {
@@ -39,7 +42,9 @@ export async function readFileFromStorage(key) {
 
 export async function deleteFile(key) {
     const adapter = await resolveAdapter();
-    return adapter.delete(key);
+    const info = adapter.stat ? await adapter.stat(key) : null;
+    await adapter.delete(key);
+    if (info?.exists) await decrementStorageUsage(info.size);
 }
 
 export async function fileExists(key) {
@@ -50,6 +55,17 @@ export async function fileExists(key) {
 export async function listFiles(prefix = "") {
     const adapter = await resolveAdapter();
     return adapter.list(prefix);
+}
+
+// Full-scan of the active backend (S3 ListObjectsV2 sum, or a local-disk
+// walk) — the ground truth used to correct the cached counter's drift.
+// Only call this on demand (Settings → Storage → Recalculate), not on the
+// hot path — it can be slow against a large bucket/directory.
+export async function recalculateStorageUsage() {
+    const adapter = await resolveAdapter();
+    const { bytesUsed, fileCount } = await adapter.usage("");
+    await setStorageUsageStats({ bytesUsed, fileCount });
+    return { bytesUsed, fileCount };
 }
 
 // Best-effort cleanup of one or more stored URLs (e.g. the previous value of

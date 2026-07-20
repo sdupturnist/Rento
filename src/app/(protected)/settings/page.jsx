@@ -36,6 +36,7 @@ import { DetourSettings } from "@/app/Components/settings/DetourSettings";
 import DeveloperSettings from "@/app/Components/settings/DeveloperSettings";
 import CronSettings from "@/app/Components/settings/CronSettings";
 import { BackupSettings } from "@/app/Components/settings/BackupSettings";
+import { StorageSettings } from "@/app/Components/settings/StorageSettings";
 import { usePermissions } from "@/app/Components/auth/PermissionsProvider";
 import { Forbidden } from "@/app/Components/common/Forbidden";
 
@@ -86,6 +87,7 @@ const NAV_GROUPS = [
             { value: "security", label: "Security" },
             { value: "cron", label: "Cron Jobs" },
             { value: "backup", label: "Backup & Restore" },
+            { value: "storage", label: "Storage" },
         ],
     },
 ];
@@ -267,6 +269,7 @@ function SettingsContent() {
                     {activeTab === "security" && <SecuritySettings onDirtyStateChange={setHasUnsavedChanges} />}
                     {activeTab === "cron" && <CronSettings />}
                     {activeTab === "backup" && <BackupSettings onDirtyStateChange={setHasUnsavedChanges} />}
+                    {activeTab === "storage" && <StorageSettings />}
                     {developerEnabled && activeTab === "developer" && <DeveloperSettings onDirtyStateChange={setHasUnsavedChanges} />}
 
                     {activeTab === "master" && (
