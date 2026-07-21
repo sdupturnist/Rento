@@ -12,6 +12,7 @@ import { FormCard } from "@/app/Components/ui/form-card";
 import { StickyFooter } from "@/app/Components/ui/sticky-footer";
 import { useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useUploadCleanup } from "@/app/lib/hooks/useUploadCleanup";
 
 const userSchema = z.object({
     name: z.string().min(2, "Name must be at least 2 characters"),
@@ -27,6 +28,7 @@ export function UserForm({ initialData }) {
     const router = useRouter();
     const [showPassword, setShowPassword] = useState(false);
     const queryClient = useQueryClient();
+    const { trackUpload, commit: commitUploads } = useUploadCleanup();
 
     const form = useForm({
         resolver: zodResolver(userSchema),
@@ -75,6 +77,7 @@ export function UserForm({ initialData }) {
                 const err = await res.json();
                 throw new Error(err.message || "Failed to save");
             }
+            commitUploads([data.avatarUrl]);
             return res.json();
         },
         onSuccess: async () => {
@@ -123,6 +126,7 @@ export function UserForm({ initialData }) {
                                         });
                                         if (res.ok) {
                                             const data = await res.json();
+                                            trackUpload(data.url);
                                             form.setValue("avatarUrl", data.url, { shouldDirty: true });
                                         }
                                         else {

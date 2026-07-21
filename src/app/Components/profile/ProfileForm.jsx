@@ -10,6 +10,7 @@ import { Input } from "@/app/Components/ui/input";
 import { toast } from "sonner";
 import { FormCard } from "@/app/Components/ui/form-card";
 import { useRouter } from "next/navigation";
+import { useUploadCleanup } from "@/app/lib/hooks/useUploadCleanup";
 const profileSchema = z.object({
     name: z.string().min(1, "Full Name is required"),
     phone: z.string().optional(),
@@ -20,6 +21,7 @@ const profileSchema = z.object({
 export function ProfileForm({ initialData }) {
     const router = useRouter();
     const [isSaving, setIsSaving] = useState(false);
+    const { trackUpload, commit: commitUploads } = useUploadCleanup();
     const form = useForm({
         resolver: zodResolver(profileSchema),
         defaultValues: {
@@ -45,6 +47,7 @@ export function ProfileForm({ initialData }) {
             });
             if (res.ok) {
                 const updatedUser = await res.json();
+                commitUploads([updatedUser.avatarUrl]);
                 toast.success("Profile updated successfully");
                 form.reset({
                     name: updatedUser.name,
@@ -69,11 +72,13 @@ export function ProfileForm({ initialData }) {
         }
     };
     const handleCancel = () => {
+        commitUploads([]);
         form.reset({
             name: initialData.name,
             phone: initialData.phone || "",
             email: initialData.email,
             role: initialData.role?.name || "N/A",
+            avatarUrl: initialData.avatarUrl || "",
         });
         toast.info("Changes cancelled");
     };
@@ -104,6 +109,7 @@ export function ProfileForm({ initialData }) {
                     });
                     if (res.ok) {
                         const data = await res.json();
+                        trackUpload(data.url);
                         form.setValue("avatarUrl", data.url, { shouldDirty: true });
                     }
                     else {

@@ -17,6 +17,7 @@ import { useRouter } from "next/navigation";
 import { FormattedDatePicker } from "@/app/Components/ui/formatted-date-picker";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { DIAL_CODES, COUNTRY_TO_DIAL } from "@/app/lib/phone-codes";
+import { useUploadCleanup } from "@/app/lib/hooks/useUploadCleanup";
 
 const emptyToUndefined = (value) => {
     if (!Array.isArray(value)) return value;
@@ -100,6 +101,7 @@ export function CustomerForm({ initialData }) {
     const [isSaving, setIsSaving] = useState(false);
     const [uploading, setUploading] = useState(false);
     const [pendingDocFiles, setPendingDocFiles] = useState({});
+    const { trackUpload, commit: commitUploads } = useUploadCleanup();
 
     const { data: settings } = useQuery({
         queryKey: ["settings", "company"],
@@ -179,6 +181,7 @@ export function CustomerForm({ initialData }) {
             });
             if (res.ok) {
                 const { url } = await res.json();
+                trackUpload(url);
                 form.setValue(`documents.${index}.url`, url);
                 // Set default name if empty
                 if (!form.getValues(`documents.${index}.name`)) {
@@ -274,6 +277,7 @@ export function CustomerForm({ initialData }) {
                 body: JSON.stringify({ ...data, documents }),
             });
             if (res.ok) {
+                commitUploads(documents.map((d) => d.url));
                 await queryClient.invalidateQueries({ queryKey: ["clients"], refetchType: "all" });
                 toast.success(initialData ? "Customer updated" : "Customer created");
                 router.refresh();

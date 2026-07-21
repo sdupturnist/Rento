@@ -16,6 +16,7 @@ import { useRouter } from "next/navigation";
 import { FormattedDatePicker } from "@/app/Components/ui/formatted-date-picker";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { DIAL_CODES, COUNTRY_TO_DIAL } from "@/app/lib/phone-codes";
+import { useUploadCleanup } from "@/app/lib/hooks/useUploadCleanup";
 
 const operatorSchema = z.object({
     // Identification
@@ -98,6 +99,7 @@ export function OperatorForm({ initialData }) {
     const defaultDialCode = COUNTRY_TO_DIAL[settings?.country] || "+971";
 
     const [uploading, setUploading] = useState(false);
+    const { trackUpload, commit: commitUploads } = useUploadCleanup();
 
     const form = useForm({
         resolver: zodResolver(operatorSchema),
@@ -208,6 +210,7 @@ export function OperatorForm({ initialData }) {
                 const err = await res.json();
                 throw new Error(err.message || "Failed to save");
             }
+            commitUploads(documents.map((d) => d.url));
             return res.json();
         },
         onSuccess: async () => {
@@ -250,6 +253,7 @@ export function OperatorForm({ initialData }) {
             });
             if (res.ok) {
                 const { url } = await res.json();
+                trackUpload(url);
                 form.setValue(`documents.${index}.url`, url);
                 toast.success("File uploaded");
             }

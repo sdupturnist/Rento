@@ -15,6 +15,7 @@ import { StickyFooter } from "@/app/Components/ui/sticky-footer";
 import { useRouter } from "next/navigation";
 import { FormattedDatePicker } from "@/app/Components/ui/formatted-date-picker";
 import { useQueryClient } from "@tanstack/react-query";
+import { useUploadCleanup } from "@/app/lib/hooks/useUploadCleanup";
 const vehicleSchema = z.object({
     // Identification
     prefixRuleId: z.coerce.number().min(1, "Please select a vehicle ID prefix").optional(),
@@ -70,6 +71,7 @@ export function VehicleForm({ initialData }) {
     const [uploading, setUploading] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const [pendingDocFiles, setPendingDocFiles] = useState({});
+    const { trackUpload, commit: commitUploads } = useUploadCleanup();
     // Year generation
     const currentYear = new Date().getFullYear();
     const years = Array.from({ length: currentYear - 1980 + 2 }, (_, i) => currentYear + 1 - i);
@@ -281,6 +283,7 @@ export function VehicleForm({ initialData }) {
                 body: JSON.stringify({ ...basePayload, documents }),
             });
             if (res.ok) {
+                commitUploads(documents.map((d) => d.url));
                 await queryClient.invalidateQueries({ queryKey: ["vehicles"], refetchType: "all" });
                 toast.success(initialData ? "Vehicle updated" : "Vehicle created");
                 router.refresh();
@@ -323,6 +326,7 @@ export function VehicleForm({ initialData }) {
             });
             if (res.ok) {
                 const { url } = await res.json();
+                trackUpload(url);
                 form.setValue(`documents.${index}.url`, url);
                 toast.success("File uploaded");
             }

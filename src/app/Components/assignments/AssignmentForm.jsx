@@ -20,6 +20,7 @@ import { useRouter } from "next/navigation";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { usePermissions } from "@/app/Components/auth/PermissionsProvider";
 import { shiftInterval, intervalsOverlap, isValidShiftDuration, isValidShiftTimeString, computeShiftStartAt, formatShiftLabel } from "@/app/lib/shift-utils";
+import { useUploadCleanup } from "@/app/lib/hooks/useUploadCleanup";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -208,6 +209,7 @@ export function AssignmentForm({ initialData, canSplit = false }) {
     const [uploading, setUploading] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const [pendingAttachmentFiles, setPendingAttachmentFiles] = useState({});
+    const { trackUpload, commit: commitUploads } = useUploadCleanup();
     const [settings, setSettings] = useState(null);
     const [conflicts, setConflicts] = useState({});
     const [busyVehicleIds, setBusyVehicleIds] = useState(new Set());
@@ -441,7 +443,11 @@ export function AssignmentForm({ initialData, canSplit = false }) {
         formData.append("folder", `assignment/${initialData.id}/attachments`);
         try {
             const res = await fetch("/api/upload", { method: "POST", body: formData });
-            if (res.ok) return (await res.json()).url;
+            if (res.ok) {
+                const { url } = await res.json();
+                trackUpload(url);
+                return url;
+            }
             toast.error("File upload failed");
             return null;
         } catch {
@@ -531,6 +537,7 @@ export function AssignmentForm({ initialData, canSplit = false }) {
                 body: JSON.stringify({ ...basePayload, attachments }),
             });
             if (res.ok) {
+                commitUploads(attachments.map((a) => a.url));
                 await queryClient.invalidateQueries({ queryKey: ["assignments"], refetchType: "all" });
                 await queryClient.invalidateQueries({ queryKey: ["assignments-active"], refetchType: "all" });
                 toast.success(initialData ? "Assignment updated" : "Assignment created");
