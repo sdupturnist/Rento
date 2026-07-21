@@ -283,28 +283,26 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
             let signedPath = currentAttachmentPath;
             let signedName = currentAttachmentName;
 
-            // 1. Upload LPO file if present
-            if (lpoFile) {
+            const uploadTo = async (file, folder) => {
                 const fd = new FormData();
-                fd.append("file", lpoFile);
-                fd.append("folder", `invoices/temp/lpo`);
+                fd.append("file", file);
+                fd.append("folder", folder);
                 const upRes = await fetch("/api/upload", { method: "POST", body: fd });
-                if (!upRes.ok) throw new Error("Failed to upload LPO document");
+                if (!upRes.ok) throw new Error(`Failed to upload ${file.name}`);
                 const { url } = await upRes.json();
-                lpoPath = url;
-                lpoName = lpoFile.name;
-            }
+                return url;
+            };
 
-            // 2. Upload Signed Timesheet if present
-            if (attachmentFile) {
-                const fd = new FormData();
-                fd.append("file", attachmentFile);
-                fd.append("folder", `invoices/temp/signed`);
-                const upRes = await fetch("/api/upload", { method: "POST", body: fd });
-                if (!upRes.ok) throw new Error("Failed to upload signed timesheet file");
-                const { url } = await upRes.json();
-                signedPath = url;
-                signedName = attachmentFile.name;
+            // Edit mode: the invoice id is already known, so upload straight into its folder.
+            if (mode === "edit") {
+                if (lpoFile) {
+                    lpoPath = await uploadTo(lpoFile, `invoice/${initialData.id}/lpo`);
+                    lpoName = lpoFile.name;
+                }
+                if (attachmentFile) {
+                    signedPath = await uploadTo(attachmentFile, `invoice/${initialData.id}/signed`);
+                    signedName = attachmentFile.name;
+                }
             }
 
             const bodyPayload = {
@@ -350,7 +348,37 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
                 throw new Error(error.error || `Failed to ${mode === "edit" ? "update" : "create"} invoice`);
             }
 
-            return response.json();
+            const data = await response.json();
+
+            // Create mode: the invoice id only exists after creation, so upload now
+            // (into its real folder) and attach the paths with a follow-up PATCH.
+            if (mode !== "edit" && (lpoFile || attachmentFile)) {
+                const invoiceId = data.invoiceId;
+                if (lpoFile) {
+                    lpoPath = await uploadTo(lpoFile, `invoice/${invoiceId}/lpo`);
+                    lpoName = lpoFile.name;
+                }
+                if (attachmentFile) {
+                    signedPath = await uploadTo(attachmentFile, `invoice/${invoiceId}/signed`);
+                    signedName = attachmentFile.name;
+                }
+                await fetch(`/api/invoices/${invoiceId}`, {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        action: "update-attachment",
+                        lpoAttachmentPath: lpoPath,
+                        lpoAttachmentName: lpoName,
+                        attachmentPath: signedPath,
+                        attachmentName: signedName,
+                        isSignedTimesheet: isSignedTimesheet ? 1 : 0,
+                        signatureDate: signatureDate ? signatureDate.toISOString() : null,
+                        lpoNumber: values.lpoNumber || null,
+                    }),
+                });
+            }
+
+            return data;
         },
         onSuccess: async (data) => {
             toast.success(mode === "edit" ? "Invoice updated successfully" : "Invoice created successfully");

@@ -61,9 +61,14 @@ const operatorSchema = z.object({
     path: ["licenseExpiry"],
 });
 
+// Marker for a document row whose file hasn't been uploaded yet (create mode,
+// no record id to scope the storage folder to — see handleFileUpload).
+const PENDING_UPLOAD = "__pending_upload__";
+
 export function OperatorForm({ initialData }) {
     const router = useRouter();
     const queryClient = useQueryClient();
+    const [pendingDocFiles, setPendingDocFiles] = useState({});
 
     // Queries for config data
     const { data: nationalities = [] } = useQuery({
@@ -136,20 +141,68 @@ export function OperatorForm({ initialData }) {
 
     const { mutate: saveOperator, isPending: isSaving } = useMutation({
         mutationFn: async (data) => {
+            const documents = data.documents?.map((d) => ({
+                ...d,
+                expiryDate: d.expiryDate ? d.expiryDate.toISOString() : null,
+            })) || [];
+            const basePayload = {
+                ...data,
+                licenseIssueDate: data.licenseIssueDate?.toISOString(),
+                licenseExpiry: data.licenseExpiry?.toISOString(),
+            };
+
+            // Create mode with documents still awaiting upload: create the
+            // operator first (without those rows), upload each file into the
+            // real operator/<id>/attachments folder, then finalize the list.
+            if (!initialData && Object.keys(pendingDocFiles).length > 0) {
+                const readyDocuments = documents.filter((d) => d.url !== PENDING_UPLOAD);
+
+                const createRes = await fetch("/api/operators", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ ...basePayload, documents: readyDocuments }),
+                });
+                if (!createRes.ok) {
+                    const err = await createRes.json();
+                    throw new Error(err.message || "Failed to save");
+                }
+                const operator = await createRes.json();
+
+                const finalDocuments = [...readyDocuments];
+                for (const [index, doc] of documents.entries()) {
+                    if (doc.url !== PENDING_UPLOAD) continue;
+                    const fieldId = fields[index]?.id;
+                    const file = fieldId ? pendingDocFiles[fieldId] : null;
+                    if (!file) continue;
+                    const fd = new FormData();
+                    fd.append("file", file);
+                    fd.append("folder", `operator/${operator.id}/attachments`);
+                    const upRes = await fetch("/api/upload", { method: "POST", body: fd });
+                    if (upRes.ok) {
+                        const { url } = await upRes.json();
+                        finalDocuments.push({ ...doc, url });
+                    } else {
+                        toast.error(`Failed to upload "${doc.name || "document"}" — re-add it by editing the operator.`);
+                    }
+                }
+
+                if (finalDocuments.length !== readyDocuments.length) {
+                    await fetch(`/api/operators/${operator.id}`, {
+                        method: "PUT",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ ...basePayload, documents: finalDocuments }),
+                    });
+                }
+
+                return operator;
+            }
+
             const url = initialData ? `/api/operators/${initialData.id}` : "/api/operators";
             const method = initialData ? "PUT" : "POST";
             const res = await fetch(url, {
                 method,
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    ...data,
-                    licenseIssueDate: data.licenseIssueDate?.toISOString(),
-                    licenseExpiry: data.licenseExpiry?.toISOString(),
-                    documents: data.documents?.map((d) => ({
-                        ...d,
-                        expiryDate: d.expiryDate ? d.expiryDate.toISOString() : null
-                    }))
-                }),
+                body: JSON.stringify({ ...basePayload, documents }),
             });
             if (!res.ok) {
                 const err = await res.json();
@@ -172,17 +225,24 @@ export function OperatorForm({ initialData }) {
     const onSubmit = (data) => {
         saveOperator(data);
     };
-    const handleFileUpload = async (e, index) => {
+    const handleFileUpload = async (e, index, fieldId) => {
         const file = e.target.files?.[0];
         if (!file)
             return;
+
+        // No operator id yet — defer the actual upload until save, so the
+        // file lands under the real operator/<id>/attachments folder instead
+        // of a throwaway "new" placeholder.
+        if (!initialData?.id) {
+            setPendingDocFiles((prev) => ({ ...prev, [fieldId]: file }));
+            form.setValue(`documents.${index}.url`, PENDING_UPLOAD);
+            return;
+        }
+
         setUploading(true);
         const formData = new FormData();
         formData.append("file", file);
-        const folderPath = initialData?.id
-            ? `operator/${initialData.id}/attachments`
-            : "operator/new/attachments";
-        formData.append("folder", folderPath);
+        formData.append("folder", `operator/${initialData.id}/attachments`);
         try {
             const res = await fetch("/api/upload", {
                 method: "POST",
@@ -398,8 +458,11 @@ export function OperatorForm({ initialData }) {
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                     <div>
                                         <FormLabel className="text-xs">Upload File</FormLabel>
-                                        <Input type="file" onChange={(e) => handleFileUpload(e, index)} disabled={uploading} className="text-xs h-9 cursor-pointer file:cursor-pointer file:border-0 file:bg-slate-100 dark:file:bg-slate-800 file:text-xs file:font-semibold file:h-full file:mr-3 file:px-4 file:text-slate-700 dark:file:text-slate-300 hover:file:bg-slate-200 dark:hover:file:bg-slate-700 file:transition-colors p-0 overflow-hidden"/>
-                                        {form.watch(`documents.${index}.url`) && (
+                                        <Input type="file" onChange={(e) => handleFileUpload(e, index, field.id)} disabled={uploading} className="text-xs h-9 cursor-pointer file:cursor-pointer file:border-0 file:bg-slate-100 dark:file:bg-slate-800 file:text-xs file:font-semibold file:h-full file:mr-3 file:px-4 file:text-slate-700 dark:file:text-slate-300 hover:file:bg-slate-200 dark:hover:file:bg-slate-700 file:transition-colors p-0 overflow-hidden"/>
+                                        {form.watch(`documents.${index}.url`) === PENDING_UPLOAD && (
+                                            <p className="text-[10px] text-amber-600 mt-1 truncate">Selected — will upload when you save</p>
+                                        )}
+                                        {form.watch(`documents.${index}.url`) && form.watch(`documents.${index}.url`) !== PENDING_UPLOAD && (
                                             <p className="text-[10px] text-green-600 mt-1 truncate">
                                                 Uploaded: {form.watch(`documents.${index}.url`).split("/").pop()}
                                             </p>

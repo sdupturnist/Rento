@@ -27,6 +27,10 @@ import {
     DropdownMenuTrigger,
 } from "@/app/Components/ui/dropdown-menu";
 
+// Marker for an attachment row whose file hasn't been uploaded yet (create
+// mode, no record id to scope the storage folder to — see handleFileUpload).
+const PENDING_UPLOAD = "__pending_upload__";
+
 const attachmentSchema = z.object({
     name: z.string().min(1, "Attachment name required"),
     url: z.string().min(1, "File required"),
@@ -203,6 +207,7 @@ export function AssignmentForm({ initialData, canSplit = false }) {
     });
     const [uploading, setUploading] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
+    const [pendingAttachmentFiles, setPendingAttachmentFiles] = useState({});
     const [settings, setSettings] = useState(null);
     const [conflicts, setConflicts] = useState({});
     const [busyVehicleIds, setBusyVehicleIds] = useState(new Set());
@@ -421,12 +426,19 @@ export function AssignmentForm({ initialData, canSplit = false }) {
         }
     }, [form, initialData]);
 
-    const handleFileUpload = async (file) => {
+    const handleFileUpload = async (file, fieldPrefix, fieldId) => {
+        // No assignment id yet — defer the actual upload until save, so the
+        // file lands under the real assignment/<id>/attachments folder
+        // instead of a throwaway "new" placeholder.
+        if (!initialData?.id) {
+            setPendingAttachmentFiles((prev) => ({ ...prev, [fieldId]: file }));
+            return PENDING_UPLOAD;
+        }
+
         setUploading(true);
         const formData = new FormData();
         formData.append("file", file);
-        const folder = initialData?.id ? `assignment/${initialData.id}/attachments` : "assignment/new/attachments";
-        formData.append("folder", folder);
+        formData.append("folder", `assignment/${initialData.id}/attachments`);
         try {
             const res = await fetch("/api/upload", { method: "POST", body: formData });
             if (res.ok) return (await res.json()).url;
@@ -443,25 +455,80 @@ export function AssignmentForm({ initialData, canSplit = false }) {
     const onSubmit = async (data) => {
         setIsSaving(true);
         try {
-            const url = initialData ? `/api/assignments/${initialData.id}` : "/api/assignments";
-            const method = initialData ? "PUT" : "POST";
-            const payload = {
+            const blocks = data.blocks.map(block => {
+                const { hasTimeLogs, ...apiBlock } = block;
+                return {
+                    ...apiBlock,
+                    startDate: block.startDate.toISOString(),
+                    endDate: block.endDate.toISOString(),
+                };
+            });
+            const basePayload = {
                 ...data,
                 startDate: data.startDate.toISOString(),
                 endDate: data.endDate.toISOString(),
-                blocks: data.blocks.map(block => {
-                    const { hasTimeLogs, ...apiBlock } = block;
-                    return {
-                        ...apiBlock,
-                        startDate: block.startDate.toISOString(),
-                        endDate: block.endDate.toISOString(),
-                    };
-                }),
+                blocks,
             };
+            const attachments = data.attachments || [];
+
+            // Create mode with attachments still awaiting upload: create the
+            // assignment first (without those rows), upload each file into
+            // the real assignment/<id>/attachments folder, then finalize.
+            if (!initialData && Object.keys(pendingAttachmentFiles).length > 0) {
+                const readyAttachments = attachments.filter(a => a.url !== PENDING_UPLOAD);
+
+                const createRes = await fetch("/api/assignments", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ ...basePayload, attachments: readyAttachments }),
+                });
+                if (!createRes.ok) {
+                    const error = await createRes.json();
+                    toast.error(error.message || "Failed to save assignment");
+                    return;
+                }
+                const assignment = await createRes.json();
+
+                const finalAttachments = [...readyAttachments];
+                for (const [index, att] of attachments.entries()) {
+                    if (att.url !== PENDING_UPLOAD) continue;
+                    const fieldId = attachmentFields[index]?._key;
+                    const file = fieldId ? pendingAttachmentFiles[fieldId] : null;
+                    if (!file) continue;
+                    const fd = new FormData();
+                    fd.append("file", file);
+                    fd.append("folder", `assignment/${assignment.id}/attachments`);
+                    const upRes = await fetch("/api/upload", { method: "POST", body: fd });
+                    if (upRes.ok) {
+                        const { url } = await upRes.json();
+                        finalAttachments.push({ ...att, url });
+                    } else {
+                        toast.error(`Failed to upload "${att.name || "attachment"}" — re-add it by editing the assignment.`);
+                    }
+                }
+
+                if (finalAttachments.length !== readyAttachments.length) {
+                    await fetch(`/api/assignments/${assignment.id}`, {
+                        method: "PUT",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ ...basePayload, attachments: finalAttachments }),
+                    });
+                }
+
+                await queryClient.invalidateQueries({ queryKey: ["assignments"], refetchType: "all" });
+                await queryClient.invalidateQueries({ queryKey: ["assignments-active"], refetchType: "all" });
+                toast.success("Assignment created");
+                router.refresh();
+                router.push("/assignments");
+                return;
+            }
+
+            const url = initialData ? `/api/assignments/${initialData.id}` : "/api/assignments";
+            const method = initialData ? "PUT" : "POST";
             const res = await fetch(url, {
                 method,
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(payload),
+                body: JSON.stringify({ ...basePayload, attachments }),
             });
             if (res.ok) {
                 await queryClient.invalidateQueries({ queryKey: ["assignments"], refetchType: "all" });
@@ -855,7 +922,7 @@ export function AssignmentForm({ initialData, canSplit = false }) {
                 <FormCard title="Assignment Attachments" description="Upload documents related to this assignment" icon={Paperclip}>
                     <div className="space-y-4">
                         {attachmentFields.map((field, index) => (
-                            <AttachmentRow key={field._key} index={index} form={form} fieldPrefix="attachments" onRemove={() => removeAttachment(index)} onFileUpload={handleFileUpload} uploading={uploading} />
+                            <AttachmentRow key={field._key} index={index} fieldId={field._key} form={form} fieldPrefix="attachments" onRemove={() => removeAttachment(index)} onFileUpload={handleFileUpload} uploading={uploading} />
                         ))}
                         <Button type="button" variant="outline" onClick={() => appendAttachment({ name: "", url: "", remarks: "" })}>
                             <Plus className="mr-2 h-4 w-4" /> Add Attachment
@@ -1667,11 +1734,11 @@ function TimeLogsWarning() {
     );
 }
 
-function AttachmentRow({ index, form, fieldPrefix, onRemove, onFileUpload, uploading }) {
+function AttachmentRow({ index, fieldId, form, fieldPrefix, onRemove, onFileUpload, uploading }) {
     const handleFileChange = async (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
-        const url = await onFileUpload(file, fieldPrefix);
+        const url = await onFileUpload(file, fieldPrefix, fieldId);
         if (url) {
             form.setValue(`${fieldPrefix}.${index}.url`, url);
             if (!form.getValues(`${fieldPrefix}.${index}.name`)) {
@@ -1681,6 +1748,7 @@ function AttachmentRow({ index, form, fieldPrefix, onRemove, onFileUpload, uploa
     };
 
     const fileUrl = form.watch(`${fieldPrefix}.${index}.url`);
+    const isPending = fileUrl === PENDING_UPLOAD;
 
     return (
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end border p-4 rounded-lg bg-slate-50/50">
@@ -1707,7 +1775,10 @@ function AttachmentRow({ index, form, fieldPrefix, onRemove, onFileUpload, uploa
                                 className="text-xs h-9 cursor-pointer file:cursor-pointer file:border-0 file:bg-slate-100 dark:file:bg-slate-800 file:text-xs file:font-semibold file:h-full file:mr-3 file:px-4 file:text-slate-700 dark:file:text-slate-300 hover:file:bg-slate-200 dark:hover:file:bg-slate-700 file:transition-colors p-0 overflow-hidden" 
                             />
                         </FormControl>
-                        {fileUrl && (
+                        {isPending && (
+                            <p className="text-[10px] text-amber-600 mt-1 truncate">Selected — will upload when you save</p>
+                        )}
+                        {fileUrl && !isPending && (
                             <p className="text-[10px] text-green-600 mt-1 truncate">
                                 <a href={fileUrl} target="_blank" rel="noopener noreferrer" className="hover:underline">
                                     Uploaded: {fileUrl.split("/").pop()}

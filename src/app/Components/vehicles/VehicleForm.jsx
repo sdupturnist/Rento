@@ -53,6 +53,10 @@ const vehicleSchema = z.object({
         expiryDate: z.date().optional().nullable(),
     })).optional().nullable(),
 });
+// Marker for a document row whose file hasn't been uploaded yet (create mode,
+// no record id to scope the storage folder to — see handleFileUpload).
+const PENDING_UPLOAD = "__pending_upload__";
+
 export function VehicleForm({ initialData }) {
     const router = useRouter();
     const queryClient = useQueryClient();
@@ -65,6 +69,7 @@ export function VehicleForm({ initialData }) {
     const [docTypes, setDocTypes] = useState([]);
     const [uploading, setUploading] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
+    const [pendingDocFiles, setPendingDocFiles] = useState({});
     // Year generation
     const currentYear = new Date().getFullYear();
     const years = Array.from({ length: currentYear - 1980 + 2 }, (_, i) => currentYear + 1 - i);
@@ -203,24 +208,77 @@ export function VehicleForm({ initialData }) {
         }
         setIsSaving(true);
         try {
+            const documents = data.documents?.map((d) => ({
+                ...d,
+                expiryDate: d.expiryDate ? d.expiryDate.toISOString() : null,
+            })) || [];
+            const basePayload = {
+                ...data,
+                fuelType: data.fuelType === "NONE" || data.fuelType === "" ? null : data.fuelType,
+                prefixRuleId: data.prefixRuleId ? Number(data.prefixRuleId) : undefined,
+                registrationDate: data.registrationDate?.toISOString(),
+                registrationExpiry: data.registrationExpiry?.toISOString(),
+                thirdPartyContractStart: data.thirdPartyContractStart?.toISOString(),
+                thirdPartyContractEnd: data.thirdPartyContractEnd?.toISOString(),
+            };
+
+            // Create mode with documents still awaiting upload: create the
+            // vehicle first (without those rows), upload each file into the
+            // real vehicle/<id>/attachments folder, then finalize the list.
+            if (!initialData && Object.keys(pendingDocFiles).length > 0) {
+                const readyDocuments = documents.filter((d) => d.url !== PENDING_UPLOAD);
+
+                const createRes = await fetch("/api/vehicles", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ ...basePayload, documents: readyDocuments }),
+                });
+                if (!createRes.ok) {
+                    const err = await createRes.json();
+                    toast.error(err.message || "Failed to save");
+                    return;
+                }
+                const vehicle = await createRes.json();
+
+                const finalDocuments = [...readyDocuments];
+                for (const [index, doc] of documents.entries()) {
+                    if (doc.url !== PENDING_UPLOAD) continue;
+                    const fieldId = fields[index]?.id;
+                    const file = fieldId ? pendingDocFiles[fieldId] : null;
+                    if (!file) continue;
+                    const fd = new FormData();
+                    fd.append("file", file);
+                    fd.append("folder", `vehicle/${vehicle.id}/attachments`);
+                    const upRes = await fetch("/api/upload", { method: "POST", body: fd });
+                    if (upRes.ok) {
+                        const { url } = await upRes.json();
+                        finalDocuments.push({ ...doc, url });
+                    } else {
+                        toast.error(`Failed to upload "${doc.name || "document"}" — re-add it by editing the vehicle.`);
+                    }
+                }
+
+                if (finalDocuments.length !== readyDocuments.length) {
+                    await fetch(`/api/vehicles/${vehicle.id}`, {
+                        method: "PUT",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ ...basePayload, documents: finalDocuments }),
+                    });
+                }
+
+                await queryClient.invalidateQueries({ queryKey: ["vehicles"], refetchType: "all" });
+                toast.success("Vehicle created");
+                router.refresh();
+                router.push("/vehicles");
+                return;
+            }
+
             const url = initialData ? `/api/vehicles/${initialData.id}` : "/api/vehicles";
             const method = initialData ? "PUT" : "POST";
             const res = await fetch(url, {
                 method,
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    ...data,
-                    fuelType: data.fuelType === "NONE" || data.fuelType === "" ? null : data.fuelType,
-                    prefixRuleId: data.prefixRuleId ? Number(data.prefixRuleId) : undefined,
-                    registrationDate: data.registrationDate?.toISOString(),
-                    registrationExpiry: data.registrationExpiry?.toISOString(),
-                    thirdPartyContractStart: data.thirdPartyContractStart?.toISOString(),
-                    thirdPartyContractEnd: data.thirdPartyContractEnd?.toISOString(),
-                    documents: data.documents?.map((d) => ({
-                        ...d,
-                        expiryDate: d.expiryDate ? d.expiryDate.toISOString() : null
-                    }))
-                }),
+                body: JSON.stringify({ ...basePayload, documents }),
             });
             if (res.ok) {
                 await queryClient.invalidateQueries({ queryKey: ["vehicles"], refetchType: "all" });
@@ -240,17 +298,24 @@ export function VehicleForm({ initialData }) {
             setIsSaving(false);
         }
     };
-    const handleFileUpload = async (e, index) => {
+    const handleFileUpload = async (e, index, fieldId) => {
         const file = e.target.files?.[0];
         if (!file)
             return;
+
+        // No vehicle id yet — defer the actual upload until save, so the
+        // file lands under the real vehicle/<id>/attachments folder instead
+        // of a throwaway "new" placeholder.
+        if (!initialData?.id) {
+            setPendingDocFiles((prev) => ({ ...prev, [fieldId]: file }));
+            form.setValue(`documents.${index}.url`, PENDING_UPLOAD);
+            return;
+        }
+
         setUploading(true);
         const formData = new FormData();
         formData.append("file", file);
-        const folderPath = initialData?.id
-            ? `vehicle/${initialData.id}/attachments`
-            : "vehicle/new/attachments";
-        formData.append("folder", folderPath);
+        formData.append("folder", `vehicle/${initialData.id}/attachments`);
         try {
             const res = await fetch("/api/upload", {
                 method: "POST",
@@ -644,8 +709,11 @@ export function VehicleForm({ initialData }) {
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                     <div>
                                         <FormLabel className="text-xs">Upload File</FormLabel>
-                                        <Input type="file" onChange={(e) => handleFileUpload(e, index)} disabled={uploading} className="text-xs h-9 cursor-pointer file:cursor-pointer file:border-0 file:bg-slate-100 dark:file:bg-slate-800 file:text-xs file:font-semibold file:h-full file:mr-3 file:px-4 file:text-slate-700 dark:file:text-slate-300 hover:file:bg-slate-200 dark:hover:file:bg-slate-700 file:transition-colors p-0 overflow-hidden" />
-                                        {form.watch(`documents.${index}.url`) && (
+                                        <Input type="file" onChange={(e) => handleFileUpload(e, index, field.id)} disabled={uploading} className="text-xs h-9 cursor-pointer file:cursor-pointer file:border-0 file:bg-slate-100 dark:file:bg-slate-800 file:text-xs file:font-semibold file:h-full file:mr-3 file:px-4 file:text-slate-700 dark:file:text-slate-300 hover:file:bg-slate-200 dark:hover:file:bg-slate-700 file:transition-colors p-0 overflow-hidden" />
+                                        {form.watch(`documents.${index}.url`) === PENDING_UPLOAD && (
+                                            <p className="text-[10px] text-amber-600 mt-1 truncate">Selected — will upload when you save</p>
+                                        )}
+                                        {form.watch(`documents.${index}.url`) && form.watch(`documents.${index}.url`) !== PENDING_UPLOAD && (
                                             <p className="text-[10px] text-green-600 mt-1 truncate">
                                                 Uploaded: {form.watch(`documents.${index}.url`).split("/").pop()}
                                             </p>

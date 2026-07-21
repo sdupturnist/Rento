@@ -121,7 +121,7 @@ export function ExpenseForm({ initialData, isEdit = false }) {
             if (isEdit && pendingFile) {
                 const fd = new FormData();
                 fd.append("file", pendingFile);
-                fd.append("folder", `expenses/${initialData.id}/attachments`);
+                fd.append("folder", `expense/${initialData.id}/attachments`);
                 const upRes = await fetch("/api/upload", { method: "POST", body: fd });
                 if (upRes.ok) finalAttachmentUrl = (await upRes.json()).url;
             }
@@ -143,7 +143,7 @@ export function ExpenseForm({ initialData, isEdit = false }) {
             if (!isEdit && pendingFile) {
                 const fd = new FormData();
                 fd.append("file", pendingFile);
-                fd.append("folder", `expenses/${expense.id}/attachments`);
+                fd.append("folder", `expense/${expense.id}/attachments`);
                 const upRes = await fetch("/api/upload", { method: "POST", body: fd });
                 if (upRes.ok) {
                     const { url: uploadedUrl } = await upRes.json();

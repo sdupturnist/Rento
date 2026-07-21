@@ -97,7 +97,7 @@ export function ProjectForm({ initialData }) {
             if (initialData && lpoFile) {
                 const fd = new FormData();
                 fd.append("file", lpoFile);
-                fd.append("folder", `projects/${initialData.id}/lpo`);
+                fd.append("folder", `project/${initialData.id}/lpo`);
                 const upRes = await fetch("/api/upload", { method: "POST", body: fd });
                 if (upRes.ok) {
                     const { url: uploadedUrl } = await upRes.json();
@@ -132,7 +132,7 @@ export function ProjectForm({ initialData }) {
             if (!initialData && lpoFile) {
                 const fd = new FormData();
                 fd.append("file", lpoFile);
-                fd.append("folder", `projects/${project.id}/lpo`);
+                fd.append("folder", `project/${project.id}/lpo`);
                 const upRes = await fetch("/api/upload", { method: "POST", body: fd });
                 if (upRes.ok) {
                     const { url: uploadedUrl } = await upRes.json();

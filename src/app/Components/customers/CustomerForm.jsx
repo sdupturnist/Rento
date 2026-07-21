@@ -89,12 +89,17 @@ const normalizeCustomerFormValues = (values) => ({
         : undefined,
 });
 
+// Marker for a document row whose file hasn't been uploaded yet (create mode,
+// no record id to scope the storage folder to — see handleFileUpload).
+const PENDING_UPLOAD = "__pending_upload__";
+
 export function CustomerForm({ initialData }) {
     const router = useRouter();
     const queryClient = useQueryClient();
     const formId = initialData ? `customer-form-${initialData.id}` : "customer-form-new";
     const [isSaving, setIsSaving] = useState(false);
     const [uploading, setUploading] = useState(false);
+    const [pendingDocFiles, setPendingDocFiles] = useState({});
 
     const { data: settings } = useQuery({
         queryKey: ["settings", "company"],
@@ -146,17 +151,27 @@ export function CustomerForm({ initialData }) {
         }
     }, [settings, initialData, form]);
 
-    const handleFileUpload = async (e, index) => {
+    const handleFileUpload = async (e, index, fieldId) => {
         const file = e.target.files?.[0];
         if (!file)
             return;
+
+        // No customer id yet — defer the actual upload until save, so the
+        // file lands under the real customer/<id>/attachments folder instead
+        // of a throwaway "new" placeholder.
+        if (!initialData?.id) {
+            setPendingDocFiles((prev) => ({ ...prev, [fieldId]: file }));
+            form.setValue(`documents.${index}.url`, PENDING_UPLOAD);
+            if (!form.getValues(`documents.${index}.name`)) {
+                form.setValue(`documents.${index}.name`, file.name);
+            }
+            return;
+        }
+
         setUploading(true);
         const formData = new FormData();
         formData.append("file", file);
-        const folderPath = initialData?.id
-            ? `customer/${initialData.id}/attachments`
-            : "customer/new/attachments";
-        formData.append("folder", folderPath);
+        formData.append("folder", `customer/${initialData.id}/attachments`);
         try {
             const res = await fetch("/api/upload", {
                 method: "POST",
@@ -195,19 +210,68 @@ export function CustomerForm({ initialData }) {
     const onSubmit = async (data) => {
         setIsSaving(true);
         try {
+            const documents = data.documents?.map(d => ({
+                ...d,
+                expiryDate: d.expiryDate ? d.expiryDate.toISOString() : null,
+            })) || [];
+
+            // Create mode with documents still awaiting upload: create the
+            // customer first (without those rows), upload each file into the
+            // real customer/<id>/attachments folder, then finalize the list.
+            if (!initialData && Object.keys(pendingDocFiles).length > 0) {
+                const readyDocuments = documents.filter(d => d.url !== PENDING_UPLOAD);
+
+                const createRes = await fetch("/api/clients", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ ...data, documents: readyDocuments }),
+                });
+                if (!createRes.ok) {
+                    const err = await createRes.json();
+                    toast.error(err.message || "Failed to save");
+                    return;
+                }
+                const customer = await createRes.json();
+
+                const finalDocuments = [...readyDocuments];
+                for (const [index, doc] of documents.entries()) {
+                    if (doc.url !== PENDING_UPLOAD) continue;
+                    const fieldId = docFields[index]?.id;
+                    const file = fieldId ? pendingDocFiles[fieldId] : null;
+                    if (!file) continue;
+                    const fd = new FormData();
+                    fd.append("file", file);
+                    fd.append("folder", `customer/${customer.id}/attachments`);
+                    const upRes = await fetch("/api/upload", { method: "POST", body: fd });
+                    if (upRes.ok) {
+                        const { url } = await upRes.json();
+                        finalDocuments.push({ ...doc, url });
+                    } else {
+                        toast.error(`Failed to upload "${doc.name || "document"}" — re-add it by editing the customer.`);
+                    }
+                }
+
+                if (finalDocuments.length !== readyDocuments.length) {
+                    await fetch(`/api/clients/${customer.id}`, {
+                        method: "PUT",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ ...data, documents: finalDocuments }),
+                    });
+                }
+
+                await queryClient.invalidateQueries({ queryKey: ["clients"], refetchType: "all" });
+                toast.success("Customer created");
+                router.refresh();
+                router.push("/customers");
+                return;
+            }
+
             const url = initialData ? `/api/clients/${initialData.id}` : "/api/clients";
             const method = initialData ? "PUT" : "POST";
-            const payload = {
-                ...data,
-                documents: data.documents?.map(d => ({
-                    ...d,
-                    expiryDate: d.expiryDate ? d.expiryDate.toISOString() : null
-                }))
-            };
             const res = await fetch(url, {
                 method,
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(payload),
+                body: JSON.stringify({ ...data, documents }),
             });
             if (res.ok) {
                 await queryClient.invalidateQueries({ queryKey: ["clients"], refetchType: "all" });
@@ -440,8 +504,9 @@ export function CustomerForm({ initialData }) {
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                     <div>
                                         <FormLabel className="text-xs">Upload File <span className="text-red-500">*</span></FormLabel>
-                                        <Input type="file" onChange={(e) => handleFileUpload(e, index)} disabled={uploading} className="text-xs h-9 cursor-pointer file:cursor-pointer file:border-0 file:bg-slate-100 dark:file:bg-slate-800 file:text-xs file:font-semibold file:h-full file:mr-3 file:px-4 file:text-slate-700 dark:file:text-slate-300 hover:file:bg-slate-200 dark:hover:file:bg-slate-700 file:transition-colors p-0 overflow-hidden"/>
-                                        {form.watch(`documents.${index}.url`) && <p className="text-[10px] text-green-600 mt-1 truncate">File uploaded successfully</p>}
+                                        <Input type="file" onChange={(e) => handleFileUpload(e, index, field.id)} disabled={uploading} className="text-xs h-9 cursor-pointer file:cursor-pointer file:border-0 file:bg-slate-100 dark:file:bg-slate-800 file:text-xs file:font-semibold file:h-full file:mr-3 file:px-4 file:text-slate-700 dark:file:text-slate-300 hover:file:bg-slate-200 dark:hover:file:bg-slate-700 file:transition-colors p-0 overflow-hidden"/>
+                                        {form.watch(`documents.${index}.url`) === PENDING_UPLOAD && <p className="text-[10px] text-amber-600 mt-1 truncate">Selected — will upload when you save</p>}
+                                        {form.watch(`documents.${index}.url`) && form.watch(`documents.${index}.url`) !== PENDING_UPLOAD && <p className="text-[10px] text-green-600 mt-1 truncate">File uploaded successfully</p>}
                                         {form.formState.errors.documents?.[index]?.url && (<p className="text-xs text-red-500 mt-1">File required</p>)}
                                     </div>
                                     <div>

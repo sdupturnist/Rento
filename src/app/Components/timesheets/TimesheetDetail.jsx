@@ -307,7 +307,7 @@ export function TimesheetDetail({ timesheet }) {
             if (attachmentFile) {
                 const fd = new FormData();
                 fd.append("file", attachmentFile);
-                fd.append("folder", "timesheets/temp/signed");
+                fd.append("folder", `timesheet/${timesheet.id}/signed`);
                 const upRes = await fetch("/api/upload", { method: "POST", body: fd });
                 if (!upRes.ok) throw new Error("Failed to upload signed timesheet file");
                 const { url } = await upRes.json();
