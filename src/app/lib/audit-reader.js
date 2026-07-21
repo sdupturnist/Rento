@@ -20,6 +20,8 @@
 import fs from "fs/promises";
 import path from "path";
 import { toLocalDateStr } from "@/app/lib/date-utils";
+import { getUploadRootDir } from "@/app/lib/file-storage";
+import { getStorage } from "@/app/lib/storage";
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 500;
@@ -74,17 +76,37 @@ function matchesFilters(entry, filters) {
     return true;
 }
 
+function splitReversed(raw) {
+    if (!raw) return [];
+    const lines = raw.split("\n");
+    // Drop trailing empty line from final newline.
+    while (lines.length && lines[lines.length - 1] === "") lines.pop();
+    // Reverse so newest-first within the day.
+    return lines.reverse();
+}
+
+// Falls back to S3 for day files that no longer exist on local disk — e.g.
+// logs written before a host migration and archived directly into the
+// bucket, or logs mirrored there by `file-logging.js` from a since-replaced
+// host. Only attempted when STORAGE_DRIVER=s3 is actually configured.
+async function readDayLinesFromRemote(filePath) {
+    if ((process.env.STORAGE_DRIVER || "local").trim().toLowerCase() !== "s3") return [];
+    try {
+        const key = path.relative(getUploadRootDir(), filePath).split(path.sep).join("/");
+        const adapter = await getStorage();
+        const buffer = await adapter.read(key);
+        return splitReversed(buffer.toString("utf8"));
+    } catch {
+        return [];
+    }
+}
+
 async function readDayLinesReversed(filePath) {
     try {
         const raw = await fs.readFile(filePath, "utf8");
-        if (!raw) return [];
-        const lines = raw.split("\n");
-        // Drop trailing empty line from final newline.
-        while (lines.length && lines[lines.length - 1] === "") lines.pop();
-        // Reverse so newest-first within the day.
-        return lines.reverse();
+        return splitReversed(raw);
     } catch (err) {
-        if (err?.code === "ENOENT") return [];
+        if (err?.code === "ENOENT") return readDayLinesFromRemote(filePath);
         throw err;
     }
 }

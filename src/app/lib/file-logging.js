@@ -14,10 +14,19 @@
  * PIPE_BUF (4 KB) within a single host. For multi-host deploys (e.g.
  * NFS / EFS) ordering and atomicity depend on the underlying filesystem.
  * For serverless deployments, file logging should not be used.
+ *
+ * S3 MIRROR: when STORAGE_DRIVER=s3, every append also re-uploads the whole
+ * (small, daily-rotated) log file to S3 under the same relative key, so logs
+ * survive host/container replacement and stay visible to `audit-reader.js`'s
+ * S3 fallback even if the local disk is later wiped. This is a full-file PUT,
+ * not an append — S3 has no append primitive — so it's fire-and-forget and
+ * never blocks or fails the local write.
  */
 
 import fs from "fs/promises";
 import path from "path";
+import { getUploadRootDir } from "@/app/lib/file-storage";
+import { getStorage } from "@/app/lib/storage";
 
 const MAX_LINE_BYTES = 4000;
 
@@ -82,6 +91,24 @@ function trimToBudget(line) {
     });
 }
 
+function keyFromLocalPath(filePath) {
+    return path.relative(getUploadRootDir(), filePath).split(path.sep).join("/");
+}
+
+// Best-effort mirror of the freshly-written local log file to S3. Never
+// awaited by the caller and never throws — a mirror failure must not slow
+// down or break the request that triggered the log write.
+async function mirrorToRemote(filePath) {
+    if ((process.env.STORAGE_DRIVER || "local").trim().toLowerCase() !== "s3") return;
+    try {
+        const adapter = await getStorage();
+        const buffer = await fs.readFile(filePath);
+        await adapter.save({ key: keyFromLocalPath(filePath), buffer, contentType: "application/x-ndjson" });
+    } catch (err) {
+        console.error("[file-logging] S3 mirror failed:", err?.message || err, "path=", filePath);
+    }
+}
+
 /**
  * Append a single JSON object as one line to the given file path. Creates
  * the parent directory tree if needed. Never throws.
@@ -97,6 +124,7 @@ export async function appendLogLine(filePath, payload) {
         const line = trimToBudget(safeStringify(enriched)) + "\n";
         // mode 0o600: only the process user can read; logs are sensitive.
         await fs.appendFile(filePath, line, { encoding: "utf8", mode: 0o600 });
+        mirrorToRemote(filePath);
     } catch (err) {
         console.error("[file-logging] append failed:", err?.message || err, "path=", filePath);
     }
