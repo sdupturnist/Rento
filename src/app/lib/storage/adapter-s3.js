@@ -5,14 +5,16 @@ async function getClient() {
         clientPromise = import("@aws-sdk/client-s3").then((mod) => {
             const { S3Client } = mod;
             const endpoint = process.env.S3_ENDPOINT?.trim() || undefined;
+            const accessKeyId = process.env.S3_ACCESS_KEY_ID?.trim() || undefined;
+            const secretAccessKey = process.env.S3_SECRET_ACCESS_KEY?.trim() || undefined;
             const client = new S3Client({
                 region: process.env.S3_REGION?.trim() || "us-east-1",
                 endpoint,
                 forcePathStyle: !!endpoint,
-                credentials: {
-                    accessKeyId: process.env.S3_ACCESS_KEY_ID,
-                    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY,
-                },
+                // Omit `credentials` entirely (not just leave fields undefined) when unset,
+                // so the SDK's default provider chain can fall back to an EC2 instance
+                // profile role instead of AWS SDK rejecting a static-but-empty credentials object.
+                ...(accessKeyId && secretAccessKey ? { credentials: { accessKeyId, secretAccessKey } } : {}),
             });
             return { mod, client };
         });
