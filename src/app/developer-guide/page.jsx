@@ -104,7 +104,7 @@ export default function DeveloperGuidePage() {
                         Data Synchronization
                     </h2>
                     <p className="text-muted-foreground">
-                        To keep your external system in sync with RentERP, we recommend a <strong>Polling Strategy</strong>.
+                        To keep your external system in sync with RentO, we recommend a <strong>Polling Strategy</strong>.
                     </p>
                     <div className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-6 space-y-4">
                         <h3 className="font-semibold text-lg">Recommended Approach: Periodic Polling</h3>

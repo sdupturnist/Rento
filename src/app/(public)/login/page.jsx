@@ -8,9 +8,9 @@ export const runtime = "nodejs";
 
 export default async function LoginPage() {
     let branding = {
-        appName: "Rent ERP",
+        appName: "RentO",
         logoUrl: "",
-        loginBrandName: "Rent ERP",
+        loginBrandName: "RentO",
     };
 
     try {

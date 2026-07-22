@@ -35,8 +35,8 @@ export async function POST(request) {
                 body: JSON.stringify({
                     sender: { email: config.fromEmail, name: config.fromName },
                     to: [{ email: testEmail }],
-                    subject: "Test Email from RentERP",
-                    htmlContent: "<p>This is a <b>test email</b> to verify your Brevo settings in RentERP.</p>",
+                    subject: "Test Email from RentO",
+                    htmlContent: "<p>This is a <b>test email</b> to verify your Brevo settings in RentO.</p>",
                 }),
             });
             if (!res.ok) {
@@ -77,9 +77,9 @@ export async function POST(request) {
             await transporter.sendMail({
                 from: `"${config.fromName}" <${config.fromEmail}>`,
                 to: testEmail,
-                subject: "Test Email from RentERP",
-                text: "This is a test email to verify your SMTP settings in RentERP.",
-                html: "<p>This is a <b>test email</b> to verify your SMTP settings in RentERP.</p>",
+                subject: "Test Email from RentO",
+                text: "This is a test email to verify your SMTP settings in RentO.",
+                html: "<p>This is a <b>test email</b> to verify your SMTP settings in RentO.</p>",
             });
         }
         return NextResponse.json({ message: "Test email sent successfully" });

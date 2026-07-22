@@ -14,7 +14,7 @@ export async function GET(request) {
 
     try {
         // 2. Read the original HTML manual file
-        const filePath = path.join(process.cwd(), "usermanual", "RentERP_User_Manual_v4.html");
+        const filePath = path.join(process.cwd(), "usermanual", "RentO_User_Manual_v4.html");
         let html = fs.readFileSync(filePath, "utf8");
 
         // 3. Inject a premium "Back to Dashboard" button in the sidebar header for navigation ease
@@ -47,12 +47,7 @@ export async function GET(request) {
             }
         }
 
-        // 4. Dynamically customize brand names: Rent ERP / RentERP / logo -> RentO
-        html = html.replaceAll("Rent<span>ERP</span>", "Rent<span>O</span>");
-        html = html.replaceAll("Rent ERP", "RentO");
-        html = html.replaceAll("RentERP", "RentO");
-
-        // 5. Return raw HTML response
+        // 4. Return raw HTML response
         return new NextResponse(html, {
             headers: {
                 "Content-Type": "text/html; charset=utf-8",
@@ -61,7 +56,7 @@ export async function GET(request) {
             }
         });
     } catch (error) {
-        console.error("Failed to read RentERP_User_Manual_v4.html:", error);
+        console.error("Failed to read RentO_User_Manual_v4.html:", error);
         return new NextResponse(
             `<html><body style="font-family:sans-serif;padding:40px;color:#ef4444;"><h2>Failed to load User Manual</h2><p>${error.message}</p></body></html>`,
             {

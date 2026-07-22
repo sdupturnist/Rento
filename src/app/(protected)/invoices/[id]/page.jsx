@@ -65,7 +65,7 @@ export default async function InvoiceViewPage({ params }) {
     };
     const settings = (await dbTenant("SELECT * FROM `invoice_settings` LIMIT 1"))[0][0] || {};
     const companySettings = (await dbTenant("SELECT * FROM `company_settings` LIMIT 1"))[0][0] || { companyName: "My Company" };
-    const branding = (await dbTenant("SELECT * FROM `branding_settings` LIMIT 1"))[0][0] || { appName: "RentERP" };
+    const branding = (await dbTenant("SELECT * FROM `branding_settings` LIMIT 1"))[0][0] || { appName: "RentO" };
     return (<div className="flex-1 space-y-4 pt-6">
             <InvoiceDetailClient invoice={invoice} settings={settings} companySettings={companySettings} branding={branding} canEdit={canEdit}/>
 

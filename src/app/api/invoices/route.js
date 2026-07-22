@@ -450,7 +450,7 @@ async function sendInvoiceNotification(invoiceId, actingUser) {
     if (!invoice?.customerEmail) return;
 
     const [brandingRows] = await dbTenant("SELECT * FROM `branding_settings` LIMIT 1");
-    const appName = brandingRows[0]?.appName || "RentERP";
+    const appName = brandingRows[0]?.appName || "RentO";
     const appInitials = appName.split(" ").map(n => n[0]).join("").slice(0, 2).toUpperCase();
     const [compRows] = await dbTenant("SELECT * FROM `company_settings` LIMIT 1");
     const companySettings = compRows[0] || {};

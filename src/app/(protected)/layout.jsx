@@ -77,7 +77,7 @@ export default async function DashboardLayout({ children, }) {
                     <div className="mx-auto max-w-7xl w-full space-y-6">{children}</div>
                     <footer className="mx-auto max-w-7xl w-full mt-10 pt-4 border-t border-border/50">
                         <p className="text-center text-xs text-slate-400 dark:text-slate-600 tracking-wide">
-                            © {new Date().getFullYear()} UPTURNIST Fleet Management Operation. All rights reserved. · v{packageJson.version}
+                            © {new Date().getFullYear()} UPTURNIST Rental Management Operation. All rights reserved. · v{packageJson.version}
                         </p>
                     </footer>
                 </main>

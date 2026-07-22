@@ -173,7 +173,7 @@ export function SMTPSettings({ onDirtyStateChange }) {
             <CardHeader>
                 <CardTitle>Email Provider</CardTitle>
                 <CardDescription>
-                    Choose how RentERP sends transactional emails, and configure that provider.
+                    Choose how RentO sends transactional emails, and configure that provider.
                 </CardDescription>
             </CardHeader>
             <CardContent>
@@ -251,7 +251,7 @@ export function SMTPSettings({ onDirtyStateChange }) {
                             <FormField control={form.control} name="fromName" render={({ field }) => (<FormItem>
                                         <FormLabel>From Name</FormLabel>
                                         <FormControl>
-                                            <Input placeholder="RentERP Notifications" {...field}/>
+                                            <Input placeholder="RentO Notifications" {...field}/>
                                         </FormControl>
                                         <FormMessage />
                                     </FormItem>)}/>

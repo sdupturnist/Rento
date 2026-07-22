@@ -1,7 +1,7 @@
 /**
  * date-utils.js
  *
- * Timezone-safe date helpers for RentERP.
+ * Timezone-safe date helpers for RentO.
  *
  * WHY: MySQL `DATE` columns are retrieved by mysql2 as JavaScript Date objects
  * set to midnight *local* time on the server. Calling `.toISOString()` on them
