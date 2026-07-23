@@ -419,7 +419,8 @@ export async function POST(request) {
         });
 
         await logActivity("INVOICE", invoiceId, "CREATE", `Invoice created for timesheet ${timesheet.timesheetCode}`);
-        sendInvoiceNotification(invoiceId, session).catch(err => console.error("Notification failed:", err));
+        const baseUrl = process.env.APP_BASE_URL || request.nextUrl.origin;
+        sendInvoiceNotification(invoiceId, session, baseUrl).catch(err => console.error("Notification failed:", err));
 
         return NextResponse.json({ success: true, invoiceId });
     }
@@ -429,7 +430,7 @@ export async function POST(request) {
     }
 }
 
-async function sendInvoiceNotification(invoiceId, actingUser) {
+async function sendInvoiceNotification(invoiceId, actingUser, baseUrl) {
     const [notifRows] = await dbTenant("SELECT * FROM `notification_settings` LIMIT 1");
     const notif = notifRows[0];
     if (!notif?.sendInvoiceToCustomer) return;
@@ -537,8 +538,9 @@ async function sendInvoiceNotification(invoiceId, actingUser) {
     const [senderRows] = await dbTenant("SELECT name, phone FROM `users` WHERE id = ? LIMIT 1", [actingUser?.userId]);
     const sender = senderRows?.[0] || {};
     const logoUrl = companySettings.pdfLogoUrl || brandingRows[0]?.logoUrl || "";
-    const logoHtml = logoUrl
-        ? `<img src="${logoUrl}" alt="${appName}" style="height:42px; width:auto; object-fit:contain;" />`
+    const absoluteLogoUrl = logoUrl && !/^https?:\/\//i.test(logoUrl) ? `${baseUrl}${logoUrl}` : logoUrl;
+    const logoHtml = absoluteLogoUrl
+        ? `<img src="${absoluteLogoUrl}" alt="${appName}" style="height:42px; width:auto; object-fit:contain;" />`
         : `<div style="display:flex; align-items:center; gap:10px;"><div style="width:42px; height:42px; border-radius:12px; background:#4f46e5; display:flex; align-items:center; justify-content:center; color:#fff; font-weight:700; font-size:16px;">${appInitials}</div><div style="font-size:18px; font-weight:700; color:#0f172a;">${appName}</div></div>`;
 
     const { sendMail } = await import("@/app/lib/email");

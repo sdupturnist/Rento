@@ -42,28 +42,17 @@ async function loadImageData(logoUrl) {
         return null;
     try {
         if (typeof window === "undefined") {
-            const fs = await import("fs/promises");
-            const path = await import("path");
-            const { getUploadRootDir } = await import("@/app/lib/file-storage");
+            const { readFileFromStorage } = await import("@/app/lib/storage");
+            const { keyFromUrl } = await import("@/app/lib/storage/keys");
             const mimeLib = await import("mime-types");
             const mimeLookup = mimeLib.lookup || mimeLib.default?.lookup;
 
-            let relativePath = logoUrl;
-            if (relativePath.startsWith("/api/uploads/")) {
-                relativePath = relativePath.replace("/api/uploads/", "");
-            } else if (relativePath.startsWith("/api/storage/")) {
-                relativePath = relativePath.replace("/api/storage/", "");
-            } else if (relativePath.startsWith("/uploads/")) {
-                relativePath = relativePath.replace("/uploads/", "");
-            }
+            const key = keyFromUrl(logoUrl);
+            if (!key) return null;
 
-            const segments = relativePath.split("/").map(decodeURIComponent).filter(Boolean);
-            const rootDir = getUploadRootDir();
-            const filePath = path.join(rootDir, ...segments);
-
-            const data = await fs.readFile(filePath);
+            const data = await readFileFromStorage(key);
             const base64 = data.toString("base64");
-            const mime = mimeLookup ? mimeLookup(filePath) : "image/png";
+            const mime = mimeLookup ? mimeLookup(key) : "image/png";
             return `data:${mime};base64,${base64}`;
         }
         else {
