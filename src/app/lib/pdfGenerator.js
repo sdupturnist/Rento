@@ -67,7 +67,11 @@ async function loadImageData(logoUrl) {
     if (!logoUrl) return null;
     try {
         if (typeof window === "undefined") {
-            const { readFileFromStorage } = await import("@/app/lib/storage");
+            // Read via the adapter directly (not src/app/lib/storage's facade) —
+            // that facade imports logger.js -> auth.js -> next/headers, which
+            // Next.js refuses to bundle into this file's client-side callers
+            // (InvoiceActions.jsx uses this PDF generator in the browser too).
+            const driver = (process.env.STORAGE_DRIVER || "local").trim().toLowerCase();
             const { keyFromUrl } = await import("@/app/lib/storage/keys");
             const mimeLib = await import("mime-types");
             const mimeLookup = mimeLib.lookup || mimeLib.default?.lookup;
@@ -75,7 +79,11 @@ async function loadImageData(logoUrl) {
             const key = keyFromUrl(logoUrl);
             if (!key) return null;
 
-            const data = await readFileFromStorage(key);
+            const adapter = driver === "s3"
+                ? (await import("@/app/lib/storage/adapter-s3")).s3Adapter
+                : (await import("@/app/lib/storage/adapter-local")).localAdapter;
+
+            const data = await adapter.read(key);
             const base64 = data.toString("base64");
             const mime = mimeLookup ? mimeLookup(key) : "image/png";
             return `data:${mime};base64,${base64}`;
