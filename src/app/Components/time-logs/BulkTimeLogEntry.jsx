@@ -215,7 +215,7 @@ export const BulkTimeLogEntry = forwardRef(function BulkTimeLogEntry(
             )}
 
             {rows.length === 0 && !loadingExisting && (
-                <p className="text-sm text-muted-foreground">No deployment blocks found for this assignment.</p>
+                <p className="text-sm text-muted-foreground">No deployment blocks are scheduled for this assignment on this date.</p>
             )}
 
             <div className="space-y-2">

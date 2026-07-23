@@ -17,6 +17,7 @@ import { Calendar } from "lucide-react";
 import { FormCard } from "@/app/Components/ui/form-card";
 import { StickyFooter } from "@/app/Components/ui/sticky-footer";
 import { computeShiftStartAt, formatShiftLabel, isValidShiftTimeString } from "@/app/lib/shift-utils";
+import { toLocalDateStr } from "@/app/lib/date-utils";
 import { BulkTimeLogEntry } from "@/app/Components/time-logs/BulkTimeLogEntry";
 const timeLogSchema = z.object({
     date: z.date({ message: "Date is required" }),
@@ -65,6 +66,7 @@ export function TimeLogForm({ initialData }) {
 
     const watchedAssignmentId = form.watch("assignmentId");
     const watchedBlockId = form.watch("assignmentBlockId");
+    const watchedDate = form.watch("date");
 
     // Fetch Assignments on Mount — use a large perPage so all active assignments appear in the dropdown
     const { data: assignmentsData } = useQuery({
@@ -97,13 +99,25 @@ export function TimeLogForm({ initialData }) {
     const availableBlocks = useMemo(() => {
         const blocks = [];
         if (!assignmentDetails?.blocks) return blocks;
+        const dateStr = watchedDate ? toLocalDateStr(watchedDate) : null;
+        // Only offer blocks whose own deployment window covers the selected day —
+        // matches the automated generator's date check in timeLogGenerator.js.
+        const inRange = (b) => {
+            if (!dateStr) return true;
+            const start = b.startDate ? toLocalDateStr(b.startDate) : null;
+            const end = b.endDate ? toLocalDateStr(b.endDate) : null;
+            if (start && dateStr < start) return false;
+            if (end && dateStr > end) return false;
+            return true;
+        };
         assignmentDetails.blocks.forEach(b => {
             if (b.blockType === "DETOUR") {
                 if (b.detourChildren) {
                     b.detourChildren.forEach(child => {
+                        if (!inRange(child)) return;
                         let resourceLabel = "";
                         if (child.blockType === "VEHICLE" && child.vehicle) {
-                            resourceLabel = `Vehicle: ${child.vehicle.vehicleCode}${child.vehicle.regNo ? ` - ${child.vehicle.regNo}` : ""}`;
+                            resourceLabel = `Vehicle: ${child.vehicle.vehicleCode}${child.vehicle.regNo ? ` - ${child.vehicle.regNo}` : ""}${child.withOperator && child.operator ? ` (Operator: ${child.operator.name})` : ""}`;
                         } else if (child.blockType === "OPERATOR" && child.operator) {
                             resourceLabel = `Operator: ${child.operator.name}`;
                         } else if (child.blockType === "MATERIAL" && child.material) {
@@ -122,9 +136,10 @@ export function TimeLogForm({ initialData }) {
                     });
                 }
             } else {
+                if (!inRange(b)) return;
                 let resourceLabel = "";
                 if (b.blockType === "VEHICLE" && b.vehicle) {
-                    resourceLabel = `${b.vehicle.vehicleCode}${b.vehicle.regNo ? ` - ${b.vehicle.regNo}` : ""}`;
+                    resourceLabel = `${b.vehicle.vehicleCode}${b.vehicle.regNo ? ` - ${b.vehicle.regNo}` : ""}${b.withOperator && b.operator ? ` (Operator: ${b.operator.name})` : ""}`;
                 } else if (b.blockType === "OPERATOR" && b.operator) {
                     resourceLabel = `Operator: ${b.operator.name}`;
                 } else if (b.blockType === "MATERIAL" && b.material) {
@@ -143,7 +158,7 @@ export function TimeLogForm({ initialData }) {
             }
         });
         return blocks;
-    }, [assignmentDetails]);
+    }, [assignmentDetails, watchedDate]);
 
     const selectedBlock = availableBlocks.find(b => b.id === Number(watchedBlockId));
     const blockType = selectedBlock?.blockType || initialData?.blockType || "VEHICLE";
@@ -205,7 +220,6 @@ export function TimeLogForm({ initialData }) {
             }
         }
     }, [watchedBlockId, availableBlocks, initialData, fullDayHours, form]);
-    const watchedDate = form.watch("date");
     useEffect(() => {
         if (watchedDate && weekendDays.length > 0) {
             const dayName = format(watchedDate, "EEEE");
@@ -328,7 +342,7 @@ export function TimeLogForm({ initialData }) {
                                     <div className="text-sm font-medium">Enter all blocks for this day</div>
                                     <div className="text-xs text-muted-foreground">
                                         {watchedAssignmentId
-                                            ? "Switch on to fill in every deployment block for this assignment and date from one screen, instead of picking a single block."
+                                            ? "Switch on to fill in every deployment block scheduled for this assignment on the selected date, from one screen, instead of picking a single block."
                                             : "Select an assignment first."}
                                     </div>
                                 </div>
