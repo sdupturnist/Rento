@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/app/lib/auth";
+import { verifySessionPermission } from "@/app/lib/permissions";
 import { readLogPage } from "@/app/lib/audit-reader";
 import { masterCronRunsDir } from "@/app/lib/log-paths";
 
@@ -7,6 +8,8 @@ export async function GET(req) {
     try {
         const session = await getSession();
         if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        const canView = await verifySessionPermission(session, "Settings", "View");
+        if (!canView) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
         const { searchParams } = new URL(req.url);
         const page = Math.max(1, Number(searchParams.get("page") || 1));

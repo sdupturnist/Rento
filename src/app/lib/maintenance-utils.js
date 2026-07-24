@@ -51,17 +51,19 @@ export function validateMaintenanceCost(ownership, amount) {
     return { valid: true };
 }
 /**
- * Auto-complete all open maintenances for a vehicle
- * Called when vehicle status changes from UNDER_MAINTENANCE to ACTIVE
+ * Auto-complete the in-progress maintenance(s) for a vehicle.
+ * Called when vehicle status changes from UNDER_MAINTENANCE to ACTIVE.
+ *
+ * Only touches IN_PROGRESS records — a future-dated SCHEDULED maintenance (e.g. a planned
+ * annual inspection) is unrelated to whatever justified this reactivation and must not be
+ * force-closed early just because it also isn't COMPLETED yet.
  */
 export async function autoCompleteMaintenances(vehicleId) {
     const today = new Date();
     const result = await dbQuery.maintenance.updateMany({
         where: {
             vehicleId,
-            status: {
-                not: "COMPLETED",
-            },
+            status: "IN_PROGRESS",
         },
         data: {
             status: "COMPLETED",

@@ -204,9 +204,12 @@ export async function GET(request) {
                 const days = daysCount > 0 ? daysCount : 1;
                 const unitPrice = g.baseRentType === "DAILY" ? basePrice / fullDayHours
                                : (g.baseRentType === "MONTHLY" ? basePrice / 30 / fullDayHours : basePrice);
-                const regularHours = g.baseRentType === "DAILY" ? Math.max(g.regularHours, days * fullDayHours) : g.regularHours;
-                const qty = regularHours + g.overtimeHours + g.holidayHours;
-                const total = qty * unitPrice;
+                const qty = g.regularHours + g.overtimeHours + g.holidayHours;
+                // Use g.totalAmount (sum of each day's own calculatedAmount, already computed
+                // per-day by aggregateLogsIntoLines) rather than a whole-group regularHours
+                // floor, which silently drops overage on uneven-hours days. See invoices/route.js
+                // for the matching fix and full explanation.
+                const total = g.totalAmount;
 
                 items.push({
                     description: desc,
@@ -215,7 +218,7 @@ export async function GET(request) {
                     days: days,
                     unitPrice: parseFloat(unitPrice.toFixed(4)),
                     total: parseFloat(total.toFixed(4)),
-                    regularHours: regularHours,
+                    regularHours: g.regularHours,
                     overtimeHours: g.overtimeHours,
                     holidayHours: g.holidayHours,
                 });
@@ -302,7 +305,11 @@ const previewSchema = z.object({
 
 export async function POST(request) {
     const session = await getSession();
-    if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+    const canView = session ? await verifySessionPermission(session, "Invoices", "View") : false;
+    const canEdit = session ? await verifySessionPermission(session, "Invoices", "Edit") : false;
+    if (!session || (!canView && !canEdit)) {
+        return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+    }
 
     try {
         const body = await request.json();

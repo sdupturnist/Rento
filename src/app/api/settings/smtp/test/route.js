@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getSession } from "@/app/lib/auth";
 import nodemailer from "nodemailer";
 import { dbTenant } from "@/app/lib/db";
+import { decryptSecret } from "@/app/lib/email";
 const smtpSchema = z.object({
     provider: z.enum(["MAILEROO", "BREVO", "SMTP"]).default("SMTP"),
     host: z.string().optional().default(""),
@@ -25,7 +26,7 @@ export async function POST(request) {
         if (config.provider === "BREVO") {
             if (config.apiKey === "********" || !config.apiKey) {
                 const existing = (await dbTenant("SELECT * FROM `smtp_settings` LIMIT 1"))[0][0];
-                if (existing) config.apiKey = existing.apiKey || "";
+                if (existing?.apiKey) config.apiKey = decryptSecret(existing.apiKey);
             }
             if (!config.apiKey) throw new Error("Brevo API key is required");
 
@@ -54,7 +55,7 @@ export async function POST(request) {
                     config.fromEmail = config.fromEmail || existing.fromEmail;
                     config.fromName = config.fromName || existing.fromName;
                     config.password = config.password === "********" || !config.password
-                        ? existing.password || ""
+                        ? (existing.password ? decryptSecret(existing.password) : "")
                         : config.password;
                 }
             }

@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { dbTenant, withTenantTransaction } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { checkEntityUsage, buildUsageError } from "@/app/lib/entity-usage";
 import { revalidatePath } from "next/cache";
-import { ensureCustomerColumns } from "@/app/lib/customer-schema";
+import { ensureCustomerColumns, customerUpdateSchema } from "@/app/lib/customer-schema";
 import { deleteFilesByUrl } from "@/app/lib/storage";
 
 export async function GET(request, props) {
@@ -48,9 +49,11 @@ export async function PUT(request, props) {
     await ensureCustomerColumns(request);
 
     const id = parseInt(params.id);
-    const body = await request.json();
 
     try {
+        const rawBody = await request.json();
+        const body = customerUpdateSchema.parse(rawBody);
+
         const [existing] = await dbTenant(`SELECT id, companyName FROM \`customers\` WHERE id = ? LIMIT 1`, [id]);
         if (!existing || existing.length === 0)
             return NextResponse.json({ message: "Customer not found" }, { status: 404 });
@@ -121,6 +124,9 @@ export async function PUT(request, props) {
             documents: documents || [],
         });
     } catch (error) {
+        if (error instanceof z.ZodError) {
+            return NextResponse.json({ message: "Validation error", errors: error.issues }, { status: 400 });
+        }
         console.error("Error updating customer:", error);
         return NextResponse.json({ message: "Error updating customer" }, { status: 500 });
     }

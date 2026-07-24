@@ -23,6 +23,9 @@ export async function PATCH(request, { params }) {
         const body = await request.json();
         const { status } = body;
         if (!status) return NextResponse.json({ message: "Status is required" }, { status: 400 });
+        if (status !== "DRAFT" && status !== "CONFIRMED") {
+            return NextResponse.json({ message: "Status must be DRAFT or CONFIRMED" }, { status: 400 });
+        }
 
         const [rows] = await dbTenant(`SELECT status, expenseCode FROM \`expenses\` WHERE id = ? LIMIT 1`, [expenseId]);
         if (!rows || rows.length === 0) return NextResponse.json({ message: "Expense not found" }, { status: 404 });

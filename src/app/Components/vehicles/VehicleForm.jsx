@@ -23,7 +23,7 @@ const vehicleSchema = z.object({
     brandId: z.coerce.number().min(1, "Brand is required"),
     modelId: z.coerce.number().min(1, "Model is required"),
     manufacturingYear: z.coerce.number().min(1900, "Invalid year"),
-    status: z.enum(["ACTIVE", "MAINTENANCE", "INACTIVE"]),
+    status: z.enum(["ACTIVE", "UNDER_MAINTENANCE", "INACTIVE"]),
     ownership: z.enum(["OWN", "THIRD_PARTY"]),
     // Registration
     regNo: z.string({ required_error: "Registration number is required" }).min(1, "Registration number is required"),
@@ -533,7 +533,7 @@ export function VehicleForm({ initialData }) {
                                     </FormControl>
                                     <SelectContent>
                                         <SelectItem value="ACTIVE">Active</SelectItem>
-                                        <SelectItem value="MAINTENANCE">Maintenance</SelectItem>
+                                        <SelectItem value="UNDER_MAINTENANCE">Maintenance</SelectItem>
                                         <SelectItem value="INACTIVE">Inactive</SelectItem>
                                     </SelectContent>
                                 </Select>

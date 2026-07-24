@@ -96,6 +96,19 @@ export async function PUT(request, { params }) {
                 `UPDATE \`vehicles\` SET status = 'UNDER_MAINTENANCE', updatedAt = NOW() WHERE id = ?`,
                 [existing.vehicleId]
             );
+        } else if (status !== undefined && existing.status === "IN_PROGRESS") {
+            // Moving away from IN_PROGRESS (completed/cancelled/rescheduled) — release the
+            // vehicle back to ACTIVE, unless another maintenance on it is still IN_PROGRESS.
+            const [[{ count }]] = await dbTenant(
+                `SELECT COUNT(*) as count FROM \`maintenances\` WHERE vehicleId = ? AND status = 'IN_PROGRESS' AND id != ?`,
+                [existing.vehicleId, maintenanceId]
+            );
+            if (count === 0) {
+                await dbTenant(
+                    `UPDATE \`vehicles\` SET status = 'ACTIVE', updatedAt = NOW() WHERE id = ?`,
+                    [existing.vehicleId]
+                );
+            }
         }
 
         const [updRows] = await dbTenant(`
@@ -131,11 +144,28 @@ export async function DELETE(request, { params }) {
         const { id } = await params;
         const maintenanceId = parseInt(id);
 
-        const [rows] = await dbTenant(`SELECT id FROM \`maintenances\` WHERE id = ? LIMIT 1`, [maintenanceId]);
+        const [rows] = await dbTenant(`SELECT id, vehicleId, status FROM \`maintenances\` WHERE id = ? LIMIT 1`, [maintenanceId]);
         if (!rows || rows.length === 0)
             return NextResponse.json({ message: "Maintenance not found" }, { status: 404 });
+        const existing = rows[0];
 
         await dbTenant(`DELETE FROM \`maintenances\` WHERE id = ?`, [maintenanceId]);
+
+        if (existing.status === "IN_PROGRESS") {
+            // Deleting the record that was holding the vehicle in maintenance — release it back
+            // to ACTIVE, unless another maintenance on it is still IN_PROGRESS.
+            const [[{ count }]] = await dbTenant(
+                `SELECT COUNT(*) as count FROM \`maintenances\` WHERE vehicleId = ? AND status = 'IN_PROGRESS'`,
+                [existing.vehicleId]
+            );
+            if (count === 0) {
+                await dbTenant(
+                    `UPDATE \`vehicles\` SET status = 'ACTIVE', updatedAt = NOW() WHERE id = ?`,
+                    [existing.vehicleId]
+                );
+            }
+        }
+
         await logActivity("MAINTENANCE", maintenanceId, "DELETE", `Maintenance ID ${id} deleted`);
         return NextResponse.json({ message: "Maintenance deleted successfully" });
     } catch (error) {

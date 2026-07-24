@@ -101,6 +101,10 @@ export async function POST(request) {
         if (!expenseTypeId || !date || amount === undefined || amount === null) {
             return NextResponse.json({ message: "Type, Date, and Amount are required" }, { status: 400 });
         }
+        const parsedAmount = parseFloat(amount);
+        if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+            return NextResponse.json({ message: "Amount must be a positive number" }, { status: 400 });
+        }
 
         let createdExpense;
         await withTenantTransaction(async (tx) => {
@@ -112,7 +116,7 @@ export async function POST(request) {
                     description, attachmentUrl, createdAt, updatedAt
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
             `, [
-                expenseCode, parseInt(expenseTypeId), new Date(date), parseFloat(amount), status || "DRAFT",
+                expenseCode, parseInt(expenseTypeId), new Date(date), parsedAmount, status || "DRAFT",
                 vehicleId ? parseInt(vehicleId) : null,
                 operatorId ? parseInt(operatorId) : null,
                 projectId ? parseInt(projectId) : null,

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { dbTenant } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
-import { isSessionSuperAdmin } from "@/app/lib/permissions";
+import { isSessionSuperAdmin, verifySessionPermission } from "@/app/lib/permissions";
 import { generateApiKey, listAvailableApiScopes, maskApiKeyPreview, normalizeApiKeyScopes } from "@/app/lib/api-keys";
 import { logActivity } from "@/app/lib/logger";
 

@@ -1,11 +1,15 @@
 import { NextResponse } from "next/server";
 import { dbTenant } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
+import { verifySessionPermission } from "@/app/lib/permissions";
 
 export async function GET() {
     const session = await getSession();
     if (!session)
         return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+    const canView = await verifySessionPermission(session, "Dashboard", "View");
+    if (!canView)
+        return NextResponse.json({ message: "Forbidden" }, { status: 403 });
     try {
         const today = new Date();
         const startOfDay = new Date();

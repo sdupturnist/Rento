@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { headers } from "next/headers";
-import { getClientDb } from "@/app/lib/db";
 import { z } from "zod";
+import { dbTenant, withTenantTransaction } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { AppError } from "@/app/lib/errors";
+import { checkOperatorAvailability } from "@/app/lib/availability";
 
 const changeOperatorSchema = z.object({
     changeDate: z.string().transform((val) => new Date(val)),
@@ -29,21 +29,14 @@ export async function POST(request, { params }) {
         const body = await request.json();
         const { changeDate, newOperatorId, reason } = changeOperatorSchema.parse(body);
 
-
-        const reqHeaders = await headers();
-        const subdomain = reqHeaders.get("x-subdomain") || "admin";
-        const tenantDb = getClientDb(subdomain);
-
-        // Run entire split logic inside a transaction
-        const result = await tenantDb.$transaction(async (tx) => {
-            // 1. Fetch original block and assignment
-            const originalBlock = await tx.assignmentBlock.findUnique({
-                where: { id: blockId, assignmentId: assignmentId },
-                include: {
-                    assignment: true,
-                    attachments: true
-                }
-            });
+        // Split logic runs inside a transaction: fetch + availability re-check + writes must be
+        // atomic, otherwise a concurrent request could pass the conflict check before either commits.
+        const newBlock = await withTenantTransaction(async (tx) => {
+            const [bRows] = await tx.execute(
+                `SELECT * FROM \`assignment_blocks\` WHERE id = ? AND assignmentId = ? LIMIT 1`,
+                [blockId, assignmentId]
+            );
+            const originalBlock = bRows?.[0];
 
             if (!originalBlock) {
                 throw new AppError("Assignment block not found", 404);
@@ -53,69 +46,82 @@ export async function POST(request, { params }) {
                 throw new AppError("Cannot change operator on a stopped block", 400);
             }
 
-            if (changeDate <= originalBlock.startDate || changeDate > originalBlock.endDate) {
+            const originalStart = new Date(originalBlock.startDate);
+            const originalEnd = new Date(originalBlock.endDate);
+
+            if (changeDate <= originalStart || changeDate > originalEnd) {
                 throw new AppError("Change date must be within the block's current period and strictly after the start date.", 400);
             }
 
-            // 2. Validate availability of the new operator
-            const end = originalBlock.endDate; // The new block will go until the original end date
-
-            const operatorConflict = await tx.assignmentBlock.findFirst({
-                where: {
-                    operatorId: newOperatorId,
-                    assignment: { status: "ACTIVE" },
-                    startDate: { lte: end },
-                    endDate: { gte: changeDate },
-                },
-                include: { assignment: { include: { customer: true } } }
-            });
-
-            if (operatorConflict) {
-                throw new AppError(`Replacement operator is already assigned to ${operatorConflict.assignment.customer.companyName} from ${operatorConflict.startDate.toDateString()} to ${operatorConflict.endDate.toDateString()}`, 409);
+            // Validate availability of the new operator over the remaining window, excluding this
+            // same assignment (the block being split away from is not itself a real conflict).
+            const availability = await checkOperatorAvailability(
+                newOperatorId,
+                changeDate,
+                originalEnd,
+                !!originalBlock.includeWeekendsForAutoLogs,
+                assignmentId
+            );
+            if (!availability.available) {
+                const conf = availability.conflicts[0];
+                throw new AppError(
+                    `Replacement operator is already assigned to ${conf.customer} from ${new Date(conf.startDate).toDateString()} to ${new Date(conf.endDate).toDateString()}`,
+                    409
+                );
             }
 
-            // 3. Update original block (set end date to changeDate - 1 day)
+            // Shrink the original block to end the day before the change date.
             const newOriginalEndDate = new Date(changeDate);
             newOriginalEndDate.setDate(newOriginalEndDate.getDate() - 1);
 
-            await tx.assignmentBlock.update({
-                where: { id: blockId },
-                data: {
-                    endDate: newOriginalEndDate
-                }
-            });
+            await tx.execute(
+                `UPDATE \`assignment_blocks\` SET endDate = ?, updatedAt = NOW() WHERE id = ?`,
+                [newOriginalEndDate, blockId]
+            );
 
-            // 4. Create the new segment block
-            const newBlock = await tx.assignmentBlock.create({
-                data: {
-                    assignmentId: assignmentId,
-                    vehicleId: originalBlock.vehicleId, // Keep same vehicle
-                    operatorId: newOperatorId, 
-                    withOperator: true, // Safety ensure
-                    startDate: changeDate,
-                    endDate: originalBlock.endDate, // Keep original end date
-                    billingCycle: originalBlock.billingCycle,
-                    enableAutoTimeLogs: originalBlock.enableAutoTimeLogs,
-                    plannedOvertimeHours: originalBlock.plannedOvertimeHours,
-                    includeWeekendsForAutoLogs: originalBlock.includeWeekendsForAutoLogs,
-                    // Duplicate attachments if any
-                    attachments: originalBlock.attachments.length > 0 ? {
-                        create: originalBlock.attachments.map(att => ({
-                            name: att.name,
-                            url: att.url,
-                            remarks: att.remarks
-                        }))
-                    } : undefined
-                }
-            });
+            // Create the new segment block with the replacement operator, same vehicle.
+            const [insertResult] = await tx.execute(
+                `INSERT INTO \`assignment_blocks\`
+                 (assignmentId, blockType, vehicleId, operatorId, withOperator, billingCycle,
+                  startDate, endDate, enableAutoTimeLogs, plannedOvertimeHours, includeWeekendsForAutoLogs,
+                  isTimedShift, shiftStartTime, shiftDurationHours, status, createdAt, updatedAt)
+                 VALUES (?, 'VEHICLE', ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', NOW(), NOW())`,
+                [
+                    assignmentId,
+                    originalBlock.vehicleId,
+                    newOperatorId,
+                    originalBlock.billingCycle,
+                    changeDate,
+                    originalBlock.endDate,
+                    originalBlock.enableAutoTimeLogs,
+                    originalBlock.plannedOvertimeHours,
+                    originalBlock.includeWeekendsForAutoLogs,
+                    originalBlock.isTimedShift,
+                    originalBlock.shiftStartTime,
+                    originalBlock.shiftDurationHours,
+                ]
+            );
+            const newBlockId = insertResult.insertId;
 
-            return newBlock;
+            const [attachments] = await tx.execute(
+                `SELECT name, url, remarks FROM \`assignment_block_attachments\` WHERE assignmentBlockId = ?`,
+                [blockId]
+            );
+            for (const att of attachments || []) {
+                await tx.execute(
+                    `INSERT INTO \`assignment_block_attachments\` (assignmentBlockId, name, url, remarks, createdAt) VALUES (?, ?, ?, ?, NOW())`,
+                    [newBlockId, att.name, att.url, att.remarks]
+                );
+            }
+
+            const [newRows] = await tx.execute(`SELECT * FROM \`assignment_blocks\` WHERE id = ? LIMIT 1`, [newBlockId]);
+            return newRows[0];
         });
 
         const logMsg = `Operator changed on block ${blockId}. New operator ID: ${newOperatorId} starting on ${changeDate.toDateString()}. Reason: ${reason || 'N/A'}`;
         await logActivity("ASSIGNMENT", assignmentId, "UPDATE", logMsg);
 
-        return NextResponse.json({ message: "Operator changed successfully", newBlock: result });
+        return NextResponse.json({ message: "Operator changed successfully", newBlock });
     } catch (error) {
         if (error instanceof z.ZodError) {
             return NextResponse.json({ message: "Validation error", errors: error.issues }, { status: 400 });

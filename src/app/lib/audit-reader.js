@@ -85,15 +85,20 @@ function splitReversed(raw) {
     return lines.reverse();
 }
 
-// Falls back to S3 for day files that no longer exist on local disk — e.g.
-// logs written before a host migration and archived directly into the
-// bucket, or logs mirrored there by `file-logging.js` from a since-replaced
-// host. Only attempted when STORAGE_DRIVER=s3 is actually configured.
+// Falls back to S3 for day files that no longer exist on local disk — e.g. a day already
+// archived and deleted locally by log-sync.js's daily job, or logs written before a host
+// migration. Log archival is gated on LOG_S3_SYNC (independent of STORAGE_DRIVER, which only
+// controls attachment storage — see log-sync.js), so this must check LOG_S3_SYNC and talk to
+// the S3 adapter directly rather than going through getStorage(), which follows STORAGE_DRIVER
+// and would resolve to the local adapter (finding nothing) whenever attachments stay local
+// while logs still archive to S3.
 async function readDayLinesFromRemote(filePath) {
-    if ((process.env.STORAGE_DRIVER || "local").trim().toLowerCase() !== "s3") return [];
+    const s3Configured = (process.env.STORAGE_DRIVER || "local").trim().toLowerCase() === "s3";
+    const logsArchiveToS3 = (process.env.LOG_S3_SYNC || "").trim().toLowerCase() === "true";
+    if (!s3Configured && !logsArchiveToS3) return [];
     try {
         const key = path.relative(getUploadRootDir(), filePath).split(path.sep).join("/");
-        const adapter = await getStorage();
+        const adapter = s3Configured ? await getStorage() : (await import("@/app/lib/storage/adapter-s3")).s3Adapter;
         const buffer = await adapter.read(key);
         return splitReversed(buffer.toString("utf8"));
     } catch {

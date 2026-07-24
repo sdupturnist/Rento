@@ -188,12 +188,14 @@ export async function PATCH(request, { params }) {
             return NextResponse.json(updRows[0]);
         }
 
-        // Adjustment update (existing behaviour)
+        // Adjustment update (existing behaviour) — this only intends to change
+        // adjustmentAmount/adjustmentNote, so preserve the invoice's own VAT status/rate as of
+        // when it was generated (matching PUT below), rather than recomputing from whatever
+        // company_settings currently says — otherwise a later VAT-config change silently retags
+        // an already-generated (possibly already-emailed) invoice's tax status/total.
         let { adjustmentAmount, adjustmentNote } = body;
-        const [settingsRows] = await dbTenant("SELECT enableVat, vatPercentage FROM `company_settings` LIMIT 1");
-        const companySettings = settingsRows?.[0];
-        const enableVat = companySettings?.enableVat ?? false;
-        const vatPercentage = enableVat ? (companySettings?.vatPercentage ?? 0) : 0;
+        const enableVat = invoice.vatEnabled === 1;
+        const vatPercentage = enableVat ? Number(invoice.vatPercentage || 0) : 0;
 
         if (adjustmentAmount === undefined) adjustmentAmount = Number(invoice.adjustmentAmount);
         if (adjustmentNote === undefined) adjustmentNote = invoice.adjustmentNote;
@@ -263,7 +265,10 @@ export async function PUT(request, { params }) {
         const companySettings = settingsRows?.[0];
         // Keep invoice's own vatEnabled status or get it from company settings
         const enableVat = invoice.vatEnabled === 1;
-        const vatPercentage = Number(invoice.vatPercentage || companySettings?.vatPercentage || 0);
+        // Preserve a legitimately-zero invoice.vatPercentage (e.g. a zero-rated period) instead
+        // of falling through to the company's current rate — "|| companySettings?.vatPercentage"
+        // would otherwise treat 0 as missing and silently re-rate the invoice.
+        const vatPercentage = Number(invoice.vatPercentage != null ? invoice.vatPercentage : (companySettings?.vatPercentage || 0));
 
         const updatedInvoice = await withTenantTransaction(async (tx) => {
             let subtotal = Number(invoice.subtotal);

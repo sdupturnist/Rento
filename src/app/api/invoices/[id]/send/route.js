@@ -10,8 +10,8 @@ import { fetchInvoiceItems } from "@/app/lib/invoice-helpers";
 
 export async function POST(request, { params }) {
     const session = await verifySession();
-    const canView = session ? await verifySessionPermission(session, "Invoices", "View") : false;
-    if (!session || !canView) {
+    const canEdit = session ? await verifySessionPermission(session, "Invoices", "Edit") : false;
+    if (!session || !canEdit) {
         return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
     }
     const id = parseInt((await params).id);

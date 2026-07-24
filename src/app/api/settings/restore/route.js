@@ -69,6 +69,10 @@ export async function POST(req) {
         }
 
         const buffer = Buffer.from(await file.arrayBuffer());
+        const MAX_BACKUP_BYTES = Number(process.env.MAX_BACKUP_BYTES || 2 * 1024 * 1024 * 1024); // 2 GB
+        if (buffer.length > MAX_BACKUP_BYTES) {
+            return NextResponse.json({ error: "Backup file too large" }, { status: 413 });
+        }
 
         tempDir = path.join(process.cwd(), "tmp", `tenant-restore-${subdomain}-${Date.now()}`);
         await fs.mkdir(tempDir, { recursive: true });

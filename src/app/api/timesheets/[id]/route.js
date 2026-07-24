@@ -82,11 +82,11 @@ export async function GET(request, props) {
         const pairedVehicleDays = new Set(
             timesheet.lines
                 .filter((l) => l.blockType === "OPERATOR" && l.vehicleId)
-                .map((l) => `${new Date(l.date).getTime()}-${l.vehicleId}`)
+                .map((l) => `${new Date(l.date).getTime()}-${l.vehicleId}-${l.assignmentBlockId ?? ""}`)
         );
         let totalHours = 0, totalRegularHours = 0, totalOvertimeHours = 0, totalHolidayHours = 0;
         for (const line of timesheet.lines) {
-            if (line.blockType === "VEHICLE" && pairedVehicleDays.has(`${new Date(line.date).getTime()}-${line.vehicleId}`)) {
+            if (line.blockType === "VEHICLE" && pairedVehicleDays.has(`${new Date(line.date).getTime()}-${line.vehicleId}-${line.assignmentBlockId ?? ""}`)) {
                 continue;
             }
             totalHours += Number(line.totalHours || 0);
@@ -229,6 +229,13 @@ export async function PATCH(request, props) {
             await dbTenant("UPDATE `timesheets` SET notes = ?, updatedAt = NOW() WHERE id = ?", [notes || null, id]);
             await logActivity("Timesheet", id, "UPDATE", "Timesheet notes updated");
         } else if (status) {
+            // INVOICED is only ever set by the invoicing flow (src/app/api/invoices/route.js),
+            // after it has verified approvedAt is set and an invoice row actually exists —
+            // never through this generic status field, or a plain Edit permission could force
+            // a timesheet into INVOICED (and thus permanently locked) with no invoice created.
+            if (status !== "DRAFT" && status !== "EXPORTED") {
+                return NextResponse.json({ error: `Cannot set status to '${status}' directly.` }, { status: 400 });
+            }
             await dbTenant("UPDATE `timesheets` SET status = ?, updatedAt = NOW() WHERE id = ?", [status, id]);
             await logActivity("Timesheet", id, "UPDATE", `Timesheet status updated to ${status}`);
         } else {

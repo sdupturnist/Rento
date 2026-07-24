@@ -29,7 +29,10 @@ export async function GET(request, props) {
             INNER JOIN \`role_permissions\` rp ON p.id = rp.permissionId
             WHERE rp.roleId = ?
         `, [roleId]);
-        const [users] = await dbTenant(`SELECT id, name, email FROM \`users\` WHERE roleId = ?`, [roleId]);
+        const [users] = await dbTenant(
+            `SELECT id, name, email FROM \`users\` WHERE roleId = ? AND (isHidden IS NULL OR isHidden = 0)`,
+            [roleId]
+        );
 
         return NextResponse.json({ ...rRows[0], permissions: perms || [], users: users || [] });
     } catch (error) {

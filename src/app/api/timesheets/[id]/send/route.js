@@ -45,12 +45,12 @@ export async function POST(request, props) {
         const pairedVehicleDays = new Set(
             timesheet.lines
                 .filter((l) => l.blockType === "OPERATOR" && l.vehicleId)
-                .map((l) => `${new Date(l.date).getTime()}-${l.vehicleId}`)
+                .map((l) => `${new Date(l.date).getTime()}-${l.vehicleId}-${l.assignmentBlockId ?? ""}`)
         );
         const buffer = await generateTimesheetPDFBuffer({
             ...timesheet,
             totalHours: timesheet.lines.reduce((sum, l) => {
-                if (l.blockType === "VEHICLE" && pairedVehicleDays.has(`${new Date(l.date).getTime()}-${l.vehicleId}`)) return sum;
+                if (l.blockType === "VEHICLE" && pairedVehicleDays.has(`${new Date(l.date).getTime()}-${l.vehicleId}-${l.assignmentBlockId ?? ""}`)) return sum;
                 return sum + Number(l.totalHours || 0);
             }, 0),
             totalVehicles: new Set(timesheet.lines.map(l => l.vehicleId).filter(Boolean)).size,

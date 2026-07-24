@@ -27,9 +27,12 @@ export async function POST(request) {
     try {
         const body = await request.json();
         const { email } = schema.parse(body);
-        const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || request.ip || "unknown";
-
-        const { limited, resetMs } = await checkRateLimit(`forgot:${email}:${ip}`);
+        // x-forwarded-for is fully client-controlled in this deployment (IIS's raw reverse
+        // proxy passthrough in web.config does not sanitize/overwrite it), so it must not be
+        // part of the rate-limit key — an attacker rotating a fake value on every request would
+        // otherwise land in a fresh bucket each time and never get throttled, enabling
+        // unlimited password-reset email bombing of a victim address.
+        const { limited, resetMs } = await checkRateLimit(`forgot:${email}`);
         if (limited) {
             return NextResponse.json({ message: "Too many reset requests. Please wait and try again." }, { status: 429, headers: { "Retry-After": Math.ceil(resetMs / 1000).toString() } });
         }

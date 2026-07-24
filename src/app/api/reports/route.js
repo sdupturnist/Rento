@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
 import { dbTenant } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
+import { verifySessionPermission } from "@/app/lib/permissions";
 
 export async function GET(request) {
     const session = await getSession();
     if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+    const hasPermission = await verifySessionPermission(session, "Reports", "View");
+    if (!hasPermission) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
     const searchParams = request.nextUrl.searchParams;
     const type = searchParams.get("type") || "utilization";

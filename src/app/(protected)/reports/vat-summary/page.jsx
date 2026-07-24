@@ -50,12 +50,12 @@ export default function VATSummaryReportPage() {
             const data = await res.json();
             const mapped = (data.invoices || []).map((inv) => ({
                 ...inv,
-                invoiceDate: inv.invoiceDate ? new Date(inv.invoiceDate).toISOString() : null,
+                invoiceDate: inv.date ? new Date(inv.date).toISOString() : null,
                 subtotal: Number(inv.subtotal || 0),
                 vatAmount: Number(inv.vatAmount || 0),
                 total: Number(inv.total || inv.grandTotal || 0),
             }));
-            return { invoices: mapped, total: data.total || 0, vatEnabled: data.vatEnabled !== false };
+            return { invoices: mapped, total: data.total || 0, totalVat: Number(data.totalVat || 0), vatEnabled: data.vatEnabled !== false };
         },
     });
 
@@ -69,7 +69,9 @@ export default function VATSummaryReportPage() {
         setCustomerId("all");
         setPage(1);
     };
-    const totalVAT = invoices.reduce((sum, inv) => sum + inv.vatAmount, 0);
+    // The grand total across ALL invoices matching the applied filters, not just the current
+    // page (invoices.reduce would silently understate it once results span multiple pages).
+    const totalVAT = reportData?.totalVat ?? 0;
     if (!vatEnabled && !loading) {
         return (<div className="p-6 space-y-6">
                 <ReportHeader title="VAT Summary Report" description="VAT breakdown by invoice" canExport={false}/>
@@ -169,9 +171,9 @@ export default function VATSummaryReportPage() {
                                                 <TableCell className="font-mono text-xs">{invoice.invoiceNumber}</TableCell>
                                                 <TableCell>{format(new Date(invoice.invoiceDate), "dd MMM yyyy")}</TableCell>
                                                 <TableCell className="max-w-[200px] truncate">{invoice.customer?.companyName || "—"}</TableCell>
-                                                <TableCell className="font-mono text-xs">{invoice.customer.taxNumber || "-"}</TableCell>
+                                                <TableCell className="font-mono text-xs">{invoice.customer?.trn || "-"}</TableCell>
                                                 <TableCell className="text-right"><CurrencySymbol symbol={currencySymbol} />{invoice.subtotal.toFixed(2)}</TableCell>
-                                                <TableCell className="text-center">{invoice.vatPercent}%</TableCell>
+                                                <TableCell className="text-center">{invoice.vatPercentage}%</TableCell>
                                                 <TableCell className="text-right font-medium"><CurrencySymbol symbol={currencySymbol} />{invoice.vatAmount.toFixed(2)}</TableCell>
                                                 <TableCell className="text-right font-bold"><CurrencySymbol symbol={currencySymbol} />{invoice.total.toFixed(2)}</TableCell>
                                             </TableRow>))}

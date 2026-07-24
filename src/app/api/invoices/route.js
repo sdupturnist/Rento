@@ -290,9 +290,15 @@ export async function POST(request) {
                     const days = daysCount > 0 ? daysCount : 1;
                     const unitPrice = g.baseRentType === "DAILY" ? basePrice / fullDayHours
                                    : (g.baseRentType === "MONTHLY" ? basePrice / 30 / fullDayHours : basePrice);
-                    const regularHours = g.baseRentType === "DAILY" ? Math.max(g.regularHours, days * fullDayHours) : g.regularHours;
-                    const qty = regularHours + g.overtimeHours + g.holidayHours;
-                    const total = qty * unitPrice;
+                    const qty = g.regularHours + g.overtimeHours + g.holidayHours;
+                    // Use g.totalAmount (the sum of each day's own calculatedAmount, already
+                    // computed per-day by aggregateLogsIntoLines when the timesheet was
+                    // generated/approved) rather than re-deriving it from a whole-group
+                    // regularHours floor here — a single Math.max(sum, days*fullDayHours) floor
+                    // across the whole period silently drops overage on uneven-hours days (e.g.
+                    // a 2h day + a 10h day would floor to 16h total instead of billing a full day
+                    // for the 2h day plus a full day + 2h overtime for the 10h day).
+                    const total = g.totalAmount;
 
                     invoiceItemsData.push({
                         description: desc,
@@ -301,7 +307,7 @@ export async function POST(request) {
                         days: days,
                         unitPrice: parseFloat(unitPrice.toFixed(4)),
                         total: parseFloat(total.toFixed(4)),
-                        regularHours: regularHours,
+                        regularHours: g.regularHours,
                         overtimeHours: g.overtimeHours,
                         holidayHours: g.holidayHours,
                     });

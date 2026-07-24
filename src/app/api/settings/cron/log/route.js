@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { appendCronLog } from "@/app/lib/cron-log";
 import { writeCronState } from "@/app/lib/cron-v2/state-store";
+import { verifyCronSecret } from "@/app/lib/cron-secret";
 
 export async function POST(req) {
     try {
         const authHeader = req.headers.get("authorization");
         const secret = authHeader?.startsWith("Bearer ") ? authHeader.substring(7) : null;
 
-        if (!secret || secret !== process.env.CRON_SECRET) {
+        if (!verifyCronSecret(secret)) {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
         }
 

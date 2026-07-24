@@ -41,7 +41,7 @@ export async function GET(request) {
         }
 
         const [invoices] = await dbTenant(`
-            SELECT i.*, c.companyName as customer_companyName
+            SELECT i.*, c.companyName as customer_companyName, c.trn as customer_trn
             FROM \`invoices\` i
             LEFT JOIN \`customers\` c ON c.id = i.customerId
             ${whereClause}
@@ -50,15 +50,20 @@ export async function GET(request) {
         `, params);
 
         const [[{ total }]] = await dbTenant(`SELECT COUNT(*) as total FROM \`invoices\` i ${whereClause}`, params);
+        const [[{ totalVat }]] = await dbTenant(
+            `SELECT COALESCE(SUM(i.vatAmount), 0) as totalVat FROM \`invoices\` i ${whereClause}`,
+            params
+        );
 
         const formattedInvoices = (invoices || []).map(i => ({
             ...i,
-            customer: { companyName: i.customer_companyName }
+            customer: { companyName: i.customer_companyName, trn: i.customer_trn }
         }));
 
         return NextResponse.json({
             invoices: formattedInvoices,
             total,
+            totalVat: Number(totalVat || 0),
             page,
             perPage,
             totalPages: Math.ceil(total / perPage),

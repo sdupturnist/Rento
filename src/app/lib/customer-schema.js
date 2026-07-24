@@ -1,4 +1,34 @@
+import { z } from "zod";
 import { getTenantPool } from "@/app/lib/db";
+
+const contactSchema = z.object({
+    name: z.string().min(1),
+    designation: z.string().optional(),
+    email: z.string().optional().or(z.literal("")),
+    phone: z.string().optional(),
+    phoneCountryCode: z.string().optional(),
+    isPrimary: z.coerce.boolean().default(false),
+});
+const documentSchema = z.object({
+    name: z.string().optional(),
+    url: z.string().min(1),
+    expiryDate: z.string().optional().nullable(),
+});
+
+// Mirrors clients/route.js's createCustomerSchema field-for-field, but every field optional —
+// PUT is a partial update, unlike POST's full-record create.
+export const customerUpdateSchema = z.object({
+    companyName: z.string().min(1).optional(),
+    address: z.string().optional(),
+    email: z.string().optional().or(z.literal("")),
+    website: z.string().optional(),
+    phone: z.string().optional(),
+    phoneCountryCode: z.string().optional(),
+    trn: z.string().optional().nullable(),
+    status: z.enum(["ACTIVE", "INACTIVE"]).optional(),
+    contacts: z.array(contactSchema).optional(),
+    documents: z.array(documentSchema).optional(),
+});
 
 function getTenantSubdomain(request) {
     return request?.headers?.get("x-subdomain") || "admin";

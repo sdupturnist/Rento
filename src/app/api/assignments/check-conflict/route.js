@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSession } from "@/app/lib/auth";
+import { verifySessionPermission } from "@/app/lib/permissions";
 import { checkVehicleAvailability, checkOperatorAvailability } from "@/app/lib/availability";
 import { ensureAssignmentBlockShiftColumns } from "@/app/lib/assignment-block-columns";
 
@@ -21,6 +22,9 @@ export async function POST(request) {
     const session = await getSession();
     if (!session)
         return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+    const canView = await verifySessionPermission(session, "Assignment", "List View");
+    if (!canView)
+        return NextResponse.json({ message: "Forbidden" }, { status: 403 });
     try {
         await ensureAssignmentBlockShiftColumns();
         const body = await request.json();

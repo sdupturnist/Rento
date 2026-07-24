@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/app/lib/auth";
+import { verifySessionPermission } from "@/app/lib/permissions";
 import { formatAuditLog } from "@/app/lib/audit-log-format";
 import { readLogPage } from "@/app/lib/audit-reader";
 import { entityActivityDir } from "@/app/lib/log-paths";
@@ -8,6 +9,9 @@ export async function GET(req) {
         const session = await getSession();
         if (!session)
             return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+        const canView = await verifySessionPermission(session, "Audit Logs", "View");
+        if (!canView)
+            return NextResponse.json({ message: "Forbidden" }, { status: 403 });
         const { searchParams } = new URL(req.url);
         const entityType = searchParams.get("entityType");
         const entityId = searchParams.get("entityId");

@@ -48,6 +48,19 @@ export async function PATCH(request, { params }) {
                 `UPDATE \`vehicles\` SET status = 'UNDER_MAINTENANCE', updatedAt = NOW() WHERE id = ?`,
                 [existing.vehicleId]
             );
+        } else if (existing.status === "IN_PROGRESS") {
+            // Moving away from IN_PROGRESS (completed/cancelled/rescheduled) — release the
+            // vehicle back to ACTIVE, unless another maintenance on it is still IN_PROGRESS.
+            const [[{ count }]] = await dbTenant(
+                `SELECT COUNT(*) as count FROM \`maintenances\` WHERE vehicleId = ? AND status = 'IN_PROGRESS' AND id != ?`,
+                [existing.vehicleId, maintenanceId]
+            );
+            if (count === 0) {
+                await dbTenant(
+                    `UPDATE \`vehicles\` SET status = 'ACTIVE', updatedAt = NOW() WHERE id = ?`,
+                    [existing.vehicleId]
+                );
+            }
         }
 
         const [updRows] = await dbTenant(`

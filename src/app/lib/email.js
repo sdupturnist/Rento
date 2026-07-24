@@ -58,7 +58,7 @@ async function sendViaSmtp(settings, params) {
         secure: settings.secure,
         auth: {
             user: settings.username,
-            pass: settings.password || "",
+            pass: settings.password ? decryptSecret(settings.password) : "",
         },
         family: 4, // Force IPv4
         connectionTimeout: 10000,
@@ -95,7 +95,7 @@ async function sendViaBrevo(settings, params) {
     const res = await fetch("https://api.brevo.com/v3/smtp/email", {
         method: "POST",
         headers: {
-            "api-key": settings.apiKey,
+            "api-key": decryptSecret(settings.apiKey),
             "content-type": "application/json",
             "accept": "application/json",
         },

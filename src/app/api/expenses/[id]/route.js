@@ -64,6 +64,27 @@ export async function PUT(request, { params }) {
             description, attachmentUrl
         } = body;
 
+        const [existingRows] = await dbTenant("SELECT status FROM `expenses` WHERE id = ? LIMIT 1", [id]);
+        if (!existingRows || existingRows.length === 0) return NextResponse.json({ message: "Expense not found" }, { status: 404 });
+        const existingStatus = existingRows[0].status;
+
+        // A CONFIRMED expense represents a settled/reviewed record — editing its amount, date,
+        // type, or associations would silently invalidate anything already treated as final
+        // (reports/exports). Require reverting to Draft (in this same call or a prior one)
+        // before any other field can change.
+        const otherFieldsChanged = [expenseTypeId, date, amount, vehicleId, operatorId, projectId, assignmentId, description, attachmentUrl]
+            .some((v) => v !== undefined);
+        if (existingStatus === "CONFIRMED" && otherFieldsChanged && status !== "DRAFT") {
+            return NextResponse.json({ message: "Cannot edit a confirmed expense. Revert it to Draft first." }, { status: 400 });
+        }
+
+        if (amount !== undefined) {
+            const parsedAmount = parseFloat(amount);
+            if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+                return NextResponse.json({ message: "Amount must be a positive number" }, { status: 400 });
+            }
+        }
+
         const fields = [];
         const values = [];
         if (expenseTypeId !== undefined) { fields.push("expenseTypeId = ?"); values.push(parseInt(expenseTypeId)); }
@@ -99,7 +120,11 @@ export async function PUT(request, { params }) {
         const expense = rows[0];
         expense.expenseType = { name: expense.expenseType_name };
 
-        await logActivity("EXPENSES", id, "UPDATE", `Updated expense ${expense.expenseCode}`);
+        if (status !== undefined && status !== existingStatus) {
+            await logActivity("EXPENSES", id, "STATUS_CHANGE", `Expense ${expense.expenseCode} status changed from ${existingStatus} to ${status}`);
+        } else {
+            await logActivity("EXPENSES", id, "UPDATE", `Updated expense ${expense.expenseCode}`);
+        }
 
         return NextResponse.json(expense);
     } catch (error) {
@@ -117,9 +142,13 @@ export async function DELETE(request, { params }) {
 
         const id = parseInt((await params).id);
 
-        const [rows] = await dbTenant("SELECT expenseCode, attachmentUrl FROM `expenses` WHERE id = ? LIMIT 1", [id]);
+        const [rows] = await dbTenant("SELECT expenseCode, attachmentUrl, status FROM `expenses` WHERE id = ? LIMIT 1", [id]);
         if (!rows || rows.length === 0) return NextResponse.json({ message: "Expense not found" }, { status: 404 });
         const expense = rows[0];
+
+        if (expense.status === "CONFIRMED") {
+            return NextResponse.json({ message: "Cannot delete a confirmed expense. Revert it to Draft first." }, { status: 400 });
+        }
 
         await dbTenant("DELETE FROM `expenses` WHERE id = ?", [id]);
 

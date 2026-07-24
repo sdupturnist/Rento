@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/app/lib/auth";
+import { verifySessionPermission } from "@/app/lib/permissions";
 import { findCronJob, updateCronJob } from "@/app/lib/cron-v2/jobs-store";
 import { logActivity } from "@/app/lib/logger";
 
@@ -7,6 +8,8 @@ export async function PUT(req, { params }) {
     try {
         const session = await getSession();
         if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        const canEdit = await verifySessionPermission(session, "Settings", "Edit");
+        if (!canEdit) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
         const { jobKey } = await params;
         if (!jobKey) return NextResponse.json({ error: "Missing job key." }, { status: 400 });

@@ -530,7 +530,12 @@ export async function generateTimesheetPDF(timesheet, viewModeOverride = null, i
     const summaryData = [
         activeViewMode === "GROUP_BY_DETOUR"
             ? ["Total Days", totalDays.toString()]
-            : ["Total Hours", (timesheet.totalHours ?? 0).toFixed(1)],
+            // Sum from the rows actually rendered in this view (not the globally-deduplicated
+            // timesheet.totalHours) so the Summary metric always agrees with the table's own
+            // Total footer row below — GROUP_BY_RESOURCE intentionally shows VEHICLE and
+            // OPERATOR as separate resource rows, so their footer sum legitimately differs
+            // from the global total; the two numbers must not contradict each other on the page.
+            : ["Total Hours", lines.reduce((s, l) => s + Number(l.totalHours || 0), 0).toFixed(1)],
         ["Total Vehicles", totalVehicles.toString()],
         ["Total Operators", totalOperators.toString()],
     ];
@@ -725,7 +730,12 @@ export async function generateTimesheetPDFBuffer(timesheet, includeVehicleDetail
     const summaryData = [
         activeViewMode === "GROUP_BY_DETOUR"
             ? ["Total Days", String(totalDays)]
-            : ["Total Hours", (timesheet.totalHours ?? 0).toFixed(1)],
+            // Sum from the rows actually rendered in this view (not the globally-deduplicated
+            // timesheet.totalHours) so the Summary metric always agrees with the table's own
+            // Total footer row below — GROUP_BY_RESOURCE intentionally shows VEHICLE and
+            // OPERATOR as separate resource rows, so their footer sum legitimately differs
+            // from the global total; the two numbers must not contradict each other on the page.
+            : ["Total Hours", lines.reduce((s, l) => s + Number(l.totalHours || 0), 0).toFixed(1)],
         ["Total Vehicles", String(totalVehicles)],
         ["Total Operators", String(totalOperators)],
     ];

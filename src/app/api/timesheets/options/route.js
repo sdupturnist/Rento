@@ -27,7 +27,7 @@ export async function GET(request) {
 
         const [customers] = await dbTenant(`
             SELECT id, companyName FROM \`customers\`
-            WHERE id IN (\${customerIds.map(() => '?').join(',')})
+            WHERE id IN (${customerIds.map(() => '?').join(',')})
             ORDER BY companyName ASC
         `, customerIds);
 
@@ -35,7 +35,7 @@ export async function GET(request) {
         if (projectIds.length > 0) {
             [projects] = await dbTenant(`
                 SELECT id, name, customerId FROM \`projects\`
-                WHERE id IN (\${projectIds.map(() => '?').join(',')})
+                WHERE id IN (${projectIds.map(() => '?').join(',')})
                 ORDER BY name ASC
             `, projectIds);
         }

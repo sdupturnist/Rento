@@ -41,10 +41,13 @@ const PER_ENTITY_TYPES = new Set([
     "ASSIGNMENTBLOCK",
     "MAINTENANCE",
     "DAILYTIMELOG",
-    "EXPENSE",
+    "EXPENSES",
     "TIMESHEET",
     "INVOICE",
     "USER",
+    "MATERIAL",
+    "LABOUR",
+    "DETOUR_TEMPLATE",
 ]);
 
 export function isPerEntityType(entityType) {

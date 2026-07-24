@@ -309,27 +309,33 @@ export async function POST(request) {
             if (workedHours > 24)
                 return NextResponse.json({ message: "Worked hours cannot exceed 24" }, { status: 400 });
 
-            const [csRows] = await dbTenant("SELECT fullDayHours, overtimeStartsAfter FROM `company_settings` LIMIT 1");
-            let fullDayHours = Number(csRows?.[0]?.fullDayHours || 8);
-            let overtimeStartsAfter = Number(csRows?.[0]?.overtimeStartsAfter ?? fullDayHours);
-
-            if (assignment.projectId) {
-                const [[proj]] = await dbTenant("SELECT fullDayHours, overtimeStartsAfter FROM `projects` WHERE id = ? LIMIT 1", [assignment.projectId]);
-                if (proj) {
-                    if (proj.fullDayHours !== null) fullDayHours = Number(proj.fullDayHours);
-                    if (proj.overtimeStartsAfter !== null) overtimeStartsAfter = Number(proj.overtimeStartsAfter);
-                    else if (proj.fullDayHours !== null) overtimeStartsAfter = Number(proj.fullDayHours);
-                }
-            }
-
-            if (data.isHoliday) {
-                holidayHours = workedHours;
-            } else if (data.isWeekend) {
-                overtimeHours = workedHours;
+            if (blockType === "VEHICLE") {
+                // VEHICLE: weekday and weekend/holiday behave identically — no overtime, just
+                // worked hours x rate. Mirrors the auto-generator's rule (never carry
+                // overtime/holiday hours for a VEHICLE block).
+                regularHours = workedHours;
             } else {
-                const limit = blockType === "OPERATOR" ? overtimeStartsAfter : fullDayHours;
-                regularHours = Math.min(workedHours, limit);
-                overtimeHours = Math.max(0, workedHours - limit);
+                const [csRows] = await dbTenant("SELECT fullDayHours, overtimeStartsAfter FROM `company_settings` LIMIT 1");
+                let fullDayHours = Number(csRows?.[0]?.fullDayHours || 8);
+                let overtimeStartsAfter = Number(csRows?.[0]?.overtimeStartsAfter ?? fullDayHours);
+
+                if (assignment.projectId) {
+                    const [[proj]] = await dbTenant("SELECT fullDayHours, overtimeStartsAfter FROM `projects` WHERE id = ? LIMIT 1", [assignment.projectId]);
+                    if (proj) {
+                        if (proj.fullDayHours !== null) fullDayHours = Number(proj.fullDayHours);
+                        if (proj.overtimeStartsAfter !== null) overtimeStartsAfter = Number(proj.overtimeStartsAfter);
+                        else if (proj.fullDayHours !== null) overtimeStartsAfter = Number(proj.fullDayHours);
+                    }
+                }
+
+                if (data.isHoliday) {
+                    holidayHours = workedHours;
+                } else if (data.isWeekend) {
+                    overtimeHours = workedHours;
+                } else {
+                    regularHours = Math.min(workedHours, overtimeStartsAfter);
+                    overtimeHours = Math.max(0, workedHours - overtimeStartsAfter);
+                }
             }
         }
 

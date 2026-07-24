@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import mime from "mime-types";
 import { getSession } from "@/app/lib/auth";
+import { verifySessionPermission } from "@/app/lib/permissions";
 import { readFileFromStorage } from "@/app/lib/storage";
+import { pathContainsLogSegment } from "@/app/lib/log-paths";
 
 export async function GET(_request, { params }) {
     try {
@@ -14,12 +16,21 @@ export async function GET(_request, { params }) {
             return NextResponse.json({ message: "Forbidden" }, { status: 403 });
         }
 
-        // Branding assets (logo/favicon) must be publicly viewable on the login page,
-        // which is rendered before a session exists.
-        const isPublicAsset = segments[0] === "branding";
-        if (!isPublicAsset) {
+        // Reserved log directories (audit/activity/cron) are never servable as generic
+        // files — that would bypass the dedicated Audit Logs permission gate that
+        // /api/audit-logs enforces for the exact same underlying data.
+        if (pathContainsLogSegment(segments)) {
             const session = await getSession();
-            if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+            const canView = session ? await verifySessionPermission(session, "Audit Logs", "View") : false;
+            if (!canView) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
+        } else {
+            // Branding assets (logo/favicon) must be publicly viewable on the login page,
+            // which is rendered before a session exists.
+            const isPublicAsset = segments[0] === "branding";
+            if (!isPublicAsset) {
+                const session = await getSession();
+                if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+            }
         }
 
         const key = segments.join("/");

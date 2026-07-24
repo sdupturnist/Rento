@@ -9,7 +9,11 @@ import { ensureVehicleDocumentsSchema } from "@/app/lib/vehicle-documents-schema
 import { revalidatePath } from "next/cache";
 
 const vehicleSchema = z.object({
-    prefixRuleId: z.number().optional(),
+    // Required: leaving this optional let a request that omitted it (or whose selected rule
+    // had since been deleted) fall through to reserveSequentialCode's undocumented "no recordId"
+    // fallback, which locks and uses an arbitrary vehicle_code_rules row via LIMIT 1 FOR UPDATE
+    // instead of the specific prefix the caller intended.
+    prefixRuleId: z.number({ required_error: "prefixRuleId is required" }),
     typeId: z.number(),
     brandId: z.number().optional(),
     modelId: z.number().optional(),
@@ -19,7 +23,7 @@ const vehicleSchema = z.object({
     registrationExpiry: z.string().optional().nullable(),
     registrationAuthorityId: z.number().optional(),
     countryOfRegistration: z.string().default("UAE"),
-    status: z.enum(["ACTIVE", "MAINTENANCE", "INACTIVE"]).optional().default("ACTIVE"), // EXPIRED is derived
+    status: z.enum(["ACTIVE", "UNDER_MAINTENANCE", "INACTIVE"]).optional().default("ACTIVE"), // EXPIRED is derived
     ownership: z.enum(["OWN", "THIRD_PARTY"]).default("OWN"),
     // Third Party
     thirdPartyOwnerName: z.string().optional().nullable().or(z.literal("")),
@@ -222,6 +226,12 @@ export async function POST(req) {
         console.error("POST vehicle error:", error);
         if (error instanceof z.ZodError) {
             return NextResponse.json({ message: "Validation failed", errors: error.errors }, { status: 400 });
+        }
+        if (error?.message?.includes("Sequential code settings not found")) {
+            return NextResponse.json(
+                { message: "The selected vehicle ID prefix no longer exists. Please reload and select a prefix again." },
+                { status: 400 }
+            );
         }
         return NextResponse.json({ message: "Error creating vehicle" }, { status: 500 });
     }

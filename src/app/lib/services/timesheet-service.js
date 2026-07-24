@@ -6,7 +6,15 @@ export async function getTimesheets(filters = {}) {
 
     if (filters.customerId) { conditions.push("ts.customerId = ?"); params.push(filters.customerId); }
     if (filters.projectId) { conditions.push("ts.projectId = ?"); params.push(filters.projectId); }
-    if (filters.status) { conditions.push("ts.status = ?"); params.push(filters.status); }
+    if (filters.status) {
+        if (Array.isArray(filters.status)) {
+            conditions.push(`ts.status IN (${filters.status.map(() => "?").join(",")})`);
+            params.push(...filters.status);
+        } else {
+            conditions.push("ts.status = ?");
+            params.push(filters.status);
+        }
+    }
     if (filters.uninvoiced) { conditions.push("ts.status != 'INVOICED' AND ts.approvedAt IS NOT NULL AND ts.isInternal = 0"); }
     if (filters.periodStart) { conditions.push("ts.periodStart >= ?"); params.push(filters.periodStart); }
     if (filters.periodEnd) { conditions.push("ts.periodEnd <= ?"); params.push(filters.periodEnd); }
@@ -207,10 +215,10 @@ export async function getTimesheetById(id) {
             const pairedVehicleDays = new Set(
                 sanitizedLines
                     .filter((l) => l.blockType === "OPERATOR" && l.vehicleId)
-                    .map((l) => `${new Date(l.date).getTime()}-${l.vehicleId}`)
+                    .map((l) => `${new Date(l.date).getTime()}-${l.vehicleId}-${l.assignmentBlockId ?? ""}`)
             );
             const counted = sanitizedLines.filter((l) =>
-                !(l.blockType === "VEHICLE" && pairedVehicleDays.has(`${new Date(l.date).getTime()}-${l.vehicleId}`))
+                !(l.blockType === "VEHICLE" && pairedVehicleDays.has(`${new Date(l.date).getTime()}-${l.vehicleId}-${l.assignmentBlockId ?? ""}`))
             );
             return {
                 totalHours: counted.reduce((s, l) => s + Number(l.totalHours || 0), 0),

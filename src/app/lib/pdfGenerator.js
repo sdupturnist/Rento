@@ -336,7 +336,7 @@ function buildInvoicePDF(doc, invoice, companySettings, branding, logoData, opti
     totalsY += 6;
 
     if (invoice.vatEnabled) {
-        doc.text(`VAT (${invoice.vatPercentage || 5}%)`, 150, totalsY, { align: "right" });
+        doc.text(`VAT (${invoice.vatPercentage != null ? invoice.vatPercentage : 5}%)`, 150, totalsY, { align: "right" });
         doc.text(`${currencyPrefix}${Number(invoice.vatAmount || 0).toFixed(2)}`, 196, totalsY, { align: "right" });
         totalsY += 6;
     }

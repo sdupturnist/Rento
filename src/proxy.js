@@ -15,8 +15,14 @@ export async function proxy(request) {
     const url = request.nextUrl;
     const path = url.pathname;
 
-    // Allow static files and Next.js internals
-    if (path.startsWith("/_next") || path.startsWith("/static") || path.includes(".")) {
+    // Allow static files and Next.js internals. Excluded from /api so that an id segment
+    // containing a literal "." (e.g. "/api/vehicles/12.0") can't bypass the auth/password-change
+    // checks below by masquerading as a static asset request.
+    if (
+        path.startsWith("/_next") ||
+        path.startsWith("/static") ||
+        (!path.startsWith("/api") && path.includes("."))
+    ) {
         return NextResponse.next();
     }
 

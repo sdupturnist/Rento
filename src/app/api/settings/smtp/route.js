@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { dbTenant } from "@/app/lib/db";
 import { z } from "zod";
 import { getSession } from "@/app/lib/auth";
-import { ensureSmtpColumns } from "@/app/lib/email";
+import { verifySessionPermission } from "@/app/lib/permissions";
+import { ensureSmtpColumns, encryptSecret } from "@/app/lib/email";
 import { logActivity } from "@/app/lib/logger";
 
 const smtpSchema = z.object({
@@ -40,6 +41,8 @@ export async function GET() {
     try {
         const session = await getSession();
         if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+        const canView = await verifySessionPermission(session, "Settings", "View");
+        if (!canView) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
         await ensureSmtpColumns();
         const [rows] = await dbTenant("SELECT * FROM `smtp_settings` LIMIT 1");
@@ -47,7 +50,13 @@ export async function GET() {
 
         if (!settings) return NextResponse.json(defaults);
 
-        return NextResponse.json(settings);
+        // Never return the real credentials to the client — "********" is the sentinel the POST
+        // handler below already recognizes as "keep the existing stored value unchanged".
+        return NextResponse.json({
+            ...settings,
+            password: settings.password ? "********" : "",
+            apiKey: settings.apiKey ? "********" : "",
+        });
     } catch (error) {
         console.error("Error loading SMTP settings:", error);
         return NextResponse.json({ message: "Error loading settings" }, { status: 500 });
@@ -58,6 +67,8 @@ export async function POST(request) {
     try {
         const session = await getSession();
         if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+        const canEdit = await verifySessionPermission(session, "Settings", "Edit");
+        if (!canEdit) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
         await ensureSmtpColumns();
         const body = await request.json();
@@ -69,10 +80,14 @@ export async function POST(request) {
         let passwordToSave = parsed.password;
         if (parsed.password === "********" && existing?.password) {
             passwordToSave = existing.password;
+        } else if (passwordToSave) {
+            passwordToSave = encryptSecret(passwordToSave);
         }
         let apiKeyToSave = parsed.apiKey;
         if (parsed.apiKey === "********" && existing?.apiKey) {
             apiKeyToSave = existing.apiKey;
+        } else if (apiKeyToSave) {
+            apiKeyToSave = encryptSecret(apiKeyToSave);
         }
         // Secure (implicit TLS) is only conventional on port 465; STARTTLS on 587 etc. is handled automatically by nodemailer.
         const secure = parsed.port === 465;
@@ -94,7 +109,11 @@ export async function POST(request) {
 
         const [updRows] = await dbTenant("SELECT * FROM `smtp_settings` LIMIT 1");
         await logActivity("SETTINGS", 0, "UPDATE", "SMTP settings updated");
-        return NextResponse.json(updRows[0]);
+        return NextResponse.json({
+            ...updRows[0],
+            password: updRows[0].password ? "********" : "",
+            apiKey: updRows[0].apiKey ? "********" : "",
+        });
     } catch (error) {
         console.error("Error saving SMTP settings:", error);
         if (error instanceof z.ZodError) {

@@ -43,8 +43,13 @@ export async function POST(request) {
         const body = await request.json();
         const { email, password } = loginSchema.parse(body);
 
+        // x-forwarded-for is fully client-controlled in this deployment (IIS's raw reverse
+        // proxy passthrough in web.config does not sanitize/overwrite it, and request.ip is not
+        // populated), so it must not be part of the rate-limit key — an attacker rotating a fake
+        // value on every request would otherwise land in a fresh bucket each time and never get
+        // throttled. Keep it around for logging only.
         const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || request.ip || "unknown";
-        const key = `login:${email}:${ip}`;
+        const key = `login:${email}`;
         const { limited, resetMs } = await checkRateLimit(key);
         if (limited) {
             await logAuth("LOGIN_FAILED_RATE_LIMIT", `Rate limit exceeded for ${email} from ${ip}`, null, email);
