@@ -24,10 +24,14 @@ export default async function TimesheetsPage({ searchParams }) {
     const query = params.q || "";
     const fromDate = params.from ? new Date(params.from) : undefined;
     const toDate = params.to ? new Date(params.to) : undefined;
-    const timesheets = await getTimesheets({
+    const page = Math.max(1, parseInt(params.page || "1") || 1);
+    const pageSize = Math.min(Math.max(parseInt(params.pageSize || "10") || 10, 1), 100);
+    const { data: timesheets, total } = await getTimesheets({
         search: query,
         periodStart: fromDate,
-        periodEnd: toDate
+        periodEnd: toDate,
+        page,
+        perPage: pageSize,
     });
     // Serialize dates for Client Component
     const serializedTimesheets = timesheets.map((t) => ({
@@ -73,7 +77,13 @@ export default async function TimesheetsPage({ searchParams }) {
                 </div>
 
                 <div className="rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden">
-                    <TimesheetTable data={serializedTimesheets} />
+                    <TimesheetTable
+                        data={serializedTimesheets}
+                        total={total}
+                        page={page}
+                        pageSize={pageSize}
+                        filterParams={{ q: params.q, from: params.from, to: params.to }}
+                    />
                 </div>
             </CardContent>
         </Card>

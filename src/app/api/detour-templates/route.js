@@ -33,9 +33,36 @@ export async function GET(req) {
         const canView = await verifySessionPermission(session, "Detour Services", "View");
         if (!canView) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
-        const [templates] = await dbTenant(`
-            SELECT * FROM \`detour_service_templates\` ORDER BY createdAt DESC, id DESC
-        `);
+        const { searchParams } = new URL(req.url);
+        const page = parseInt(searchParams.get("page") || "0");
+        const perPage = Math.min(Math.max(parseInt(searchParams.get("perPage") || "25") || 25, 1), 100);
+        const search = (searchParams.get("search") || "").trim();
+
+        const whereClauses = [];
+        const whereParams = [];
+        if (search) {
+            whereClauses.push("(templateCode LIKE ? OR name LIKE ? OR status LIKE ?)");
+            const s = `%${search}%`;
+            whereParams.push(s, s, s);
+        }
+        const whereStr = whereClauses.length ? "WHERE " + whereClauses.join(" AND ") : "";
+
+        let total = null;
+        let limitStr = "";
+        if (page > 0) {
+            const [[countRow]] = await dbTenant(
+                `SELECT COUNT(*) as total FROM \`detour_service_templates\` ${whereStr}`,
+                whereParams
+            );
+            total = Number(countRow.total);
+            const offset = (page - 1) * perPage;
+            limitStr = ` LIMIT ${perPage} OFFSET ${offset}`;
+        }
+
+        const [templates] = await dbTenant(
+            `SELECT * FROM \`detour_service_templates\` ${whereStr} ORDER BY createdAt DESC, id DESC${limitStr}`,
+            whereParams
+        );
 
         const templateIds = (templates || []).map((t) => t.id);
         const reqsByTemplate = {};
@@ -58,6 +85,9 @@ export async function GET(req) {
 
         const enriched = (templates || []).map((t) => ({ ...t, requirements: reqsByTemplate[t.id] || [] }));
 
+        if (page > 0) {
+            return NextResponse.json({ data: enriched, total, page, perPage });
+        }
         return NextResponse.json(enriched);
     } catch (error) {
         console.error("GET detour-templates error:", error);

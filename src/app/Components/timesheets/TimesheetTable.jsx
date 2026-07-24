@@ -14,13 +14,11 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { usePermissions } from "@/app/Components/auth/PermissionsProvider";
 import { PaginationControls } from "@/app/Components/common/PaginationControls";
 
-export function TimesheetTable({ data }) {
+export function TimesheetTable({ data, total, page, pageSize, filterParams = {} }) {
     const router = useRouter();
     const queryClient = useQueryClient();
     const [deleteId, setDeleteId] = useState(null);
     const [deleting, setDeleting] = useState(false);
-    const [page, setPage] = useState(1);
-    const [pageSize, setPageSize] = useState(10);
     const { can, loading: permsLoading } = usePermissions();
     const canView = can("Timesheet", "View");
     const canEdit = can("Timesheet", "Edit");
@@ -72,9 +70,15 @@ export function TimesheetTable({ data }) {
         }
     };
 
-    const total = data.length;
-    const start = (page - 1) * pageSize;
-    const paginated = data.slice(start, start + pageSize);
+    const goToPage = (nextPage, nextPageSize = pageSize) => {
+        const params = new URLSearchParams();
+        if (filterParams.q) params.set("q", filterParams.q);
+        if (filterParams.from) params.set("from", filterParams.from);
+        if (filterParams.to) params.set("to", filterParams.to);
+        params.set("page", String(nextPage));
+        params.set("pageSize", String(nextPageSize));
+        router.push(`/timesheets?${params.toString()}`);
+    };
 
     return (<>
         {/* ── Mobile View (< md) ── */}
@@ -84,7 +88,7 @@ export function TimesheetTable({ data }) {
                     No timesheets found.
                 </div>
             ) : (
-                paginated.map((item) => (
+                data.map((item) => (
                     <div
                         key={item.id}
                         className="rounded-xl border border-slate-200/60 dark:border-slate-800/60 bg-white/70 dark:bg-slate-900/70 p-4 space-y-3 hover:shadow-sm transition-shadow"
@@ -204,7 +208,7 @@ export function TimesheetTable({ data }) {
                         <TableCell colSpan={11} className="h-24 text-center">
                             No timesheets found.
                         </TableCell>
-                    </TableRow>) : (paginated.map((item) => (<TableRow key={item.id}>
+                    </TableRow>) : (data.map((item) => (<TableRow key={item.id}>
                         <TableCell className="font-medium">
                             <Link href={`/timesheets/${item.id}`} className="hover:underline">
                                 {item.timesheetCode}
@@ -269,7 +273,13 @@ export function TimesheetTable({ data }) {
             </Table>
         </div>
         <div className="mt-3">
-            <PaginationControls page={page} pageSize={pageSize} total={total} onPageChange={setPage} onPageSizeChange={setPageSize} />
+            <PaginationControls
+                page={page}
+                pageSize={pageSize}
+                total={total}
+                onPageChange={(nextPage) => goToPage(nextPage)}
+                onPageSizeChange={(nextPageSize) => goToPage(1, nextPageSize)}
+            />
         </div>
 
         <AlertDialog open={!!deleteId} onOpenChange={(open) => !open && setDeleteId(null)}>

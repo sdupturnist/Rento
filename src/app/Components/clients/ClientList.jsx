@@ -1,6 +1,6 @@
 "use client";
 import { truncateString } from "@/app/lib/utils";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { Eye, Edit, Trash2, Search, Filter } from "lucide-react";
 import { Button } from "@/app/Components/ui/button";
@@ -12,11 +12,12 @@ import { toast } from "sonner";
 import { Badge } from "@/app/Components/ui/badge";
 import { usePermissions } from "@/app/Components/auth/PermissionsProvider";
 import { PaginationControls } from "@/app/Components/common/PaginationControls";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 
 export function ClientList({ onEdit }) {
     const queryClient = useQueryClient();
     const [search, setSearch] = useState("");
+    const [debouncedSearch, setDebouncedSearch] = useState("");
     const [clientToDelete, setClientToDelete] = useState(null);
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(10);
@@ -25,31 +26,38 @@ export function ClientList({ onEdit }) {
     const canEdit = can("Customers", "Edit");
     const canDelete = can("Customers", "Delete");
 
-    const { data: clients = [], isLoading: loading } = useQuery({
-        queryKey: ["clients"],
+    useEffect(() => {
+        const t = setTimeout(() => { setDebouncedSearch(search); setPage(1); }, 300);
+        return () => clearTimeout(t);
+    }, [search]);
+
+    const { data: result = { data: [], total: 0 }, isLoading: loading } = useQuery({
+        queryKey: ["clients-list", page, pageSize, debouncedSearch],
         queryFn: async () => {
-            const res = await fetch("/api/clients");
+            const params = new URLSearchParams({ page, perPage: pageSize });
+            if (debouncedSearch) params.set("search", debouncedSearch);
+            const res = await fetch(`/api/clients?${params}`);
             const data = await res.json();
             if (!res.ok) throw new Error(data?.message || "Failed to load customers");
-            return Array.isArray(data) ? data : [];
+            return data;
         },
         enabled: !permsLoading && canView,
         staleTime: 30 * 1000,
+        placeholderData: keepPreviousData,
     });
+    const clients = result.data || [];
+    const total = result.total || 0;
 
     const { mutate: deleteClient } = useMutation({
         mutationFn: async (id) => {
             const res = await fetch(`/api/clients/${id}`, { method: "DELETE" });
             const data = await res.json();
             if (!res.ok) throw new Error(data.message || "Failed to delete customer");
-            return { ...data, id };
+            return data;
         },
-        onSuccess: (data, deletedId) => {
-            queryClient.setQueryData(["clients"], (current = []) =>
-                Array.isArray(current) ? current.filter((client) => client.id !== deletedId) : []
-            );
+        onSuccess: (data) => {
             toast.success(data.message || "Customer deleted successfully");
-            queryClient.invalidateQueries({ queryKey: ["clients"] });
+            queryClient.invalidateQueries({ queryKey: ["clients-list"] });
         },
         onError: (error) => {
             toast.error(error.message);
@@ -71,24 +79,6 @@ export function ClientList({ onEdit }) {
     if (!canView) {
         return <div className="p-6 text-center text-muted-foreground">You do not have permission to view customers.</div>;
     }
-
-    const filteredClients = clients.filter((client) => {
-        const term = search.trim().toLowerCase();
-        if (!term) return true;
-
-        return [
-            client.customerCode,
-            client.companyName,
-            client.email,
-            client.phone,
-            client.status,
-            client.contacts?.[0]?.name,
-        ].some((value) => String(value || "").toLowerCase().includes(term));
-    });
-
-    const total = filteredClients.length;
-    const start = (page - 1) * pageSize;
-    const paginated = filteredClients.slice(start, start + pageSize);
 
     return (<>
             <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
@@ -129,9 +119,9 @@ export function ClientList({ onEdit }) {
                     <div className="block md:hidden space-y-3">
                         {loading ? (
                             <div className="py-12 text-center text-muted-foreground text-sm">Loading...</div>
-                        ) : filteredClients.length === 0 ? (
+                        ) : clients.length === 0 ? (
                             <div className="py-12 text-center text-muted-foreground text-sm">No customers found.</div>
-                        ) : paginated.map((client) => (
+                        ) : clients.map((client) => (
                             <div
                                 key={client.id}
                                 className="rounded-xl border border-slate-200/60 dark:border-slate-800/60 bg-white/70 dark:bg-slate-900/70 p-4 space-y-3 hover:shadow-sm transition-shadow"
@@ -222,11 +212,11 @@ export function ClientList({ onEdit }) {
                                         <TableCell colSpan={8} className="h-24 text-center">
                                             Loading...
                                         </TableCell>
-                                    </TableRow>) : filteredClients.length === 0 ? (<TableRow>
+                                    </TableRow>) : clients.length === 0 ? (<TableRow>
                                         <TableCell colSpan={8} className="h-24 text-center">
                                             No customers found.
                                         </TableCell>
-                                    </TableRow>) : (paginated.map((client) => (<TableRow key={client.id} className="group hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60 transition-colors">
+                                    </TableRow>) : (clients.map((client) => (<TableRow key={client.id} className="group hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60 transition-colors">
                                             <TableCell className="font-medium text-xs text-muted-foreground">{client.customerCode}</TableCell>
                                             <TableCell className="font-medium">
                                                 <Link href={`/customers/${client.id}`} className="hover:underline text-primary" title={client.companyName}>

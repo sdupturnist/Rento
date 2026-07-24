@@ -1,5 +1,5 @@
 "use client";
-import { Fragment, useState } from "react";
+import { Fragment, useState, useEffect } from "react";
 import { Edit, Trash2, Search, Filter, Plus, ChevronDown, ChevronRight, Eye } from "lucide-react";
 import { Button } from "@/app/Components/ui/button";
 import { Input } from "@/app/Components/ui/input";
@@ -12,11 +12,12 @@ import { usePermissions } from "@/app/Components/auth/PermissionsProvider";
 import { PaginationControls } from "@/app/Components/common/PaginationControls";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/app/Components/ui/alert-dialog";
 import { CurrencySymbol } from "@/app/Components/ui/CurrencySymbol";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 
 export function DetourTemplateList({ currencySymbol = "AED" }) {
     const queryClient = useQueryClient();
     const [search, setSearch] = useState("");
+    const [debouncedSearch, setDebouncedSearch] = useState("");
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(10);
     const [templateToDelete, setTemplateToDelete] = useState(null);
@@ -28,17 +29,27 @@ export function DetourTemplateList({ currencySymbol = "AED" }) {
     const canEdit = can("Detour Services", "Edit");
     const canDelete = can("Detour Services", "Delete");
 
-    const { data: templates = [], isLoading } = useQuery({
-        queryKey: ["detour-templates"],
+    useEffect(() => {
+        const t = setTimeout(() => { setDebouncedSearch(search); setPage(1); }, 300);
+        return () => clearTimeout(t);
+    }, [search]);
+
+    const { data: result = { data: [], total: 0 }, isLoading } = useQuery({
+        queryKey: ["detour-templates-list", page, pageSize, debouncedSearch],
         queryFn: async () => {
-            const res = await fetch("/api/detour-templates", { cache: "no-store" });
+            const params = new URLSearchParams({ page, perPage: pageSize });
+            if (debouncedSearch) params.set("search", debouncedSearch);
+            const res = await fetch(`/api/detour-templates?${params}`, { cache: "no-store" });
             if (!res.ok) throw new Error("Failed to load detour templates");
             return res.json();
         },
         enabled: !permsLoading && canView,
         staleTime: 0,
         refetchOnMount: "always",
+        placeholderData: keepPreviousData,
     });
+    const paginated = result.data || [];
+    const total = result.total || 0;
 
     const { mutate: deleteTemplate } = useMutation({
         mutationFn: async (id) => {
@@ -49,7 +60,7 @@ export function DetourTemplateList({ currencySymbol = "AED" }) {
         },
         onSuccess: (data) => {
             toast.success(data.message);
-            queryClient.invalidateQueries({ queryKey: ["detour-templates"] });
+            queryClient.invalidateQueries({ queryKey: ["detour-templates-list"] });
         },
         onError: (error) => toast.error(error.message),
         onSettled: () => setTemplateToDelete(null),
@@ -62,14 +73,6 @@ export function DetourTemplateList({ currencySymbol = "AED" }) {
         return <div className="p-6 text-center text-muted-foreground">You do not have permission to view detour templates.</div>;
     }
 
-    const filtered = templates.filter((t) => {
-        const term = search.trim().toLowerCase();
-        if (!term) return true;
-        return [t.templateCode, t.name, t.status].some((v) => String(v || "").toLowerCase().includes(term));
-    });
-
-    const total = filtered.length;
-    const paginated = filtered.slice((page - 1) * pageSize, page * pageSize);
 
     return (
         <>

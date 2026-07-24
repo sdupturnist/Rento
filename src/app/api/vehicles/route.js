@@ -61,7 +61,7 @@ export async function GET(req) {
 
         const { searchParams } = new URL(req.url);
         const page = parseInt(searchParams.get("page") || "0");
-        const perPage = Math.min(parseInt(searchParams.get("perPage") || "25"), 100);
+        const perPage = Math.min(Math.max(parseInt(searchParams.get("perPage") || "25") || 25, 1), 100);
         const search = (searchParams.get("search") || "").trim();
 
         const joins = `
@@ -71,7 +71,12 @@ export async function GET(req) {
             LEFT JOIN \`vehicle_models\` m ON v.modelId = m.id
             LEFT JOIN \`registration_authorities\` ra ON v.registrationAuthorityId = ra.id
         `;
-        const selectCols = `v.*, vt.name as vehicleType_name, vt.id as vehicleType_id,
+        // Explicit column list, not v.* — this endpoint backs both the full vehicle list table and
+        // several dropdown/report consumers (AssignmentForm, ReplaceVehicleModal, ExpenseForm,
+        // vehicle-utilization/maintenance report filters) that only ever read these fields, never
+        // the wider vehicles table (30 columns incl. 7 thirdParty*/rent/capacity/remarks fields).
+        const selectCols = `v.id, v.vehicleCode, v.regNo, v.status, v.ownership, v.registrationExpiry,
+            vt.name as vehicleType_name, vt.id as vehicleType_id,
             b.name as brand_name, b.id as brand_id,
             m.name as model_name, m.id as model_id,
             ra.name as registrationAuthority_name, ra.id as registrationAuthority_id`;

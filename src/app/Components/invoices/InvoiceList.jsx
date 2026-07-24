@@ -15,11 +15,12 @@ import { PaginationControls } from "@/app/Components/common/PaginationControls";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, } from "@/app/Components/ui/alert-dialog";
 import { CurrencySymbol } from "@/app/Components/ui/CurrencySymbol";
 import { useSettings } from "@/app/Components/providers/SettingsProvider";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 
 export function InvoiceList() {
     const queryClient = useQueryClient();
     const [searchTerm, setSearchTerm] = useState("");
+    const [debouncedSearch, setDebouncedSearch] = useState("");
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(10);
     const { can, loading: permsLoading } = usePermissions();
@@ -28,26 +29,36 @@ export function InvoiceList() {
     const canEdit = can("Invoices", "Edit");
     const canDelete = can("Invoices", "Delete");
 
+    useEffect(() => {
+        const t = setTimeout(() => { setDebouncedSearch(searchTerm); setPage(1); }, 300);
+        return () => clearTimeout(t);
+    }, [searchTerm]);
+
     // Refetch when tab regains focus (catches navigating back from create/detail pages)
     useEffect(() => {
         const handleFocus = () => {
-            queryClient.invalidateQueries({ queryKey: ["invoices"], refetchType: "all" });
+            queryClient.invalidateQueries({ queryKey: ["invoices-list"], refetchType: "all" });
         };
         window.addEventListener("focus", handleFocus);
         return () => window.removeEventListener("focus", handleFocus);
     }, [queryClient]);
 
-    const { data: invoices = [], isLoading: loading } = useQuery({
-        queryKey: ["invoices"],
+    const { data: result = { data: [], total: 0 }, isLoading: loading } = useQuery({
+        queryKey: ["invoices-list", page, pageSize, debouncedSearch],
         queryFn: async () => {
-            const response = await fetch("/api/invoices");
+            const params = new URLSearchParams({ page, perPage: pageSize });
+            if (debouncedSearch) params.set("search", debouncedSearch);
+            const response = await fetch(`/api/invoices?${params}`);
             if (!response.ok) throw new Error("Failed to load invoices");
             return response.json();
         },
         enabled: !permsLoading && canView,
         staleTime: 0,
         refetchOnWindowFocus: true,
+        placeholderData: keepPreviousData,
     });
+    const invoices = result.data || [];
+    const total = result.total || 0;
 
     const [invoiceToDelete, setInvoiceToDelete] = useState(null);
 
@@ -58,13 +69,9 @@ export function InvoiceList() {
             if (!response.ok) throw new Error(data.error || "Failed to delete invoice");
             return data;
         },
-        // second arg is the original `variables` (the id passed to mutate)
-        onSuccess: (_, deletedId) => {
-            queryClient.setQueryData(["invoices"], (current = []) =>
-                Array.isArray(current) ? current.filter((invoice) => invoice.id !== deletedId) : []
-            );
+        onSuccess: () => {
             toast.success("Invoice deleted successfully. Linked timesheet unlocked.");
-            queryClient.invalidateQueries({ queryKey: ["invoices"], refetchType: "all" });
+            queryClient.invalidateQueries({ queryKey: ["invoices-list"], refetchType: "all" });
             queryClient.invalidateQueries({ queryKey: ["timesheets"], refetchType: "all" });
             queryClient.invalidateQueries({ queryKey: ["uninvoiced-timesheets"], refetchType: "all" });
         },
@@ -80,15 +87,6 @@ export function InvoiceList() {
         if (!invoiceToDelete) return;
         deleteInvoice(invoiceToDelete);
     };
-
-    const filteredInvoices = invoices.filter(inv =>
-        inv.invoiceNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (inv.customer?.companyName || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (inv.project?.name || "").toLowerCase().includes(searchTerm.toLowerCase())
-    );
-    const total = filteredInvoices.length;
-    const start = (page - 1) * pageSize;
-    const paginated = filteredInvoices.slice(start, start + pageSize);
 
     if (permsLoading)
         return <div>Loading permissions...</div>;
@@ -115,12 +113,12 @@ export function InvoiceList() {
             <CardContent>
                 {/* ── Mobile View (< md) ── */}
                 <div className="block md:hidden space-y-3">
-                    {filteredInvoices.length === 0 ? (
+                    {invoices.length === 0 ? (
                         <div className="py-12 text-center text-muted-foreground text-sm bg-white/50 dark:bg-slate-900/50 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
                             No invoices found.
                         </div>
                     ) : (
-                        paginated.map((invoice) => (
+                        invoices.map((invoice) => (
                             <div
                                 key={invoice.id}
                                 className="rounded-xl border border-slate-200/60 dark:border-slate-800/60 bg-white/70 dark:bg-slate-900/70 p-4 space-y-3 hover:shadow-sm transition-shadow"
@@ -235,11 +233,11 @@ export function InvoiceList() {
                             </TableRow>
                         </TableHeader>
                         <TableBody>
-                            {filteredInvoices.length === 0 ? (<TableRow>
+                            {invoices.length === 0 ? (<TableRow>
                                     <TableCell colSpan={9} className="text-center py-8 text-muted-foreground">
                                         No invoices found.
                                     </TableCell>
-                                </TableRow>) : (paginated.map((invoice) => (<TableRow key={invoice.id} className="group hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60 transition-colors">
+                                </TableRow>) : (invoices.map((invoice) => (<TableRow key={invoice.id} className="group hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60 transition-colors">
                                         <TableCell className="font-medium">
                                             <div className="flex items-center gap-1.5">
                                                 {invoice.invoiceNumber}

@@ -34,6 +34,9 @@ export async function GET(request) {
     const { searchParams } = new URL(request.url);
     const customerId = searchParams.get("customerId");
     const hasActiveAssignments = searchParams.get("hasActiveAssignments") === "true";
+    const page = parseInt(searchParams.get("page") || "0");
+    const perPage = Math.min(Math.max(parseInt(searchParams.get("perPage") || "25") || 25, 1), 100);
+    const search = (searchParams.get("search") || "").trim();
 
     let sql = `
         SELECT p.*, c.companyName as customer_companyName
@@ -52,8 +55,21 @@ export async function GET(request) {
             SELECT 1 FROM \`assignments\` a WHERE a.projectId = p.id AND a.status IN ('ACTIVE', 'COMPLETED')
         )`);
     }
+    if (search) {
+        conditions.push("(p.name LIKE ? OR p.projectCode LIKE ? OR c.companyName LIKE ?)");
+        const s = `%${search}%`;
+        params.push(s, s, s);
+    }
     if (conditions.length > 0) sql += " WHERE " + conditions.join(" AND ");
     sql += " ORDER BY p.createdAt DESC, p.id DESC";
+
+    let total = null;
+    if (page > 0) {
+        const [[countRow]] = await dbTenant(`SELECT COUNT(*) as total FROM (${sql}) as counted`, params);
+        total = Number(countRow.total);
+        const offset = (page - 1) * perPage;
+        sql += ` LIMIT ${perPage} OFFSET ${offset}`;
+    }
 
     const [projects] = await dbTenant(sql, params);
 
@@ -62,6 +78,9 @@ export async function GET(request) {
         customer: { companyName: p.customer_companyName },
     }));
 
+    if (page > 0) {
+        return NextResponse.json({ data: result, total, page, perPage });
+    }
     return NextResponse.json(result);
 }
 

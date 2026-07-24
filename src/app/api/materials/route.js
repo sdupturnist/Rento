@@ -23,7 +23,7 @@ export async function GET(req) {
 
         const { searchParams } = new URL(req.url);
         const page = parseInt(searchParams.get("page") || "0");
-        const perPage = Math.min(parseInt(searchParams.get("perPage") || "25"), 100);
+        const perPage = Math.min(Math.max(parseInt(searchParams.get("perPage") || "25") || 25, 1), 100);
         const search = (searchParams.get("search") || "").trim();
 
         const whereClauses = [];

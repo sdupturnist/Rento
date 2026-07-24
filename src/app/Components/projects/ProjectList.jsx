@@ -13,11 +13,12 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { usePermissions } from "@/app/Components/auth/PermissionsProvider";
 import { PaginationControls } from "@/app/Components/common/PaginationControls";
 import { StatusBadge } from "@/app/Components/common/StatusBadge";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 
 export function ProjectList({ onEdit }) {
     const queryClient = useQueryClient();
     const [search, setSearch] = useState("");
+    const [debouncedSearch, setDebouncedSearch] = useState("");
     const [deleteId, setDeleteId] = useState(null);
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(10);
@@ -26,31 +27,38 @@ export function ProjectList({ onEdit }) {
     const canEdit = can("Projects", "Edit");
     const canDelete = can("Projects", "Delete");
 
-    const { data: projects = [], isLoading: loading } = useQuery({
-        queryKey: ["projects"],
+    useEffect(() => {
+        const t = setTimeout(() => { setDebouncedSearch(search); setPage(1); }, 300);
+        return () => clearTimeout(t);
+    }, [search]);
+
+    const { data: result = { data: [], total: 0 }, isLoading: loading } = useQuery({
+        queryKey: ["projects-list", page, pageSize, debouncedSearch],
         queryFn: async () => {
-            const res = await fetch("/api/projects");
+            const params = new URLSearchParams({ page, perPage: pageSize });
+            if (debouncedSearch) params.set("search", debouncedSearch);
+            const res = await fetch(`/api/projects?${params}`);
             const data = await res.json();
             if (!res.ok) throw new Error(data?.message || "Failed to load projects");
-            return Array.isArray(data) ? data : [];
+            return data;
         },
         enabled: !permsLoading && canView,
         staleTime: 30 * 1000,
+        placeholderData: keepPreviousData,
     });
+    const projects = result.data || [];
+    const total = result.total || 0;
 
     const { mutate: deleteProject, isLoading: isDeleting } = useMutation({
         mutationFn: async (id) => {
             const res = await fetch(`/api/projects/${id}`, { method: "DELETE" });
             const data = await res.json();
             if (!res.ok) throw new Error(data.message || "Error deleting project");
-            return { ...data, id };
+            return data;
         },
-        onSuccess: (data, deletedId) => {
-            queryClient.setQueryData(["projects"], (current = []) =>
-                Array.isArray(current) ? current.filter((project) => project.id !== deletedId) : []
-            );
+        onSuccess: (data) => {
             toast.success(data.message);
-            queryClient.invalidateQueries({ queryKey: ["projects"] });
+            queryClient.invalidateQueries({ queryKey: ["projects-list"] });
         },
         onError: (error) => {
             toast.error(error.message);
@@ -68,12 +76,6 @@ export function ProjectList({ onEdit }) {
         if (!deleteId) return;
         deleteProject(deleteId);
     };
-    const filteredProjects = projects.filter(p => p.name.toLowerCase().includes(search.toLowerCase()) ||
-        p.projectCode?.toLowerCase().includes(search.toLowerCase()) ||
-        p.customer?.companyName.toLowerCase().includes(search.toLowerCase()));
-    const total = filteredProjects.length;
-    const start = (page - 1) * pageSize;
-    const paginated = filteredProjects.slice(start, start + pageSize);
     if (permsLoading) {
         return (<Card className="border-slate-200/60 dark:border-slate-800/60">
                 <CardHeader><CardTitle>Loading permissions...</CardTitle></CardHeader>
@@ -101,9 +103,9 @@ export function ProjectList({ onEdit }) {
                 <div className="block md:hidden space-y-3">
                     {loading ? (
                         <div className="py-12 text-center text-muted-foreground text-sm">Loading...</div>
-                    ) : filteredProjects.length === 0 ? (
+                    ) : projects.length === 0 ? (
                         <div className="py-12 text-center text-muted-foreground text-sm">No projects found.</div>
-                    ) : paginated.map((proj) => (
+                    ) : projects.map((proj) => (
                         <div
                             key={proj.id}
                             className="rounded-xl border border-slate-200/60 dark:border-slate-800/60 bg-white/70 dark:bg-slate-900/70 p-4 space-y-3 hover:shadow-sm transition-shadow"
@@ -181,7 +183,7 @@ export function ProjectList({ onEdit }) {
                             </TableRow>
                         </TableHeader>
                         <TableBody>
-                            {loading ? (<TableRow><TableCell colSpan={7} className="h-24 text-center">Loading...</TableCell></TableRow>) : filteredProjects.length === 0 ? (<TableRow><TableCell colSpan={7} className="h-24 text-center">No projects found.</TableCell></TableRow>) : (paginated.map((proj) => (<TableRow key={proj.id} className="group hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60 transition-colors">
+                            {loading ? (<TableRow><TableCell colSpan={7} className="h-24 text-center">Loading...</TableCell></TableRow>) : projects.length === 0 ? (<TableRow><TableCell colSpan={7} className="h-24 text-center">No projects found.</TableCell></TableRow>) : (projects.map((proj) => (<TableRow key={proj.id} className="group hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60 transition-colors">
                                         <TableCell>
                                             <span className="font-mono text-xs bg-muted px-2 py-1 rounded-md">
                                                 {proj.projectCode || "-"}

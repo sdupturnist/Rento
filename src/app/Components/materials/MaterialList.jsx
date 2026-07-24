@@ -49,6 +49,7 @@ export function MaterialList({ currencySymbol = "AED" }) {
         },
         enabled: !permsLoading && canView,
         staleTime: 30 * 1000,
+        placeholderData: keepPreviousData,
     });
 
     const { mutate: deleteMaterial } = useMutation({

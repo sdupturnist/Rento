@@ -1,19 +1,22 @@
 "use client";
 import { truncateString } from "@/app/lib/utils";
-import { useState } from "react";
-import { Edit, Trash2, LockOpen, ShieldCheck } from "lucide-react";
+import { useState, useEffect } from "react";
+import { Edit, Trash2, LockOpen, ShieldCheck, Search } from "lucide-react";
 import { Button } from "@/app/Components/ui/button";
+import { Input } from "@/app/Components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, } from "@/app/Components/ui/table";
 import { toast } from "sonner";
 import { Badge } from "@/app/Components/ui/badge";
 import { usePermissions } from "@/app/Components/auth/PermissionsProvider";
 import { PaginationControls } from "@/app/Components/common/PaginationControls";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, } from "@/app/Components/ui/alert-dialog";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import Link from "next/link";
 
 export function UserList({ onEdit }) {
     const queryClient = useQueryClient();
+    const [search, setSearch] = useState("");
+    const [debouncedSearch, setDebouncedSearch] = useState("");
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(10);
     const [unlockingUserId, setUnlockingUserId] = useState(null);
@@ -22,16 +25,26 @@ export function UserList({ onEdit }) {
     const canEdit = can("Users & Roles", "Edit");
     const canDelete = can("Users & Roles", "Delete");
 
-    const { data: users = [], isLoading: loading } = useQuery({
-        queryKey: ["users"],
+    useEffect(() => {
+        const t = setTimeout(() => { setDebouncedSearch(search); setPage(1); }, 300);
+        return () => clearTimeout(t);
+    }, [search]);
+
+    const { data: result = { data: [], total: 0 }, isLoading: loading } = useQuery({
+        queryKey: ["users-list", page, pageSize, debouncedSearch],
         queryFn: async () => {
-            const res = await fetch(`/api/users`);
+            const params = new URLSearchParams({ page, perPage: pageSize });
+            if (debouncedSearch) params.set("search", debouncedSearch);
+            const res = await fetch(`/api/users?${params}`);
             if (!res.ok) throw new Error("Failed to fetch users");
             return res.json();
         },
         enabled: !permsLoading && canView,
         staleTime: 30 * 1000,
+        placeholderData: keepPreviousData,
     });
+    const users = result.data || [];
+    const total = result.total || 0;
 
     const [userToDelete, setUserToDelete] = useState(null);
 
@@ -44,7 +57,7 @@ export function UserList({ onEdit }) {
         },
         onSuccess: (data) => {
             toast.success(data.message);
-            queryClient.invalidateQueries({ queryKey: ["users"] });
+            queryClient.invalidateQueries({ queryKey: ["users-list"] });
         },
         onError: (error) => {
             toast.error(error.message);
@@ -63,7 +76,7 @@ export function UserList({ onEdit }) {
         },
         onSuccess: (data) => {
             toast.success(data.message || "User unlocked");
-            queryClient.invalidateQueries({ queryKey: ["users"] });
+            queryClient.invalidateQueries({ queryKey: ["users-list"] });
         },
         onError: (error) => {
             toast.error(error.message);
@@ -89,11 +102,18 @@ export function UserList({ onEdit }) {
     if (!canView) {
         return <div className="p-6 text-center text-muted-foreground">You do not have permission to view users.</div>;
     }
-    const total = users.length;
-    const start = (page - 1) * pageSize;
-    const paginated = users.slice(start, start + pageSize);
-
     return (<div className="rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden bg-white/50 dark:bg-slate-900/50">
+        <div className="p-4 pb-0">
+            <div className="relative max-w-sm">
+                <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+                <Input
+                    placeholder="Search users..."
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    className="pl-9 bg-white/50 dark:bg-slate-900/50 border-slate-200/50 dark:border-slate-800/50 rounded-xl"
+                />
+            </div>
+        </div>
         {/* ── Mobile View (< md) ── */}
         <div className="block md:hidden space-y-3 p-4">
             {loading ? (
@@ -105,7 +125,7 @@ export function UserList({ onEdit }) {
                     No users found.
                 </div>
             ) : (
-                paginated.map((user) => (
+                users.map((user) => (
                     <div
                         key={user.id}
                         className="rounded-xl border border-slate-200/60 dark:border-slate-800/60 bg-white/70 dark:bg-slate-900/70 p-4 space-y-3 hover:shadow-sm transition-shadow"
@@ -203,7 +223,7 @@ export function UserList({ onEdit }) {
                     </TableRow>
                 </TableHeader>
                 <TableBody>
-                    {loading ? (<TableRow><TableCell colSpan={8} className="text-center py-4">Loading...</TableCell></TableRow>) : users.length === 0 ? (<TableRow><TableCell colSpan={8} className="text-center py-4 text-muted-foreground">No users found.</TableCell></TableRow>) : (paginated.map((user) => (<TableRow key={user.id} className="group hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60 transition-colors">
+                    {loading ? (<TableRow><TableCell colSpan={8} className="text-center py-4">Loading...</TableCell></TableRow>) : users.length === 0 ? (<TableRow><TableCell colSpan={8} className="text-center py-4 text-muted-foreground">No users found.</TableCell></TableRow>) : (users.map((user) => (<TableRow key={user.id} className="group hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60 transition-colors">
                         <TableCell className="font-medium">
                             <Link href={`/users/${user.id}/edit`} className="hover:underline text-primary" title={user.name}>
                                 {truncateString(user.name, 20)}

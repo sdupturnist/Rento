@@ -24,8 +24,19 @@ export async function GET(request) {
     }
     try {
         await ensureInvoiceColumns(request);
-        const [invoices] = await dbTenant(`
-            SELECT i.*, 
+
+        const { searchParams } = new URL(request.url);
+        const page = parseInt(searchParams.get("page") || "0");
+        const perPage = Math.min(Math.max(parseInt(searchParams.get("perPage") || "25") || 25, 1), 100);
+        const search = (searchParams.get("search") || "").trim();
+
+        const joins = `
+            FROM \`invoices\` i
+            LEFT JOIN \`customers\` c ON i.customerId = c.id
+            LEFT JOIN \`projects\` p ON i.projectId = p.id
+            LEFT JOIN \`timesheets\` t ON i.timesheetId = t.id
+        `;
+        const selectCols = `i.*,
                    c.companyName as customer_companyName,
                    c.email as customer_email,
                    c.address as customer_address,
@@ -33,13 +44,30 @@ export async function GET(request) {
                    c.phoneCountryCode as customer_phoneCountryCode,
                    c.trn as customer_trn,
                    p.name as project_name,
-                   t.timesheetCode as timesheet_timesheetCode
-            FROM \`invoices\` i
-            LEFT JOIN \`customers\` c ON i.customerId = c.id
-            LEFT JOIN \`projects\` p ON i.projectId = p.id
-            LEFT JOIN \`timesheets\` t ON i.timesheetId = t.id
-            ORDER BY i.createdAt DESC
-        `);
+                   t.timesheetCode as timesheet_timesheetCode`;
+
+        const whereClauses = [];
+        const whereParams = [];
+        if (search) {
+            whereClauses.push("(i.invoiceNumber LIKE ? OR c.companyName LIKE ? OR p.name LIKE ?)");
+            const s = `%${search}%`;
+            whereParams.push(s, s, s);
+        }
+        const whereStr = whereClauses.length ? "WHERE " + whereClauses.join(" AND ") : "";
+
+        let total = null;
+        let limitStr = "";
+        if (page > 0) {
+            const [[countRow]] = await dbTenant(`SELECT COUNT(*) as total ${joins} ${whereStr}`, whereParams);
+            total = Number(countRow.total);
+            const offset = (page - 1) * perPage;
+            limitStr = ` LIMIT ${perPage} OFFSET ${offset}`;
+        }
+
+        const [invoices] = await dbTenant(
+            `SELECT ${selectCols} ${joins} ${whereStr} ORDER BY i.createdAt DESC${limitStr}`,
+            whereParams
+        );
 
         // Format for frontend
         const formatted = invoices.map(i => ({
@@ -56,6 +84,9 @@ export async function GET(request) {
             timesheet: i.timesheet_timesheetCode ? { timesheetCode: i.timesheet_timesheetCode } : null,
         }));
 
+        if (page > 0) {
+            return NextResponse.json({ data: formatted, total, page, perPage });
+        }
         return NextResponse.json(formatted);
     }
     catch (error) {

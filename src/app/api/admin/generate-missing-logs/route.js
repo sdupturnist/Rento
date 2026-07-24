@@ -47,13 +47,25 @@ export async function POST(request) {
         let processedCount = 0;
 
         await withTenantTransaction(async (tx) => {
+            // Batch-fetch every assignment and its blocks up front instead of one SELECT per id
+            // inside the loop — ids.length can be the entire "backfill everything" selection.
+            const idPlaceholders = ids.map(() => "?").join(",");
+            const [allAssignments] = await tx.execute(`SELECT * FROM \`assignments\` WHERE id IN (${idPlaceholders})`, ids);
+            const assignmentById = new Map(allAssignments.map((a) => [a.id, a]));
+
+            const [allBlocks] = await tx.execute(`SELECT * FROM \`assignment_blocks\` WHERE assignmentId IN (${idPlaceholders})`, ids);
+            const blocksByAssignmentId = new Map();
+            for (const b of allBlocks || []) {
+                if (!blocksByAssignmentId.has(b.assignmentId)) blocksByAssignmentId.set(b.assignmentId, []);
+                blocksByAssignmentId.get(b.assignmentId).push(b);
+            }
+
             for (const id of ids) {
-                const [aRows] = await tx.execute("SELECT * FROM `assignments` WHERE id = ?", [id]);
-                const assignment = aRows?.[0];
+                const assignment = assignmentById.get(id);
                 if (!assignment || assignment.status === "DRAFT") continue;
 
-                const [blocks] = await tx.execute("SELECT * FROM `assignment_blocks` WHERE assignmentId = ?", [id]);
-                if (!blocks || blocks.length === 0) continue;
+                const blocks = blocksByAssignmentId.get(id) || [];
+                if (blocks.length === 0) continue;
 
                 processedCount++;
                 let fullDayLimit = globalFullDayHours;

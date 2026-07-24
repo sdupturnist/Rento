@@ -26,6 +26,23 @@ export async function getTimesheets(filters = {}) {
 
     const where = conditions.length ? "WHERE " + conditions.join(" AND ") : "";
 
+    const page = Number(filters.page || 0);
+    const perPage = Math.min(Math.max(Number(filters.perPage) || 25, 1), 100);
+    let total = null;
+    let limitStr = "";
+    if (page > 0) {
+        const [[countRow]] = await dbTenant(`
+            SELECT COUNT(*) as total
+            FROM \`timesheets\` ts
+            LEFT JOIN \`customers\` c ON c.id = ts.customerId
+            LEFT JOIN \`projects\` p ON p.id = ts.projectId
+            ${where}
+        `, params);
+        total = Number(countRow.total);
+        const offset = (page - 1) * perPage;
+        limitStr = ` LIMIT ${perPage} OFFSET ${offset}`;
+    }
+
     const [timesheets] = await dbTenant(`
         SELECT ts.*,
                c.companyName as customer_companyName,
@@ -34,7 +51,7 @@ export async function getTimesheets(filters = {}) {
         LEFT JOIN \`customers\` c ON c.id = ts.customerId
         LEFT JOIN \`projects\` p ON p.id = ts.projectId
         ${where}
-        ORDER BY ts.createdAt DESC
+        ORDER BY ts.createdAt DESC${limitStr}
     `, params);
 
     const tsIds = (timesheets || []).map(ts => ts.id);
@@ -87,6 +104,9 @@ export async function getTimesheets(filters = {}) {
         };
     });
 
+    if (page > 0) {
+        return { data: enriched, total, page, perPage };
+    }
     return enriched;
 }
 

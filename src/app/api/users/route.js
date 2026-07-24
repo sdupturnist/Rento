@@ -32,6 +32,9 @@ export async function GET(request) {
 
         const { searchParams } = new URL(request.url);
         const status = searchParams.get("status");
+        const page = parseInt(searchParams.get("page") || "0");
+        const perPage = Math.min(Math.max(parseInt(searchParams.get("perPage") || "25") || 25, 1), 100);
+        const search = (searchParams.get("search") || "").trim();
 
         let query = `
             SELECT u.id, u.name, u.email, u.phone, u.status, u.lastLogin, u.lockedAt, u.mustChangePassword, u.createdAt, u.avatarUrl,
@@ -46,7 +49,23 @@ export async function GET(request) {
             query += ` AND u.status = ?`;
             params.push(status);
         }
+        if (search) {
+            query += ` AND (u.name LIKE ? OR u.email LIKE ? OR r.name LIKE ?)`;
+            const s = `%${search}%`;
+            params.push(s, s, s);
+        }
+
+        let total = null;
+        if (page > 0) {
+            const [[countRow]] = await dbTenant(`SELECT COUNT(*) as total FROM (${query}) as counted`, params);
+            total = Number(countRow.total);
+        }
+
         query += ` ORDER BY u.createdAt DESC`;
+        if (page > 0) {
+            const offset = (page - 1) * perPage;
+            query += ` LIMIT ${perPage} OFFSET ${offset}`;
+        }
 
         const [users] = await dbTenant(query, params);
 
@@ -75,6 +94,9 @@ export async function GET(request) {
             canUnlock: !!(canUnlockLockedUsers && user.lockedAt && !(primaryContactEmail && user.email?.trim().toLowerCase() === primaryContactEmail)),
         }));
 
+        if (page > 0) {
+            return NextResponse.json({ data: sanitizedUsers, total, page, perPage });
+        }
         return NextResponse.json(sanitizedUsers);
     }
     catch (error) {

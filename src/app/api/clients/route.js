@@ -48,7 +48,10 @@ export async function GET(request) {
         const { searchParams } = new URL(request.url);
         const status = searchParams.get("status");
         const hasActiveAssignments = searchParams.get("hasActiveAssignments") === "true";
- 
+        const page = parseInt(searchParams.get("page") || "0");
+        const perPage = Math.min(Math.max(parseInt(searchParams.get("perPage") || "25") || 25, 1), 100);
+        const search = (searchParams.get("search") || "").trim();
+
         let sql = `
             SELECT c.*,
                    COUNT(DISTINCT p.id) as projectCount
@@ -57,7 +60,7 @@ export async function GET(request) {
         `;
         const params = [];
         const conditions = [];
- 
+
         if (status) {
             conditions.push("c.status = ?");
             params.push(status);
@@ -69,11 +72,30 @@ export async function GET(request) {
                 WHERE ap.customerId = c.id AND a.status IN ('ACTIVE', 'COMPLETED')
             )`);
         }
+        if (search) {
+            conditions.push(`(
+                c.customerCode LIKE ? OR c.companyName LIKE ? OR c.email LIKE ? OR c.phone LIKE ?
+                OR EXISTS (SELECT 1 FROM \`contact_persons\` cp WHERE cp.customerId = c.id AND cp.name LIKE ?)
+            )`);
+            const s = `%${search}%`;
+            params.push(s, s, s, s, s);
+        }
         if (conditions.length > 0) sql += " WHERE " + conditions.join(" AND ");
         sql += " GROUP BY c.id ORDER BY c.createdAt DESC, c.id DESC";
- 
+
+        let total = null;
+        if (page > 0) {
+            const [[countRow]] = await dbTenant(
+                `SELECT COUNT(*) as total FROM (${sql}) as counted`,
+                params
+            );
+            total = Number(countRow.total);
+            const offset = (page - 1) * perPage;
+            sql += ` LIMIT ${perPage} OFFSET ${offset}`;
+        }
+
         const [customers] = await dbTenant(sql, params);
- 
+
         const customerIds = (customers || []).map((c) => c.id);
         const contactsByCustomer = {};
         if (customerIds.length > 0) {
@@ -84,13 +106,16 @@ export async function GET(request) {
                 contactsByCustomer[contact.customerId].push(contact);
             }
         }
- 
+
         const enriched = (customers || []).map((cust) => ({
             ...cust,
             contacts: contactsByCustomer[cust.id] || [],
             _count: { projects: Number(cust.projectCount) },
         }));
- 
+
+        if (page > 0) {
+            return NextResponse.json({ data: enriched, total, page, perPage });
+        }
         return NextResponse.json(enriched);
     } catch (error) {
         console.error("Error fetching customers:", error);

@@ -14,6 +14,9 @@ export async function GET(request) {
         const projectId = searchParams.get("projectId");
         const status = searchParams.get("status");
         const uninvoiced = searchParams.get("uninvoiced") === "true";
+        const page = parseInt(searchParams.get("page") || "0");
+        const perPage = searchParams.get("perPage");
+        const search = searchParams.get("search");
         const filters = {};
         if (customerId)
             filters.customerId = parseInt(customerId);
@@ -23,6 +26,12 @@ export async function GET(request) {
             filters.status = status.includes(",") ? status.split(",") : status;
         if (uninvoiced)
             filters.uninvoiced = true;
+        if (search)
+            filters.search = search;
+        if (page > 0) {
+            filters.page = page;
+            filters.perPage = perPage ? parseInt(perPage) : 25;
+        }
         const enrichedTimesheets = await getTimesheets(filters);
         return NextResponse.json(enrichedTimesheets);
     }
