@@ -42,7 +42,7 @@ function generateDateSet(startDate, endDate, includeWeekends, weekendNumbers) {
             const dd = String(cur.getDate()).padStart(2, '0');
             set.add(`${yyyy}-${mm}-${dd}`);
         }
-        cur.setDate(cur.getDate() + 1);
+        cur = new Date(cur.getFullYear(), cur.getMonth(), cur.getDate() + 1);
     }
     return set;
 }
@@ -85,7 +85,7 @@ function generateShiftTouchedDateSet(startDate, endDate, shiftStartTime, shiftDu
                 set.add(toLocalDateStr(next));
             }
         }
-        cur.setDate(cur.getDate() + 1);
+        cur = new Date(cur.getFullYear(), cur.getMonth(), cur.getDate() + 1);
     }
     return set;
 }

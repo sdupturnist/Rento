@@ -9,6 +9,7 @@ usermanual_all/
 node_modules/
 .next/
 docs/
+.scannerwork/
 
 # Files
 .DS_Store

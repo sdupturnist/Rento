@@ -1,5 +1,5 @@
 import fs from "fs/promises";
-import { createReadStream, createWriteStream } from "fs";
+import { createReadStream, createWriteStream, existsSync } from "fs";
 import path from "path";
 import { spawn } from "child_process";
 
@@ -11,6 +11,38 @@ export function assertSafeDbName(name) {
 
 function escapeCnfValue(value) {
     return String(value || "").replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+}
+
+// Don't let the OS resolve "mysqldump"/"mysql" by searching PATH — a writable or
+// attacker-controlled directory earlier in PATH could shadow the real binary with a malicious
+// one. Resolve to an absolute path within a fixed set of trusted directories instead.
+const TRUSTED_BIN_DIRS = (process.platform === "win32"
+    ? [
+        process.env.MYSQL_BIN_DIR,
+        "C:\\Program Files\\MySQL\\MySQL Server 8.0\\bin",
+        "C:\\Program Files\\MySQL\\MySQL Server 5.7\\bin",
+    ]
+    : [
+        process.env.MYSQL_BIN_DIR,
+        "/usr/local/bin",
+        "/usr/bin",
+        "/bin",
+        "/usr/local/mysql/bin",
+        "/opt/homebrew/bin",
+        "/opt/homebrew/opt/mysql-client/bin",
+    ]
+).filter(Boolean);
+
+function resolveTrustedBinary(name) {
+    const fileName = process.platform === "win32" ? `${name}.exe` : name;
+    for (const dir of TRUSTED_BIN_DIRS) {
+        const candidate = path.join(dir, fileName);
+        if (existsSync(candidate)) return candidate;
+    }
+    throw new Error(
+        `Could not locate "${name}" in trusted directories (${TRUSTED_BIN_DIRS.join(", ")}). ` +
+        `Set MYSQL_BIN_DIR to the directory containing the MySQL client tools.`
+    );
 }
 
 export async function writeMysqlDefaultsFile(tempDir, config) {
@@ -46,7 +78,7 @@ function waitForChild(child, commandName) {
 
 export async function dumpMysqlDatabaseToFile({ defaultsFile, dbName, outputFile }) {
     assertSafeDbName(dbName);
-    const child = spawn("mysqldump", [
+    const child = spawn(resolveTrustedBinary("mysqldump"), [
         `--defaults-extra-file=${defaultsFile}`,
         "--single-transaction",
         "--quick",
@@ -69,7 +101,7 @@ export async function dumpMysqlDatabaseToFile({ defaultsFile, dbName, outputFile
 
 export async function importMysqlDatabaseFromFile({ defaultsFile, dbName, inputFile }) {
     assertSafeDbName(dbName);
-    const child = spawn("mysql", [
+    const child = spawn(resolveTrustedBinary("mysql"), [
         `--defaults-extra-file=${defaultsFile}`,
         dbName,
     ], {

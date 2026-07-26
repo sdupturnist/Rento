@@ -53,7 +53,7 @@ export async function GET(request, props) {
                   AND ab.startDate <= ? AND ab.endDate >= ?
             `, [timesheet.periodEnd, timesheet.periodStart]);
             const candidates = [dtlRow?.latestUpdate, blockRow?.latestUpdate].filter(Boolean);
-            latestUpdate = candidates.length ? candidates.reduce((a, b) => new Date(a) > new Date(b) ? a : b) : null;
+            latestUpdate = candidates.reduce((latest, c) => (!latest || new Date(c) > new Date(latest)) ? c : latest, null);
         } else {
             const [[dtlRow]] = await dbTenant(`
                 SELECT MAX(updatedAt) as latestUpdate FROM \`daily_time_logs\`
@@ -68,7 +68,7 @@ export async function GET(request, props) {
                   AND ab.startDate <= ? AND ab.endDate >= ?
             `, [timesheet.customerId, timesheet.projectId || null, timesheet.projectId || null, timesheet.periodEnd, timesheet.periodStart]);
             const candidates = [dtlRow?.latestUpdate, blockRow?.latestUpdate].filter(Boolean);
-            latestUpdate = candidates.length ? candidates.reduce((a, b) => new Date(a) > new Date(b) ? a : b) : null;
+            latestUpdate = candidates.reduce((latest, c) => (!latest || new Date(c) > new Date(latest)) ? c : latest, null);
         }
 
         const isOutdated = latestUpdate && new Date(latestUpdate) > new Date(timesheet.generatedAt);

@@ -1,3 +1,5 @@
+import { randomInt } from "crypto";
+
 const WINDOW_MS = 60 * 1000; // 1 minute
 const MAX_ATTEMPTS = 10; // per window
 // In-memory store per Node.js instance; for distributed environments replace with Redis.
@@ -6,7 +8,7 @@ const buckets = new Map();
 // Bounds the Map's growth: without this, every distinct key ever seen (e.g. one per attempted
 // email) stays in memory forever, since nothing ever deletes an expired entry. Sweeping a
 // fraction of the time keeps this cheap while still bounding worst-case memory.
-const SWEEP_PROBABILITY = 0.02;
+const SWEEP_DENOMINATOR = 50; // ~2% of calls trigger a sweep
 function sweepExpired() {
     const now = Date.now();
     for (const [key, bucket] of buckets) {
@@ -25,7 +27,7 @@ function getBucket(key) {
     return fresh;
 }
 export async function checkRateLimit(key) {
-    if (Math.random() < SWEEP_PROBABILITY) sweepExpired();
+    if (randomInt(0, SWEEP_DENOMINATOR) === 0) sweepExpired();
     const bucket = getBucket(key);
     bucket.count += 1;
     const remaining = MAX_ATTEMPTS - bucket.count;

@@ -417,9 +417,11 @@ export function TimeLogList() {
                                                     </Button>
                                                 </div>
                                             ) : (
-                                                <div
-                                                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded cursor-pointer ${
-                                                        canEditThisLog ? "hover:bg-slate-200/80 dark:hover:bg-slate-800" : ""
+                                                <button
+                                                    type="button"
+                                                    disabled={!canEditThisLog}
+                                                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded appearance-none bg-transparent border-0 text-left ${
+                                                        canEditThisLog ? "cursor-pointer hover:bg-slate-200/80 dark:hover:bg-slate-800" : "cursor-default"
                                                     }`}
                                                     onClick={canEditThisLog ? () => startEditing(log) : undefined}
                                                 >
@@ -427,7 +429,7 @@ export function TimeLogList() {
                                                         {isQtyBased ? (log.quantity ?? "—") : (log.workedHours || 0).toFixed(2)}
                                                     </span>
                                                     {canEditThisLog && <Pencil className="h-3 w-3 text-muted-foreground/50"/>}
-                                                </div>
+                                                </button>
                                             )}
                                         </div>
                                     </div>
@@ -587,15 +589,27 @@ export function TimeLogList() {
                                                     </div>
                                                 </div>
                                             ) : isQtyBased ? (
-                                                <div className={`w-full h-full flex items-center justify-center transition-colors ${canEditThisLog ? "cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800" : "cursor-default"}`} onClick={canEditThisLog ? () => startEditing(log) : undefined} title={canEditThisLog ? "Click to edit quantity" : undefined}>
+                                                <button
+                                                    type="button"
+                                                    disabled={!canEditThisLog}
+                                                    className={`w-full h-full flex items-center justify-center transition-colors appearance-none bg-transparent border-0 ${canEditThisLog ? "cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800" : "cursor-default"}`}
+                                                    onClick={canEditThisLog ? () => startEditing(log) : undefined}
+                                                    title={canEditThisLog ? "Click to edit quantity" : undefined}
+                                                >
                                                     <span className="font-medium text-muted-foreground">{log.quantity ?? "—"}</span>
                                                     {canEditThisLog && <Pencil className="h-3 w-3 ml-2 text-muted-foreground/40"/>}
-                                                </div>
+                                                </button>
                                             ) : (
-                                                <div className={`w-full h-full flex items-center justify-center transition-colors ${canEditThisLog ? "cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800" : "cursor-default"}`} onClick={canEditThisLog ? () => startEditing(log) : undefined} title={canEditThisLog ? "Click to edit hours" : undefined}>
+                                                <button
+                                                    type="button"
+                                                    disabled={!canEditThisLog}
+                                                    className={`w-full h-full flex items-center justify-center transition-colors appearance-none bg-transparent border-0 ${canEditThisLog ? "cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800" : "cursor-default"}`}
+                                                    onClick={canEditThisLog ? () => startEditing(log) : undefined}
+                                                    title={canEditThisLog ? "Click to edit hours" : undefined}
+                                                >
                                                     <span className="font-medium">{(log.workedHours || 0).toFixed(2)}</span>
                                                     {canEditThisLog && <Pencil className="h-3 w-3 ml-2 text-muted-foreground/40"/>}
-                                                </div>
+                                                </button>
                                             )}
                                         </TableCell>
                                         <TableCell className="text-center">

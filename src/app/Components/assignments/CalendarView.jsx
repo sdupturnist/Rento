@@ -154,9 +154,10 @@ export function CalendarView({ permissions }) {
                                 return (
                                     <Tooltip key={day.toISOString()}>
                                         <TooltipTrigger asChild>
-                                            <div
+                                            <button
+                                                type="button"
                                                 className={cn(
-                                                    "group/cell flex flex-col border-b border-r p-1.5 min-h-[100px] cursor-pointer transition-colors relative",
+                                                    "group/cell flex flex-col border-b border-r p-1.5 min-h-[100px] w-full h-full cursor-pointer transition-colors relative text-left appearance-none",
                                                     !isCurrentMonth && "bg-muted/10 text-muted-foreground",
                                                     isWeekend && isCurrentMonth && !isDayToday && "bg-orange-50/30 dark:bg-orange-900/10",
                                                     isDayToday && "bg-blue-50/50 dark:bg-blue-900/10",
@@ -198,7 +199,7 @@ export function CalendarView({ permissions }) {
                                                         {maintenanceCount > 0 && <span className="text-orange-600">🔧 {maintenanceCount}</span>}
                                                     </div>
                                                 )}
-                                            </div>
+                                            </button>
                                         </TooltipTrigger>
 
                                         {hasActivity && (

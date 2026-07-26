@@ -1,6 +1,6 @@
 import crypto from "crypto";
 
-const IV_LENGTH = 16; // For AES, this is always 16
+const IV_LENGTH = 12; // GCM's recommended nonce length
 
 // Reads ENCRYPTION_KEY lazily (at call time, not module load) and refuses to fall back to a
 // freshly-generated key — a random per-process key would make every existing ciphertext
@@ -16,20 +16,21 @@ function getEncryptionKey() {
 
 export function encrypt(text) {
     if (!text) return null;
-    let iv = crypto.randomBytes(IV_LENGTH);
-    let cipher = crypto.createCipheriv("aes-256-cbc", getEncryptionKey(), iv);
-    let encrypted = cipher.update(text);
-    encrypted = Buffer.concat([encrypted, cipher.final()]);
-    return iv.toString("hex") + ":" + encrypted.toString("hex");
+    const iv = crypto.randomBytes(IV_LENGTH);
+    const cipher = crypto.createCipheriv("aes-256-gcm", getEncryptionKey(), iv);
+    const encrypted = Buffer.concat([cipher.update(text, "utf8"), cipher.final()]);
+    const authTag = cipher.getAuthTag();
+    return iv.toString("hex") + ":" + authTag.toString("hex") + ":" + encrypted.toString("hex");
 }
 
 export function decrypt(text) {
     if (!text) return null;
-    let textParts = text.split(":");
-    let iv = Buffer.from(textParts.shift(), "hex");
-    let encryptedText = Buffer.from(textParts.join(":"), "hex");
-    let decipher = crypto.createDecipheriv("aes-256-cbc", getEncryptionKey(), iv);
-    let decrypted = decipher.update(encryptedText);
-    decrypted = Buffer.concat([decrypted, decipher.final()]);
-    return decrypted.toString();
+    const [ivHex, authTagHex, encryptedHex] = text.split(":");
+    const iv = Buffer.from(ivHex, "hex");
+    const authTag = Buffer.from(authTagHex, "hex");
+    const encryptedText = Buffer.from(encryptedHex, "hex");
+    const decipher = crypto.createDecipheriv("aes-256-gcm", getEncryptionKey(), iv);
+    decipher.setAuthTag(authTag);
+    const decrypted = Buffer.concat([decipher.update(encryptedText), decipher.final()]);
+    return decrypted.toString("utf8");
 }

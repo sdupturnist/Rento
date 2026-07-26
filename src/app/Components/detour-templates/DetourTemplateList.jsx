@@ -120,7 +120,11 @@ export function DetourTemplateList({ currencySymbol = "AED" }) {
                                 >
                                     {/* Header row */}
                                     <div className="flex items-start justify-between gap-2">
-                                        <div className="min-w-0" onClick={() => setExpandedRow(isExpanded ? null : t.id)}>
+                                        <button
+                                            type="button"
+                                            className="min-w-0 text-left appearance-none bg-transparent border-0 p-0 m-0 cursor-pointer"
+                                            onClick={() => setExpandedRow(isExpanded ? null : t.id)}
+                                        >
                                             <div className="font-semibold text-slate-900 dark:text-slate-100 text-sm flex items-center gap-1.5 cursor-pointer">
                                                 {t.requirements?.length > 0 && (
                                                     isExpanded ? <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" /> : <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
@@ -130,7 +134,7 @@ export function DetourTemplateList({ currencySymbol = "AED" }) {
                                             <div className="text-xs text-muted-foreground mt-0.5 font-mono pl-5">
                                                 {t.templateCode || `TMPL-${t.id}`}
                                             </div>
-                                        </div>
+                                        </button>
                                         <Badge variant={t.status === "ACTIVE" ? "default" : "secondary"}
                                             className={t.status === "ACTIVE" ? "bg-green-600 hover:bg-green-700" : ""}>
                                             {t.status}

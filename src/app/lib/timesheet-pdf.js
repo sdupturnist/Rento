@@ -163,7 +163,7 @@ export function buildDetailedRows(lines) {
         }
     }
 
-    for (const line of remainingLines) {
+    for (const [index, line] of remainingLines.entries()) {
         const dVal = new Date(line.date);
         const dateStr = !isNaN(dVal.getTime())
             ? `${dVal.getFullYear()}-${String(dVal.getMonth() + 1).padStart(2, '0')}-${String(dVal.getDate()).padStart(2, '0')}`
@@ -186,7 +186,7 @@ export function buildDetailedRows(lines) {
                 continue;
             }
         }
-        const uniqueKey = `OTHER-${line.id || Math.random()}`;
+        const uniqueKey = `OTHER-${line.id ?? index}`;
         detailedMap.set(uniqueKey, { ...line, _dateLabel: formatPDFDate(dVal, "dd MMM"), _shiftLabel: extractShiftLabel(line.resourceNameSnapshot) });
     }
 

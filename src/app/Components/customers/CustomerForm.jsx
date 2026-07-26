@@ -492,7 +492,10 @@ export function CustomerForm({ initialData }) {
 
                 <FormCard title="Documents (Optional)" description="Upload related documents (Contracts, IDs, etc)." icon={FileText}>
                     <div className="space-y-4">
-                        {docFields.map((field, index) => (
+                        {docFields.map((field, index) => {
+                            const rawDocUrl = form.watch(`documents.${index}.url`);
+                            const docUrl = typeof rawDocUrl === "string" ? rawDocUrl : "";
+                            return (
                             <div key={field.id} className="border p-4 rounded-lg bg-slate-50/50 dark:bg-slate-900/30 space-y-4">
                                 {/* Row 1: Document name + delete button */}
                                 <div className="flex items-start gap-3">
@@ -509,8 +512,8 @@ export function CustomerForm({ initialData }) {
                                     <div>
                                         <FormLabel className="text-xs">Upload File <span className="text-red-500">*</span></FormLabel>
                                         <Input type="file" onChange={(e) => handleFileUpload(e, index, field.id)} disabled={uploading} className="text-xs h-9 cursor-pointer file:cursor-pointer file:border-0 file:bg-slate-100 dark:file:bg-slate-800 file:text-xs file:font-semibold file:h-full file:mr-3 file:px-4 file:text-slate-700 dark:file:text-slate-300 hover:file:bg-slate-200 dark:hover:file:bg-slate-700 file:transition-colors p-0 overflow-hidden"/>
-                                        {form.watch(`documents.${index}.url`) === PENDING_UPLOAD && <p className="text-[10px] text-amber-600 mt-1 truncate">Selected — will upload when you save</p>}
-                                        {form.watch(`documents.${index}.url`) && form.watch(`documents.${index}.url`) !== PENDING_UPLOAD && <p className="text-[10px] text-green-600 mt-1 truncate">File uploaded successfully</p>}
+                                        {docUrl === PENDING_UPLOAD && <p className="text-[10px] text-amber-600 mt-1 truncate">Selected — will upload when you save</p>}
+                                        {docUrl && docUrl !== PENDING_UPLOAD && <p className="text-[10px] text-green-600 mt-1 truncate">File uploaded successfully</p>}
                                         {form.formState.errors.documents?.[index]?.url && (<p className="text-xs text-red-500 mt-1">File required</p>)}
                                     </div>
                                     <div>
@@ -519,7 +522,8 @@ export function CustomerForm({ initialData }) {
                                     </div>
                                 </div>
                             </div>
-                        ))}
+                            );
+                        })}
 
                         <Button type="button" variant="outline" size="sm" onClick={() => appendDoc({ name: "", url: "", expiryDate: null })} className="mt-2">
                             <Plus className="mr-2 h-4 w-4"/> Add Document

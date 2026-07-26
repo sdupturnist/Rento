@@ -28,7 +28,7 @@ function generateDateSet(startDate, endDate) {
         const mm = String(cur.getMonth() + 1).padStart(2, '0');
         const dd = String(cur.getDate()).padStart(2, '0');
         set.add(`${yyyy}-${mm}-${dd}`);
-        cur.setDate(cur.getDate() + 1);
+        cur = new Date(cur.getFullYear(), cur.getMonth(), cur.getDate() + 1);
     }
     return set;
 }

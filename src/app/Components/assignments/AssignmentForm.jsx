@@ -694,7 +694,7 @@ export function AssignmentForm({ initialData, canSplit = false }) {
                 const end = parseDateMidnight(endDate);
                 while (cur <= end) {
                     dates.push(toDateStr(cur));
-                    cur.setDate(cur.getDate() + 1);
+                    cur = new Date(cur.getFullYear(), cur.getMonth(), cur.getDate() + 1);
                 }
                 return dates;
             };
