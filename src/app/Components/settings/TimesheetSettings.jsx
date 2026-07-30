@@ -21,6 +21,7 @@ export function TimesheetSettings({ onDirtyStateChange }) {
         hideCompletedAssignments: false,
         defaultIncludeVehicleDetailsInPdf: false,
         defaultIncludeOperatorInPdf: false,
+        defaultIncludeShiftTimeInPdf: true,
     });
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -134,6 +135,16 @@ export function TimesheetSettings({ onDirtyStateChange }) {
                         </p>
                     </div>
                     <Switch checked={settings.defaultIncludeOperatorInPdf} onCheckedChange={(checked) => setSettings({ ...settings, defaultIncludeOperatorInPdf: checked })} />
+                </div>
+
+                <div className="flex items-center justify-between rounded-lg border p-4">
+                    <div className="space-y-0.5">
+                        <Label className="text-base">Include Shift Time in PDF</Label>
+                        <p className="text-sm text-muted-foreground">
+                            Default for new timesheets: show the shift time alongside the date. When off, only the date is shown.
+                        </p>
+                    </div>
+                    <Switch checked={settings.defaultIncludeShiftTimeInPdf} onCheckedChange={(checked) => setSettings({ ...settings, defaultIncludeShiftTimeInPdf: checked })} />
                 </div>
             </div>
 

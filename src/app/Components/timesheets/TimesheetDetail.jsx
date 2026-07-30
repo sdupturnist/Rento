@@ -210,6 +210,7 @@ export function TimesheetDetail({ timesheet }) {
     const [viewMode, setViewMode] = useState(timesheet.viewMode || "DETAILED");
     const [includeVehicleDetailsInPdf, setIncludeVehicleDetailsInPdf] = useState(!!timesheet.includeVehicleDetailsInPdf);
     const [includeOperatorInPdf, setIncludeOperatorInPdf] = useState(!!timesheet.includeOperatorInPdf);
+    const [includeShiftTimeInPdf, setIncludeShiftTimeInPdf] = useState(timesheet.includeShiftTimeInPdf === undefined ? true : !!timesheet.includeShiftTimeInPdf);
 
     const viewedLines = useMemo(() => applyViewMode(timesheet.lines, viewMode), [timesheet.lines, viewMode]);
 
@@ -227,9 +228,10 @@ export function TimesheetDetail({ timesheet }) {
             toast.error("Failed to save view mode");
         }
     };
-    const handlePdfPreferencesChange = async (newIncludeVehicleDetails, newIncludeOperator) => {
+    const handlePdfPreferencesChange = async (newIncludeVehicleDetails, newIncludeOperator, newIncludeShiftTime) => {
         setIncludeVehicleDetailsInPdf(newIncludeVehicleDetails);
         setIncludeOperatorInPdf(newIncludeOperator);
+        setIncludeShiftTimeInPdf(newIncludeShiftTime);
         try {
             await fetch(`/api/timesheets/${timesheet.id}`, {
                 method: "PATCH",
@@ -238,6 +240,7 @@ export function TimesheetDetail({ timesheet }) {
                     action: "update-pdf-preferences",
                     includeVehicleDetailsInPdf: newIncludeVehicleDetails,
                     includeOperatorInPdf: newIncludeOperator,
+                    includeShiftTimeInPdf: newIncludeShiftTime,
                 })
             });
         } catch {
@@ -510,7 +513,7 @@ export function TimesheetDetail({ timesheet }) {
                     </PermissionGate>
                 </>)}
                 <Button onClick={async () => {
-                    await generateTimesheetPDF(timesheet, viewMode, includeVehicleDetailsInPdf, includeOperatorInPdf);
+                    await generateTimesheetPDF(timesheet, viewMode, includeVehicleDetailsInPdf, includeOperatorInPdf, includeShiftTimeInPdf);
                     if (timesheet.status === "DRAFT") {
                         await fetch(`/api/timesheets/${timesheet.id}`, {
                             method: "PATCH",
@@ -704,7 +707,7 @@ export function TimesheetDetail({ timesheet }) {
                 <div className="flex items-center gap-4">
                     {viewMode !== "GROUP_BY_DETOUR" && (
                         <div className="flex items-center gap-2">
-                            <Checkbox id="include-vehicle-details-pdf" checked={includeVehicleDetailsInPdf} onCheckedChange={(checked) => handlePdfPreferencesChange(checked, includeOperatorInPdf)} />
+                            <Checkbox id="include-vehicle-details-pdf" checked={includeVehicleDetailsInPdf} onCheckedChange={(checked) => handlePdfPreferencesChange(checked, includeOperatorInPdf, includeShiftTimeInPdf)} />
                             <label htmlFor="include-vehicle-details-pdf" className="text-sm text-muted-foreground cursor-pointer select-none">
                                 Include Vehicle Details in PDF
                             </label>
@@ -712,12 +715,18 @@ export function TimesheetDetail({ timesheet }) {
                     )}
                     {(viewMode === "DETAILED" || viewMode === "GROUP_BY_RESOURCE" || viewMode === "GROUP_BY_DETOUR") && (
                         <div className="flex items-center gap-2">
-                            <Checkbox id="include-operator-pdf" checked={includeOperatorInPdf} onCheckedChange={(checked) => handlePdfPreferencesChange(includeVehicleDetailsInPdf, checked)} />
+                            <Checkbox id="include-operator-pdf" checked={includeOperatorInPdf} onCheckedChange={(checked) => handlePdfPreferencesChange(includeVehicleDetailsInPdf, checked, includeShiftTimeInPdf)} />
                             <label htmlFor="include-operator-pdf" className="text-sm text-muted-foreground cursor-pointer select-none">
                                 Include Operator in PDF
                             </label>
                         </div>
                     )}
+                    <div className="flex items-center gap-2">
+                        <Checkbox id="include-shift-time-pdf" checked={includeShiftTimeInPdf} onCheckedChange={(checked) => handlePdfPreferencesChange(includeVehicleDetailsInPdf, includeOperatorInPdf, checked)} />
+                        <label htmlFor="include-shift-time-pdf" className="text-sm text-muted-foreground cursor-pointer select-none">
+                            Include Shift Time in PDF
+                        </label>
+                    </div>
                     <Select value={viewMode} onValueChange={handleViewModeChange}>
                         <SelectTrigger className="w-[200px]">
                             <SelectValue placeholder="View mode" />

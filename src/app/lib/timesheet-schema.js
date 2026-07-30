@@ -8,7 +8,7 @@ export async function ensureTimesheetColumns() {
          FROM INFORMATION_SCHEMA.COLUMNS
          WHERE TABLE_SCHEMA = DATABASE()
            AND TABLE_NAME = 'timesheets'
-           AND COLUMN_NAME IN ('includeVehicleDetailsInPdf', 'includeOperatorInPdf', 'isSignedTimesheet', 'signatureDate', 'attachmentPath', 'attachmentName')`
+           AND COLUMN_NAME IN ('includeVehicleDetailsInPdf', 'includeOperatorInPdf', 'includeShiftTimeInPdf', 'isSignedTimesheet', 'signatureDate', 'attachmentPath', 'attachmentName')`
     );
     const existingColumns = new Set((rows || []).map((row) => row.COLUMN_NAME));
 
@@ -17,6 +17,9 @@ export async function ensureTimesheetColumns() {
     }
     if (!existingColumns.has("includeOperatorInPdf")) {
         await pool.query("ALTER TABLE `timesheets` ADD COLUMN `includeOperatorInPdf` TINYINT(1) NOT NULL DEFAULT 0");
+    }
+    if (!existingColumns.has("includeShiftTimeInPdf")) {
+        await pool.query("ALTER TABLE `timesheets` ADD COLUMN `includeShiftTimeInPdf` TINYINT(1) NOT NULL DEFAULT 1");
     }
     if (!existingColumns.has("isSignedTimesheet")) {
         await pool.query("ALTER TABLE `timesheets` ADD COLUMN `isSignedTimesheet` TINYINT(1) NOT NULL DEFAULT 0");

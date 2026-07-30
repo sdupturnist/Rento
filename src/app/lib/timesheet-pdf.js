@@ -284,10 +284,10 @@ function applyViewMode(lines, mode) {
     });
 }
 
-function formatPDFRow(line, activeViewMode, includeVehicleDetails) {
+function formatPDFRow(line, activeViewMode, includeVehicleDetails, includeShiftTime = true) {
     const bt = line.blockType || "VEHICLE";
     const baseDateLabel = line._dateLabel || formatPDFDate(line.date, "dd/MM/yyyy");
-    const dateLabel = line._shiftLabel ? `${baseDateLabel}\n${line._shiftLabel}` : baseDateLabel;
+    const dateLabel = (includeShiftTime && line._shiftLabel) ? `${baseDateLabel}\n${line._shiftLabel}` : baseDateLabel;
 
     if (line._isDetourGroup) {
         return [
@@ -391,7 +391,7 @@ const VIEW_MODE_LABELS = {
     GROUP_BY_DETOUR: "Detour Service Summary",
 };
 
-export async function generateTimesheetPDF(timesheet, viewModeOverride = null, includeVehicleDetails = false, includeOperator = false) {
+export async function generateTimesheetPDF(timesheet, viewModeOverride = null, includeVehicleDetails = false, includeOperator = false, includeShiftTime = true) {
     const doc = new jsPDF();
     const activeViewMode = viewModeOverride || timesheet.viewMode || "DETAILED";
     const rawLines = Array.isArray(timesheet.lines) ? timesheet.lines : [];
@@ -556,7 +556,7 @@ export async function generateTimesheetPDF(timesheet, viewModeOverride = null, i
     
     const hideOperatorColumn = ["DETAILED", "GROUP_BY_RESOURCE", "GROUP_BY_DETOUR"].includes(activeViewMode) && !includeOperator;
     const tableRows = lines.map((line) => {
-        const row = formatPDFRow(line, activeViewMode, includeVehicleDetails);
+        const row = formatPDFRow(line, activeViewMode, includeVehicleDetails, includeShiftTime);
         return hideOperatorColumn ? row.filter((_, i) => i !== 2) : row;
     });
 
@@ -594,7 +594,7 @@ export async function generateTimesheetPDF(timesheet, viewModeOverride = null, i
     doc.save(`${timesheet.timesheetCode}.pdf`);
 }
 
-export async function generateTimesheetPDFBuffer(timesheet, includeVehicleDetails = false, includeOperator = false) {
+export async function generateTimesheetPDFBuffer(timesheet, includeVehicleDetails = false, includeOperator = false, includeShiftTime = true) {
     const doc = new jsPDF();
     const activeViewMode = timesheet.viewMode || "DETAILED";
     const rawLines = Array.isArray(timesheet.lines) ? timesheet.lines : [];
@@ -755,7 +755,7 @@ export async function generateTimesheetPDFBuffer(timesheet, includeVehicleDetail
     
     const hideOperatorColumn = ["DETAILED", "GROUP_BY_RESOURCE", "GROUP_BY_DETOUR"].includes(activeViewMode) && !includeOperator;
     const tableRows = lines.map((line) => {
-        const row = formatPDFRow(line, activeViewMode, includeVehicleDetails);
+        const row = formatPDFRow(line, activeViewMode, includeVehicleDetails, includeShiftTime);
         return hideOperatorColumn ? row.filter((_, i) => i !== 2) : row;
     });
 
