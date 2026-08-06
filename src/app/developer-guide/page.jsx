@@ -216,7 +216,7 @@ export default function DeveloperGuidePage() {
     "id": 505,
     "invoiceNumber": "INV-2024-001",
     "totalAmount": 15000.00,
-    "status": "PAID"
+    "status": "SENT"
   }
 ]`}
                             />

@@ -136,7 +136,7 @@ export function InvoiceList() {
                                             {invoice.invoiceNumber}
                                         </div>
                                     </div>
-                                    <Badge variant={invoice.status === 'PAID' ? 'default' : invoice.status === 'CANCELLED' ? 'destructive' : 'secondary'}>
+                                    <Badge variant={invoice.status === 'CANCELLED' ? 'destructive' : 'secondary'}>
                                         {invoice.status}
                                     </Badge>
                                 </div>
@@ -264,7 +264,7 @@ export function InvoiceList() {
                                             </span>
                                         </TableCell>
                                         <TableCell>
-                                            <Badge variant={invoice.status === 'PAID' ? 'default' : invoice.status === 'CANCELLED' ? 'destructive' : 'secondary'}>
+                                            <Badge variant={invoice.status === 'CANCELLED' ? 'destructive' : 'secondary'}>
                                                 {invoice.status}
                                             </Badge>
                                         </TableCell>

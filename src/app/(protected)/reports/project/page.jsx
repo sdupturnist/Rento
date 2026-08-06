@@ -26,7 +26,6 @@ const statusColors = {
     INVOICED: "default",
     EXPORTED: "secondary",
     SENT: "secondary",
-    PAID: "default",
     CONFIRMED: "default",
 };
 
