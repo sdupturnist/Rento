@@ -13,11 +13,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "sonner";
 import { generateReportPDF, generateReportExcel, formatDataForExport } from "@/app/lib/export-utils";
 
-const REPORT_STATUS_LABEL = { DRAFT: "Draft", APPROVED: "Approved", INVOICED: "Invoiced" };
+const REPORT_STATUS_LABEL = { DRAFT: "Draft", EXPORTED: "Exported", APPROVED: "Approved", INVOICED: "Invoiced" };
 
 function getReportStatus(ts) {
     if (ts.status === "INVOICED") return "INVOICED";
     if (ts.approvedAt) return "APPROVED";
+    if (ts.status === "EXPORTED") return "EXPORTED";
     return "DRAFT";
 }
 
@@ -148,6 +149,7 @@ export default function TimesheetsReportPage() {
                         <SelectContent>
                             <SelectItem value="all">All</SelectItem>
                             <SelectItem value="DRAFT">Draft</SelectItem>
+                            <SelectItem value="EXPORTED">Exported</SelectItem>
                             <SelectItem value="APPROVED">Approved</SelectItem>
                             <SelectItem value="INVOICED">Invoiced</SelectItem>
                         </SelectContent>
@@ -188,6 +190,8 @@ export default function TimesheetsReportPage() {
                                                     <Badge variant="default" className="bg-green-600">Invoiced</Badge>
                                                 ) : ts.reportStatus === "APPROVED" ? (
                                                     <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 font-medium">Approved</Badge>
+                                                ) : ts.reportStatus === "EXPORTED" ? (
+                                                    <Badge variant="default" className="bg-blue-600">Exported</Badge>
                                                 ) : (
                                                     <Badge variant="secondary">Draft</Badge>
                                                 )}

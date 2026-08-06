@@ -33,8 +33,10 @@ export async function GET(request) {
             whereClause += " AND t.status = 'INVOICED'";
         } else if (status === "APPROVED") {
             whereClause += " AND t.approvedAt IS NOT NULL AND t.status != 'INVOICED'";
+        } else if (status === "EXPORTED") {
+            whereClause += " AND t.status = 'EXPORTED' AND t.approvedAt IS NULL";
         } else if (status === "DRAFT") {
-            whereClause += " AND t.approvedAt IS NULL AND t.status != 'INVOICED'";
+            whereClause += " AND t.status = 'DRAFT' AND t.approvedAt IS NULL";
         }
 
         const [timesheets] = await dbTenant(`
