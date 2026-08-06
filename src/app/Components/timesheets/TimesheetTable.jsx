@@ -110,16 +110,9 @@ export function TimesheetTable({ data, total, page, pageSize, filterParams = {} 
                                 {item.status === "INVOICED" ? (
                                     getStatusBadge("INVOICED")
                                 ) : item.approvedAt ? (
-                                    <>
-                                        <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 font-medium text-[10px] py-0 px-1">
-                                            Approved
-                                        </Badge>
-                                        {item.status === "EXPORTED" && (
-                                            <Badge variant="default" className="bg-blue-600 text-[10px] px-1 py-0.5 font-semibold leading-none rounded mt-1">
-                                                Exported
-                                            </Badge>
-                                        )}
-                                    </>
+                                    <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 font-medium text-[10px] py-0 px-1">
+                                        Approved
+                                    </Badge>
                                 ) : (
                                     getStatusBadge(item.status)
                                 )}
@@ -238,16 +231,9 @@ export function TimesheetTable({ data, total, page, pageSize, filterParams = {} 
                                 {item.status === "INVOICED" ? (
                                     getStatusBadge("INVOICED")
                                 ) : item.approvedAt ? (
-                                    <>
-                                        <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 font-medium">
-                                            Approved
-                                        </Badge>
-                                        {item.status === "EXPORTED" && (
-                                            <Badge variant="default" className="bg-blue-600 text-[10px] px-1 py-0.5 h-auto text-[9px] font-semibold leading-none rounded">
-                                                Exported
-                                            </Badge>
-                                        )}
-                                    </>
+                                    <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 font-medium">
+                                        Approved
+                                    </Badge>
                                 ) : (
                                     getStatusBadge(item.status)
                                 )}

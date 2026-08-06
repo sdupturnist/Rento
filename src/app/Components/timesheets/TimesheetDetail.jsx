@@ -465,15 +465,10 @@ export function TimesheetDetail({ timesheet }) {
                         {timesheet.status === "INVOICED" ? (
                             getStatusBadge("INVOICED")
                         ) : timesheet.approvedAt ? (
-                            <>
-                                <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200">
-                                    <CheckCircle className="mr-1 h-3 w-3" />
-                                    Approved {format(new Date(timesheet.approvedAt), "MMM d")}
-                                </Badge>
-                                {timesheet.status === "EXPORTED" && (
-                                    <Badge variant="default" className="bg-blue-600">Exported</Badge>
-                                )}
-                            </>
+                            <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200">
+                                <CheckCircle className="mr-1 h-3 w-3" />
+                                Approved {format(new Date(timesheet.approvedAt), "MMM d")}
+                            </Badge>
                         ) : (
                             getStatusBadge(timesheet.status)
                         )}
