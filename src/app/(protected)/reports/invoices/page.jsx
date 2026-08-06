@@ -167,7 +167,6 @@ export default function InvoicesReportPage() {
                             <SelectItem value="DRAFT">Draft</SelectItem>
                             <SelectItem value="GENERATED">Generated</SelectItem>
                             <SelectItem value="SENT">Sent</SelectItem>
-                            <SelectItem value="PAID">Paid</SelectItem>
                             <SelectItem value="CANCELLED">Cancelled</SelectItem>
                         </SelectContent>
                     </Select>
@@ -204,7 +203,7 @@ export default function InvoicesReportPage() {
                                             <TableCell className="text-right"><CurrencySymbol symbol={currencySymbol} />{invoice.vatAmount.toFixed(2)}</TableCell>
                                             <TableCell className="text-right font-bold"><CurrencySymbol symbol={currencySymbol} />{invoice.total.toFixed(2)}</TableCell>
                                             <TableCell className="text-center">
-                                                <Badge variant={invoice.status === "PAID" ? "default" : "secondary"}>
+                                                <Badge variant="secondary">
                                                     {invoice.status}
                                                 </Badge>
                                             </TableCell>

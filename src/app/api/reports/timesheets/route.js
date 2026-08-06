@@ -29,9 +29,12 @@ export async function GET(request) {
             whereClause += " AND t.projectId = ?";
             params.push(parseInt(projectId));
         }
-        if (status) {
-            whereClause += " AND t.status = ?";
-            params.push(status);
+        if (status === "INVOICED") {
+            whereClause += " AND t.status = 'INVOICED'";
+        } else if (status === "APPROVED") {
+            whereClause += " AND t.approvedAt IS NOT NULL AND t.status != 'INVOICED'";
+        } else if (status === "DRAFT") {
+            whereClause += " AND t.approvedAt IS NULL AND t.status != 'INVOICED'";
         }
 
         const [timesheets] = await dbTenant(`

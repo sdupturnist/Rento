@@ -12,6 +12,15 @@ import { Card, CardContent } from "@/app/Components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/Components/ui/select";
 import { toast } from "sonner";
 import { generateReportPDF, generateReportExcel, formatDataForExport } from "@/app/lib/export-utils";
+
+const REPORT_STATUS_LABEL = { DRAFT: "Draft", APPROVED: "Approved", INVOICED: "Invoiced" };
+
+function getReportStatus(ts) {
+    if (ts.status === "INVOICED") return "INVOICED";
+    if (ts.approvedAt) return "APPROVED";
+    return "DRAFT";
+}
+
 export default function TimesheetsReportPage() {
     const [page, setPage] = useState(1);
     const perPage = 50;
@@ -53,7 +62,7 @@ export default function TimesheetsReportPage() {
         },
     });
 
-    const timesheets = reportData?.timesheets || [];
+    const timesheets = (reportData?.timesheets || []).map((ts) => ({ ...ts, reportStatus: getReportStatus(ts) }));
     const total = reportData?.total || 0;
 
     const clearFilters = () => {
@@ -71,7 +80,7 @@ export default function TimesheetsReportPage() {
                 { key: "totalVehicles", header: "Vehicles" },
                 { key: "totalOperators", header: "Operators" },
                 { key: "totalWorkedHours", header: "Total Hours", format: (v) => v.toFixed(2) },
-                { key: "status", header: "Status" },
+                { key: "reportStatus", header: "Status", format: (v) => REPORT_STATUS_LABEL[v] },
                 { key: "createdAt", header: "Created", format: (v) => format(new Date(v), "dd MMM yyyy") },
             ]);
             generateReportPDF("Timesheet Report", headers, rows, `timesheets-${format(new Date(), "yyyy-MM-dd")}`);
@@ -91,7 +100,7 @@ export default function TimesheetsReportPage() {
                 { key: "totalVehicles", header: "Vehicles" },
                 { key: "totalOperators", header: "Operators" },
                 { key: "totalWorkedHours", header: "Total Hours", format: (v) => v.toFixed(2) },
-                { key: "status", header: "Status" },
+                { key: "reportStatus", header: "Status", format: (v) => REPORT_STATUS_LABEL[v] },
                 { key: "createdAt", header: "Created", format: (v) => format(new Date(v), "dd MMM yyyy") },
             ]);
             generateReportExcel("Timesheet Report", headers, rows, `timesheets-${format(new Date(), "yyyy-MM-dd")}`);
@@ -140,6 +149,7 @@ export default function TimesheetsReportPage() {
                             <SelectItem value="all">All</SelectItem>
                             <SelectItem value="DRAFT">Draft</SelectItem>
                             <SelectItem value="APPROVED">Approved</SelectItem>
+                            <SelectItem value="INVOICED">Invoiced</SelectItem>
                         </SelectContent>
                     </Select>
                 </div>
@@ -174,9 +184,13 @@ export default function TimesheetsReportPage() {
                                             <TableCell className="text-center font-medium">{ts.totalOperators}</TableCell>
                                             <TableCell className="text-center font-medium">{ts.totalWorkedHours.toFixed(2)}</TableCell>
                                             <TableCell className="text-center">
-                                                <Badge variant={ts.status === "APPROVED" ? "default" : "secondary"}>
-                                                    {ts.status}
-                                                </Badge>
+                                                {ts.reportStatus === "INVOICED" ? (
+                                                    <Badge variant="default" className="bg-green-600">Invoiced</Badge>
+                                                ) : ts.reportStatus === "APPROVED" ? (
+                                                    <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 font-medium">Approved</Badge>
+                                                ) : (
+                                                    <Badge variant="secondary">Draft</Badge>
+                                                )}
                                             </TableCell>
                                             <TableCell>{format(new Date(ts.createdAt), "dd MMM yyyy")}</TableCell>
                                         </TableRow>)))}
