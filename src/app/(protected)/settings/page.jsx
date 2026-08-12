@@ -25,6 +25,7 @@ import { AssignmentSettings } from "@/app/Components/settings/AssignmentSettings
 import { TimeBillingSettings } from "@/app/Components/settings/TimeBillingSettings";
 import { TimesheetSettings } from "@/app/Components/settings/TimesheetSettings";
 import { InvoiceSettings } from "@/app/Components/settings/InvoiceSettings";
+import { QuoteSettings } from "@/app/Components/settings/QuoteSettings";
 import { SecuritySettings } from "@/app/Components/settings/SecuritySettings";
 import { MaintenanceSettings } from "@/app/Components/settings/MaintenanceSettings";
 import { MaintenanceTypesManager } from "@/app/Components/settings/MaintenanceTypesManager";
@@ -73,6 +74,7 @@ const NAV_GROUPS = [
             { value: "time-billing", label: "Time & Billing" },
             { value: "timesheet", label: "Timesheet" },
             { value: "invoice", label: "Invoice" },
+            { value: "quote", label: "Quote" },
         ],
     },
     {
@@ -263,6 +265,7 @@ function SettingsContent() {
                     {activeTab === "time-billing" && <TimeBillingSettings onDirtyStateChange={setHasUnsavedChanges} />}
                     {activeTab === "timesheet" && <TimesheetSettings onDirtyStateChange={setHasUnsavedChanges} />}
                     {activeTab === "invoice" && <InvoiceSettings onDirtyStateChange={setHasUnsavedChanges} />}
+                    {activeTab === "quote" && <QuoteSettings onDirtyStateChange={setHasUnsavedChanges} />}
                     {activeTab === "material" && <MaterialSettings />}
                     {activeTab === "labour" && <LabourSettings />}
                     {activeTab === "detour" && <DetourSettings />}

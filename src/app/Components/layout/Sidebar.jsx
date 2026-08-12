@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import React from "react";
-import { LayoutDashboard, Truck, Users, Briefcase, CalendarDays, FileText, BarChart3, Settings, Building2, Clock, ScrollText, Wrench, Receipt, Package, HardHat, Triangle } from "lucide-react";
+import { LayoutDashboard, Truck, Users, Briefcase, CalendarDays, FileText, BarChart3, Settings, Building2, Clock, ScrollText, Wrench, Receipt, Package, HardHat, Triangle, FileSignature } from "lucide-react";
 import { cn } from "@/app/lib/utils";
 import { usePermissions } from "@/app/Components/auth/PermissionsProvider";
 import { SheetClose } from "@/app/Components/ui/sheet";
@@ -15,6 +15,7 @@ export const navItems = [
     { name: "Detour Services", href: "/detour-services", icon: Triangle },
     { name: "Customers", href: "/customers", icon: Building2 },
     { name: "Projects", href: "/projects", icon: Briefcase },
+    { name: "Quotes", href: "/quotes", icon: FileSignature },
     { name: "Assignments", href: "/assignments", icon: CalendarDays },
     { name: "Daily Time Logs", href: "/time-logs", icon: Clock },
     { name: "Timesheets", href: "/timesheets", icon: FileText },

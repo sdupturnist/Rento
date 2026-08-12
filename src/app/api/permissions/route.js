@@ -49,6 +49,10 @@ const REQUIRED_PERMISSIONS = [
     { module: "Invoices", action: "Add" },
     { module: "Invoices", action: "Edit" },
     { module: "Invoices", action: "Delete" },
+    { module: "Quotes", action: "View" },
+    { module: "Quotes", action: "Add" },
+    { module: "Quotes", action: "Edit" },
+    { module: "Quotes", action: "Delete" },
     { module: "Expenses", action: "View" },
     { module: "Expenses", action: "Add" },
     { module: "Expenses", action: "Edit" },
@@ -89,7 +93,7 @@ export async function GET() {
         const moduleOrder = [
             "Dashboard", "Vehicles", "Operators", "Materials", "Labours", "Detour Services",
             "Customers", "Projects",
-            "Assignment", "Daily Time Logs", "Timesheet", "Invoices", "Expenses",
+            "Assignment", "Daily Time Logs", "Timesheet", "Invoices", "Quotes", "Expenses",
             "Maintenance", "Reports", "Users & Roles", "Audit Logs", "Settings"
         ];
 

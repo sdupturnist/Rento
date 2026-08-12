@@ -44,6 +44,7 @@ const PER_ENTITY_TYPES = new Set([
     "EXPENSES",
     "TIMESHEET",
     "INVOICE",
+    "QUOTE",
     "USER",
     "MATERIAL",
     "LABOUR",
