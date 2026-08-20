@@ -15,6 +15,15 @@ import { generateReportPDF, generateReportExcel, formatDataForExport } from "@/a
 
 const REPORT_STATUS_LABEL = { DRAFT: "Draft", EXPORTED: "Exported", APPROVED: "Approved", INVOICED: "Invoiced" };
 
+const CURRENT_YEAR = new Date().getFullYear();
+const YEARS = Array.from({ length: 6 }, (_, i) => String(CURRENT_YEAR - i));
+const MONTHS = [
+    { value: "1", label: "January" }, { value: "2", label: "February" }, { value: "3", label: "March" },
+    { value: "4", label: "April" }, { value: "5", label: "May" }, { value: "6", label: "June" },
+    { value: "7", label: "July" }, { value: "8", label: "August" }, { value: "9", label: "September" },
+    { value: "10", label: "October" }, { value: "11", label: "November" }, { value: "12", label: "December" },
+];
+
 function getReportStatus(ts) {
     if (ts.status === "INVOICED") return "INVOICED";
     if (ts.approvedAt) return "APPROVED";
@@ -28,6 +37,14 @@ export default function TimesheetsReportPage() {
     const [status, setStatus] = useState("all");
     const [customerId, setCustomerId] = useState("all");
     const [projectId, setProjectId] = useState("all");
+    const [month, setMonth] = useState("all");
+    const [year, setYear] = useState("all");
+
+    const handleMonthChange = (val) => {
+        setMonth(val);
+        if (val !== "all" && year === "all") setYear(String(CURRENT_YEAR));
+        setPage(1);
+    };
 
     const { data: customers = [] } = useQuery({
         queryKey: ["clients"],
@@ -49,7 +66,7 @@ export default function TimesheetsReportPage() {
     });
 
     const { data: reportData, isLoading: loading } = useQuery({
-        queryKey: ["report-timesheets", page, status, customerId, projectId],
+        queryKey: ["report-timesheets", page, status, customerId, projectId, month, year],
         queryFn: async () => {
             const params = new URLSearchParams();
             params.append("page", page.toString());
@@ -57,6 +74,8 @@ export default function TimesheetsReportPage() {
             if (status && status !== "all") params.append("status", status);
             if (customerId !== "all") params.append("customerId", customerId);
             if (projectId !== "all") params.append("projectId", projectId);
+            if (year !== "all") params.append("year", year);
+            if (month !== "all") params.append("month", month);
             const res = await fetch(`/api/reports/timesheets?${params.toString()}`);
             if (!res.ok) throw new Error("Failed to fetch report data");
             return res.json();
@@ -70,6 +89,8 @@ export default function TimesheetsReportPage() {
         setStatus("all");
         setCustomerId("all");
         setProjectId("all");
+        setMonth("all");
+        setYear("all");
         setPage(1);
     };
     const handleExportPDF = async () => {
@@ -142,7 +163,7 @@ export default function TimesheetsReportPage() {
                 </div>
                 <div>
                     <Label>Status</Label>
-                    <Select value={status} onValueChange={setStatus}>
+                    <Select value={status} onValueChange={(val) => { setStatus(val); setPage(1); }}>
                         <SelectTrigger>
                             <SelectValue placeholder="All"/>
                         </SelectTrigger>
@@ -152,6 +173,31 @@ export default function TimesheetsReportPage() {
                             <SelectItem value="EXPORTED">Exported</SelectItem>
                             <SelectItem value="APPROVED">Approved</SelectItem>
                             <SelectItem value="INVOICED">Invoiced</SelectItem>
+                            <SelectItem value="NON_INVOICED">Non-Invoiced</SelectItem>
+                        </SelectContent>
+                    </Select>
+                </div>
+                <div>
+                    <Label>Month</Label>
+                    <Select value={month} onValueChange={handleMonthChange}>
+                        <SelectTrigger>
+                            <SelectValue placeholder="All"/>
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">All</SelectItem>
+                            {MONTHS.map((m) => (<SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>))}
+                        </SelectContent>
+                    </Select>
+                </div>
+                <div>
+                    <Label>Year</Label>
+                    <Select value={year} onValueChange={(val) => { setYear(val); if (val === "all") setMonth("all"); setPage(1); }}>
+                        <SelectTrigger>
+                            <SelectValue placeholder="All"/>
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">All</SelectItem>
+                            {YEARS.map((y) => (<SelectItem key={y} value={y}>{y}</SelectItem>))}
                         </SelectContent>
                     </Select>
                 </div>

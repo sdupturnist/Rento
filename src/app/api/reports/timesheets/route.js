@@ -16,6 +16,8 @@ export async function GET(request) {
         const customerId = searchParams.get("customerId");
         const projectId = searchParams.get("projectId");
         const status = searchParams.get("status");
+        const month = searchParams.get("month");
+        const year = searchParams.get("year");
         const offset = (page - 1) * perPage;
 
         let whereClause = "WHERE 1=1";
@@ -37,6 +39,23 @@ export async function GET(request) {
             whereClause += " AND t.status = 'EXPORTED' AND t.approvedAt IS NULL";
         } else if (status === "DRAFT") {
             whereClause += " AND t.status = 'DRAFT' AND t.approvedAt IS NULL";
+        } else if (status === "NON_INVOICED") {
+            whereClause += " AND t.status != 'INVOICED'";
+        }
+
+        // A timesheet's periodStart/periodEnd range can span multiple calendar months,
+        // so a month/year filter must match on range overlap, not on a single date field.
+        const yearNum = year ? parseInt(year) : null;
+        const monthNum = month ? parseInt(month) : null;
+        if (yearNum && monthNum) {
+            const monthStart = `${yearNum}-${String(monthNum).padStart(2, "0")}-01 00:00:00`;
+            const lastDay = new Date(yearNum, monthNum, 0).getDate();
+            const monthEnd = `${yearNum}-${String(monthNum).padStart(2, "0")}-${String(lastDay).padStart(2, "0")} 23:59:59`;
+            whereClause += " AND t.periodStart <= ? AND t.periodEnd >= ?";
+            params.push(monthEnd, monthStart);
+        } else if (yearNum) {
+            whereClause += " AND t.periodStart <= ? AND t.periodEnd >= ?";
+            params.push(`${yearNum}-12-31 23:59:59`, `${yearNum}-01-01 00:00:00`);
         }
 
         const [timesheets] = await dbTenant(`
