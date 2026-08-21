@@ -1012,7 +1012,13 @@ function VehicleBlockFields({ blockIndex, form, vehicles, operators, workTypes, 
 
                 <FormField control={form.control} name={`blocks.${blockIndex}.withOperator`} render={({ field }) => (
                     <FormItem className="flex items-start space-x-3 space-y-0 pt-8">
-                        <FormControl><Checkbox checked={field.value} onCheckedChange={field.onChange} /></FormControl>
+                        <FormControl><Checkbox checked={field.value} onCheckedChange={checked => {
+                            field.onChange(checked);
+                            if (!checked) {
+                                form.setValue(`blocks.${blockIndex}.operatorId`, null);
+                                form.setValue(`blocks.${blockIndex}.workType`, null);
+                            }
+                        }} /></FormControl>
                         <FormLabel>With Operator</FormLabel>
                     </FormItem>
                 )} />

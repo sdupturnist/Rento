@@ -255,6 +255,7 @@ export async function checkOperatorAvailability(operatorId, startDate, endDate, 
         LEFT JOIN \`customers\` c ON c.id = a.customerId
         LEFT JOIN \`projects\` p ON p.id = a.projectId
         WHERE b.operatorId = ?
+          AND (b.blockType != 'VEHICLE' OR b.withOperator = 1)
           AND b.status != 'STOPPED'
           AND a.status IN ('ACTIVE', 'DRAFT')
           ${excludeAssignmentId ? "AND a.id != ?" : ""}
@@ -363,6 +364,7 @@ export async function checkFutureBlockShiftConflict({ excludeBlockId, vehicleId,
               AND b.status != 'STOPPED'
               AND b.enableAutoTimeLogs = 1
               AND a.status IN ('ACTIVE', 'DRAFT')
+              ${column === "operatorId" ? "AND (b.blockType != 'VEHICLE' OR b.withOperator = 1)" : ""}
               AND b.startDate <= ? AND b.endDate >= ?
         `, [resourceId, excludeBlockId ?? -1, `${nextDateStr} 23:59:59`, `${prevDateStr} 00:00:00`]);
 
@@ -496,6 +498,7 @@ export async function getAvailableOperators(startDate, endDate) {
         FROM \`assignment_blocks\` b
         JOIN \`assignments\` a ON a.id = b.assignmentId
         WHERE b.operatorId IS NOT NULL AND b.status != 'STOPPED' AND a.status IN ('ACTIVE', 'DRAFT')
+          AND (b.blockType != 'VEHICLE' OR b.withOperator = 1)
     `);
 
     const unavailableIds = new Set();
@@ -533,6 +536,7 @@ async function checkTimedShiftWeekendConsistency(type, id, startDate, endDate, i
         JOIN \`assignments\` a ON a.id = b.assignmentId
         WHERE b.${column} = ? AND b.isTimedShift = 1
           AND b.status != 'STOPPED' AND a.status IN ('ACTIVE', 'DRAFT')
+          ${type === "OPERATOR" ? "AND (b.blockType != 'VEHICLE' OR b.withOperator = 1)" : ""}
           ${excludeAssignmentId ? "AND a.id != ?" : ""}
     `, params);
 
