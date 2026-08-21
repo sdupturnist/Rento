@@ -274,7 +274,7 @@ function enrichBlock(b) {
     return {
         ...b,
         vehicle: b.vehicleId ? { id: b.vehicleId, vehicleCode: b.vehicleCode, regNo: b.regNo } : null,
-        operator: b.operatorId ? { id: b.operatorId, name: b.operatorName } : null,
+        operator: b.operatorId && (b.blockType !== "VEHICLE" || b.withOperator) ? { id: b.operatorId, name: b.operatorName } : null,
         material: b.materialId ? { id: b.materialId, name: b.materialName } : null,
         labour: b.labourTypeId ? { id: b.labourTypeId, labourType: b.labourType } : null,
         detourTemplate: b.detourTemplateId ? { id: b.detourTemplateId, name: b.detourTemplateName } : null,

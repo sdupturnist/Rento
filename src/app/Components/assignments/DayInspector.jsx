@@ -126,7 +126,7 @@ export function DayInspector({ date, events, fleetTotals, onClose, onViewAssignm
                                         )}
                                     </div>
                                     <div className="text-xs text-muted-foreground space-y-0.5">
-                                        {e.operator && <div>👷 {e.operator.name}</div>}
+                                        {e.withOperator && e.operator && <div>👷 {e.operator.name}</div>}
                                         <div>{customerLabel(e)} {e.project ? `• ${e.project}` : ""}</div>
                                     </div>
                                     <ShiftBadge label={shiftTimeLabel(e, date)} />

@@ -69,6 +69,7 @@ export async function GET(request) {
             JOIN \`assignments\` a ON a.id = b.assignmentId
             WHERE b.operatorId IS NOT NULL AND b.status != 'STOPPED'
               AND a.status IN ('ACTIVE', 'DRAFT')
+              AND (b.blockType != 'VEHICLE' OR b.withOperator = 1)
               ${excludeClause}
         `, params);
 

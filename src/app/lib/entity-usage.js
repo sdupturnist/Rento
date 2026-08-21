@@ -65,7 +65,7 @@ const USAGE_RULES = {
     ],
 
     operator: [
-        { table: "assignment_blocks",   col: "operatorId", label: "Assignments" },
+        { table: "assignment_blocks",   col: "operatorId", label: "Assignments", extra: "AND (blockType != 'VEHICLE' OR withOperator = 1)" },
         { table: "daily_time_logs",     col: "operatorId", label: "Daily Time Logs" },
         { table: "timesheet_lines",     col: "operatorId", label: "Timesheets" },
         { table: "expenses",            col: "operatorId", label: "Expenses" },

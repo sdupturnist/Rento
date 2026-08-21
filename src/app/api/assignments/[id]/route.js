@@ -152,7 +152,7 @@ export async function GET(request, { params }) {
             detourChildren = (children || []).map(c => ({
                 ...c,
                 vehicle: c.vehicleId ? { id: c.vehicleId, vehicleCode: c.vehicleCode, regNo: c.regNo } : null,
-                operator: c.operatorId ? { id: c.operatorId, name: c.operator_name, operatorCode: c.operator_code } : null,
+                operator: c.operatorId && (c.blockType !== "VEHICLE" || c.withOperator) ? { id: c.operatorId, name: c.operator_name, operatorCode: c.operator_code } : null,
                 material: c.materialId ? { id: c.materialId, name: c.material_name } : null,
                 labour: c.labourTypeId ? { id: c.labourTypeId, labourType: c.labourType } : null,
             }));
@@ -161,7 +161,7 @@ export async function GET(request, { params }) {
         return {
             ...b,
             vehicle: b.vehicleId ? { id: b.vehicleId, vehicleCode: b.vehicleCode, regNo: b.regNo } : null,
-            operator: b.operatorId ? { id: b.operatorId, name: b.operator_name, operatorCode: b.operator_code } : null,
+            operator: b.operatorId && (b.blockType !== "VEHICLE" || b.withOperator) ? { id: b.operatorId, name: b.operator_name, operatorCode: b.operator_code } : null,
             material: b.materialId ? { id: b.materialId, name: b.material_name, materialCode: b.materialCode } : null,
             labour: b.labourTypeId ? { id: b.labourTypeId, labourType: b.labourType, labourCode: b.labourCode } : null,
             detourTemplate: b.detourTemplateId ? { id: b.detourTemplateId, name: b.detourTemplate_name, templateCode: b.templateCode } : null,

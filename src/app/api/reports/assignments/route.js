@@ -61,13 +61,13 @@ export async function GET(request) {
         if (assignmentIds.length > 0) {
             const placeholders = assignmentIds.map(() => "?").join(",");
             const [blockRows] = await dbTenant(
-                `SELECT assignmentId, vehicleId, operatorId FROM \`assignment_blocks\` WHERE assignmentId IN (${placeholders})`,
+                `SELECT assignmentId, vehicleId, operatorId, blockType, withOperator FROM \`assignment_blocks\` WHERE assignmentId IN (${placeholders})`,
                 assignmentIds
             );
             for (const b of blockRows) {
                 if (!blockStats[b.assignmentId]) blockStats[b.assignmentId] = { vehicles: new Set(), operators: new Set() };
                 if (b.vehicleId) blockStats[b.assignmentId].vehicles.add(b.vehicleId);
-                if (b.operatorId) blockStats[b.assignmentId].operators.add(b.operatorId);
+                if (b.operatorId && (b.blockType !== "VEHICLE" || b.withOperator)) blockStats[b.assignmentId].operators.add(b.operatorId);
             }
         }
 
