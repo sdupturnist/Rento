@@ -26,20 +26,20 @@ async function checkResourceConflict(blockType, resource, startDate, endDate, in
         const check = await checkVehicleAvailability(resource.vehicleId, startDate, endDate, includeWeekends, assignmentId);
         if (!check.available) {
             const conf = check.conflicts[0];
-            return `Vehicle is already assigned to another assignment (ASG-${conf.assignmentId}, Customer: ${conf.customer}) during ${new Date(conf.startDate).toLocaleDateString()} - ${new Date(conf.endDate).toLocaleDateString()}.`;
+            return `Vehicle is already assigned to another assignment (${conf.assignmentCode}, Customer: ${conf.customer}) during ${new Date(conf.startDate).toLocaleDateString()} - ${new Date(conf.endDate).toLocaleDateString()}.`;
         }
         if (resource.withOperator && resource.operatorId) {
             const opCheck = await checkOperatorAvailability(resource.operatorId, startDate, endDate, includeWeekends, assignmentId);
             if (!opCheck.available) {
                 const conf = opCheck.conflicts[0];
-                return `Operator is already assigned to another assignment (ASG-${conf.assignmentId}, Customer: ${conf.customer}) during ${new Date(conf.startDate).toLocaleDateString()} - ${new Date(conf.endDate).toLocaleDateString()}.`;
+                return `Operator is already assigned to another assignment (${conf.assignmentCode}, Customer: ${conf.customer}) during ${new Date(conf.startDate).toLocaleDateString()} - ${new Date(conf.endDate).toLocaleDateString()}.`;
             }
         }
     } else if (blockType === "OPERATOR" && resource.operatorId) {
         const check = await checkOperatorAvailability(resource.operatorId, startDate, endDate, includeWeekends, assignmentId);
         if (!check.available) {
             const conf = check.conflicts[0];
-            return `Operator is already assigned to another assignment (ASG-${conf.assignmentId}, Customer: ${conf.customer}) during ${new Date(conf.startDate).toLocaleDateString()} - ${new Date(conf.endDate).toLocaleDateString()}.`;
+            return `Operator is already assigned to another assignment (${conf.assignmentCode}, Customer: ${conf.customer}) during ${new Date(conf.startDate).toLocaleDateString()} - ${new Date(conf.endDate).toLocaleDateString()}.`;
         }
     } else if (blockType === "MATERIAL" && resource.materialId) {
         const qty = quantity ?? resource.quantity;

@@ -205,7 +205,7 @@ export async function checkVehicleAvailability(vehicleId, startDate, endDate, in
     const [blocks] = await dbTenant(`
         SELECT b.startDate, b.endDate, b.includeWeekendsForAutoLogs,
                b.isTimedShift, b.shiftStartTime, b.shiftDurationHours,
-               a.id AS assignmentId, c.companyName, p.name AS projectName
+               a.id AS assignmentId, a.assignmentCode, c.companyName, p.name AS projectName
         FROM \`assignment_blocks\` b
         JOIN \`assignments\` a ON a.id = b.assignmentId
         LEFT JOIN \`customers\` c ON c.id = a.customerId
@@ -221,6 +221,7 @@ export async function checkVehicleAvailability(vehicleId, startDate, endDate, in
         if (blockConflictsWithProposed(startDate, endDate, includeWeekends, shiftOptions, block, weekendNumbers)) {
             conflicts.push({
                 assignmentId: block.assignmentId,
+                assignmentCode: block.assignmentCode,
                 customer: block.companyName || "Internal",
                 project: block.projectName || "N/A",
                 startDate: block.startDate,
@@ -248,7 +249,7 @@ export async function checkOperatorAvailability(operatorId, startDate, endDate, 
     const [blocks] = await dbTenant(`
         SELECT b.startDate, b.endDate, b.includeWeekendsForAutoLogs,
                b.isTimedShift, b.shiftStartTime, b.shiftDurationHours,
-               a.id AS assignmentId, c.companyName, p.name AS projectName
+               a.id AS assignmentId, a.assignmentCode, c.companyName, p.name AS projectName
         FROM \`assignment_blocks\` b
         JOIN \`assignments\` a ON a.id = b.assignmentId
         LEFT JOIN \`customers\` c ON c.id = a.customerId
@@ -264,6 +265,7 @@ export async function checkOperatorAvailability(operatorId, startDate, endDate, 
         if (blockConflictsWithProposed(startDate, endDate, includeWeekends, shiftOptions, block, weekendNumbers)) {
             conflicts.push({
                 assignmentId: block.assignmentId,
+                assignmentCode: block.assignmentCode,
                 customer: block.companyName || "Internal",
                 project: block.projectName || "N/A",
                 startDate: block.startDate,
@@ -526,7 +528,7 @@ async function checkTimedShiftWeekendConsistency(type, id, startDate, endDate, i
     if (excludeAssignmentId) params.push(excludeAssignmentId);
 
     const [blocks] = await dbTenant(`
-        SELECT b.startDate, b.endDate, b.includeWeekendsForAutoLogs, a.id AS assignmentId
+        SELECT b.startDate, b.endDate, b.includeWeekendsForAutoLogs, a.id AS assignmentId, a.assignmentCode
         FROM \`assignment_blocks\` b
         JOIN \`assignments\` a ON a.id = b.assignmentId
         WHERE b.${column} = ? AND b.isTimedShift = 1
@@ -539,7 +541,7 @@ async function checkTimedShiftWeekendConsistency(type, id, startDate, endDate, i
         const existingFlag = !!block.includeWeekendsForAutoLogs;
         if (existingFlag !== !!includeWeekends) {
             throw new AppError(
-                `Weekend setting mismatch: another timed-shift block for this ${type.toLowerCase()} (ASG-${block.assignmentId}, ${new Date(block.startDate).toLocaleDateString()} to ${new Date(block.endDate).toLocaleDateString()}) has "Include Weekends" set to ${existingFlag ? "Yes" : "No"}. All shifts for the same resource on overlapping dates must use the same weekend setting.`,
+                `Weekend setting mismatch: another timed-shift block for this ${type.toLowerCase()} (${block.assignmentCode}, ${new Date(block.startDate).toLocaleDateString()} to ${new Date(block.endDate).toLocaleDateString()}) has "Include Weekends" set to ${existingFlag ? "Yes" : "No"}. All shifts for the same resource on overlapping dates must use the same weekend setting.`,
                 409
             );
         }
@@ -797,7 +799,7 @@ export async function validateAssignmentBlocks(blocks, excludeAssignmentId = nul
             const check = await checkVehicleAvailability(a.id, a.startDate, a.endDate, a.includeWeekends, excludeAssignmentId, a.shiftOptions);
             if (!check.available) {
                 const conf = check.conflicts[0];
-                throw new AppError(`Double Booking Conflict: Vehicle is already active/assigned to another assignment (ASG-${conf.assignmentId}, Customer: ${conf.customer}) during the period ${new Date(conf.startDate).toLocaleDateString()} to ${new Date(conf.endDate).toLocaleDateString()}.`, 409);
+                throw new AppError(`Double Booking Conflict: Vehicle is already active/assigned to another assignment (${conf.assignmentCode}, Customer: ${conf.customer}) during the period ${new Date(conf.startDate).toLocaleDateString()} to ${new Date(conf.endDate).toLocaleDateString()}.`, 409);
             }
             if (a.shiftOptions) {
                 await checkTimedShiftWeekendConsistency("VEHICLE", a.id, a.startDate, a.endDate, a.includeWeekends, excludeAssignmentId);
@@ -806,7 +808,7 @@ export async function validateAssignmentBlocks(blocks, excludeAssignmentId = nul
             const check = await checkOperatorAvailability(a.id, a.startDate, a.endDate, a.includeWeekends, excludeAssignmentId, a.shiftOptions);
             if (!check.available) {
                 const conf = check.conflicts[0];
-                throw new AppError(`Double Booking Conflict: Operator is already active/assigned to another assignment (ASG-${conf.assignmentId}, Customer: ${conf.customer}) during the period ${new Date(conf.startDate).toLocaleDateString()} to ${new Date(conf.endDate).toLocaleDateString()}.`, 409);
+                throw new AppError(`Double Booking Conflict: Operator is already active/assigned to another assignment (${conf.assignmentCode}, Customer: ${conf.customer}) during the period ${new Date(conf.startDate).toLocaleDateString()} to ${new Date(conf.endDate).toLocaleDateString()}.`, 409);
             }
             if (a.shiftOptions) {
                 await checkTimedShiftWeekendConsistency("OPERATOR", a.id, a.startDate, a.endDate, a.includeWeekends, excludeAssignmentId);
