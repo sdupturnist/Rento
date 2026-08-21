@@ -6,6 +6,7 @@ import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { AppError } from "@/app/lib/errors";
 import { isValidShiftDuration, isValidShiftTimeString } from "@/app/lib/shift-utils";
+import { isOperatorLive, normalizeOperatorId } from "@/app/lib/availability";
 import { ensureAssignmentBlockShiftColumns } from "@/app/lib/assignment-block-columns";
 import { deleteFilesByUrl } from "@/app/lib/storage";
 
@@ -152,7 +153,7 @@ export async function GET(request, { params }) {
             detourChildren = (children || []).map(c => ({
                 ...c,
                 vehicle: c.vehicleId ? { id: c.vehicleId, vehicleCode: c.vehicleCode, regNo: c.regNo } : null,
-                operator: c.operatorId && (c.blockType !== "VEHICLE" || c.withOperator) ? { id: c.operatorId, name: c.operator_name, operatorCode: c.operator_code } : null,
+                operator: isOperatorLive(c) ? { id: c.operatorId, name: c.operator_name, operatorCode: c.operator_code } : null,
                 material: c.materialId ? { id: c.materialId, name: c.material_name } : null,
                 labour: c.labourTypeId ? { id: c.labourTypeId, labourType: c.labourType } : null,
             }));
@@ -161,7 +162,7 @@ export async function GET(request, { params }) {
         return {
             ...b,
             vehicle: b.vehicleId ? { id: b.vehicleId, vehicleCode: b.vehicleCode, regNo: b.regNo } : null,
-            operator: b.operatorId && (b.blockType !== "VEHICLE" || b.withOperator) ? { id: b.operatorId, name: b.operator_name, operatorCode: b.operator_code } : null,
+            operator: isOperatorLive(b) ? { id: b.operatorId, name: b.operator_name, operatorCode: b.operator_code } : null,
             material: b.materialId ? { id: b.materialId, name: b.material_name, materialCode: b.materialCode } : null,
             labour: b.labourTypeId ? { id: b.labourTypeId, labourType: b.labourType, labourCode: b.labourCode } : null,
             detourTemplate: b.detourTemplateId ? { id: b.detourTemplateId, name: b.detourTemplate_name, templateCode: b.templateCode } : null,
@@ -343,7 +344,7 @@ export async function PUT(request, { params }) {
                         WHERE id = ?
                     `, [
                         block.blockType ?? "VEHICLE",
-                        block.vehicleId ?? null, block.operatorId ?? null, block.withOperator ? 1 : 0, block.workType ?? null,
+                        block.vehicleId ?? null, normalizeOperatorId(block), block.withOperator ? 1 : 0, block.workType ?? null,
                         block.materialId ?? null, block.labourTypeId ?? null, block.quantity ?? null,
                         block.detourTemplateId ?? null, block.defaultHours ?? null, block.bundleBilling ? 1 : 0, block.bundlePrice ?? null,
                         block.startDate, block.endDate, block.billingCycle ?? null,
@@ -395,7 +396,7 @@ export async function PUT(request, { params }) {
                                     WHERE id = ?
                                 `, [
                                     child.blockType ?? "VEHICLE",
-                                    child.vehicleId ?? null, child.operatorId ?? null, child.withOperator ? 1 : 0, child.workType ?? null,
+                                    child.vehicleId ?? null, normalizeOperatorId(child), child.withOperator ? 1 : 0, child.workType ?? null,
                                     child.materialId ?? null, child.labourTypeId ?? null, child.quantity ?? null,
                                     block.startDate, block.endDate, child.billingCycle ?? null,
                                     child.enableAutoTimeLogs ? 1 : 0, child.plannedOvertimeHours ?? 0, child.includeWeekendsForAutoLogs ? 1 : 0,
@@ -515,7 +516,7 @@ async function insertBlockInTx(tx, assignmentId, block, overrideStart, overrideE
     `, [
         assignmentId,
         block.blockType ?? "VEHICLE",
-        block.vehicleId ?? null, block.operatorId ?? null, block.withOperator ? 1 : 0, block.workType ?? null,
+        block.vehicleId ?? null, normalizeOperatorId(block), block.withOperator ? 1 : 0, block.workType ?? null,
         block.materialId ?? null, block.labourTypeId ?? null, block.quantity ?? null,
         detourBlockId ?? null,
         startDate, endDate, block.billingCycle ?? null,

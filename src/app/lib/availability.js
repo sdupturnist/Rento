@@ -7,6 +7,33 @@ const DAY_NAME_TO_NUM = {
     Sunday: 0, Monday: 1, Tuesday: 2, Wednesday: 3, Thursday: 4, Friday: 5, Saturday: 6,
 };
 
+/**
+ * A VEHICLE block's operatorId only represents a live commitment when withOperator=1 —
+ * unchecking "With Operator" can leave a stale operatorId behind (see v2.7.4). Standalone
+ * OPERATOR blocks always have withOperator=0 (the flag doesn't apply to that type), so
+ * operatorId alone is authoritative there. Single source of truth for this gate, reused
+ * across every SQL query and JS read site that checks whether a block's operator is live.
+ */
+export function operatorLiveSql(alias = "b") {
+    const p = alias ? `${alias}.` : "";
+    return `(${p}blockType != 'VEHICLE' OR ${p}withOperator = 1)`;
+}
+
+export function isOperatorLive(block) {
+    return !!block?.operatorId && (block.blockType !== "VEHICLE" || !!block.withOperator);
+}
+
+/**
+ * Write-side counterpart to isOperatorLive/operatorLiveSql: normalizes a VEHICLE block's
+ * operatorId to null whenever withOperator is false, so a stale id can never be persisted
+ * in the first place regardless of what the client sent. OPERATOR blocks pass through
+ * untouched — withOperator doesn't gate them.
+ */
+export function normalizeOperatorId(block) {
+    if ((block.blockType ?? "VEHICLE") === "VEHICLE" && !block.withOperator) return null;
+    return block.operatorId ?? null;
+}
+
 async function getWeekendNumbers() {
     const [rows] = await dbTenant("SELECT weekendDays FROM `company_settings` LIMIT 1");
     const days = rows?.[0]?.weekendDays ?? [];
@@ -255,7 +282,7 @@ export async function checkOperatorAvailability(operatorId, startDate, endDate, 
         LEFT JOIN \`customers\` c ON c.id = a.customerId
         LEFT JOIN \`projects\` p ON p.id = a.projectId
         WHERE b.operatorId = ?
-          AND (b.blockType != 'VEHICLE' OR b.withOperator = 1)
+          AND ${operatorLiveSql()}
           AND b.status != 'STOPPED'
           AND a.status IN ('ACTIVE', 'DRAFT')
           ${excludeAssignmentId ? "AND a.id != ?" : ""}
@@ -364,7 +391,7 @@ export async function checkFutureBlockShiftConflict({ excludeBlockId, vehicleId,
               AND b.status != 'STOPPED'
               AND b.enableAutoTimeLogs = 1
               AND a.status IN ('ACTIVE', 'DRAFT')
-              ${column === "operatorId" ? "AND (b.blockType != 'VEHICLE' OR b.withOperator = 1)" : ""}
+              ${column === "operatorId" ? `AND ${operatorLiveSql()}` : ""}
               AND b.startDate <= ? AND b.endDate >= ?
         `, [resourceId, excludeBlockId ?? -1, `${nextDateStr} 23:59:59`, `${prevDateStr} 00:00:00`]);
 
@@ -458,60 +485,6 @@ export async function checkLabourAvailability(labourTypeId, startDate, endDate, 
     return { available: available >= requestedQty, totalQuantity: total, committedQuantity: committed, availableQuantity: available };
 }
 
-// Legacy exports for backward compatibility with check-conflict/route.js and other callers
-export async function getAvailableVehicles(startDate, endDate) {
-    const weekendNumbers = await getWeekendNumbers();
-    const proposedDates = generateDateSet(startDate, endDate, true, weekendNumbers);
-    const proposedArr = [...proposedDates];
-
-    const [allVehicles] = await dbTenant("SELECT * FROM `vehicles` WHERE status = 'ACTIVE'");
-    if (!allVehicles?.length) return [];
-
-    const [blocks] = await dbTenant(`
-        SELECT b.vehicleId, b.startDate, b.endDate, b.includeWeekendsForAutoLogs
-        FROM \`assignment_blocks\` b
-        JOIN \`assignments\` a ON a.id = b.assignmentId
-        WHERE b.vehicleId IS NOT NULL AND b.status != 'STOPPED' AND a.status IN ('ACTIVE', 'DRAFT')
-    `);
-
-    const unavailableIds = new Set();
-    for (const block of blocks || []) {
-        const blockDates = generateDateSet(new Date(block.startDate), new Date(block.endDate), !!block.includeWeekendsForAutoLogs, weekendNumbers);
-        if (proposedArr.some(d => blockDates.has(d))) {
-            unavailableIds.add(block.vehicleId);
-        }
-    }
-
-    return allVehicles.filter(v => !unavailableIds.has(v.id));
-}
-
-export async function getAvailableOperators(startDate, endDate) {
-    const weekendNumbers = await getWeekendNumbers();
-    const proposedDates = generateDateSet(startDate, endDate, true, weekendNumbers);
-    const proposedArr = [...proposedDates];
-
-    const [allOperators] = await dbTenant("SELECT * FROM `operators` WHERE status = 'ACTIVE'");
-    if (!allOperators?.length) return [];
-
-    const [blocks] = await dbTenant(`
-        SELECT b.operatorId, b.startDate, b.endDate, b.includeWeekendsForAutoLogs
-        FROM \`assignment_blocks\` b
-        JOIN \`assignments\` a ON a.id = b.assignmentId
-        WHERE b.operatorId IS NOT NULL AND b.status != 'STOPPED' AND a.status IN ('ACTIVE', 'DRAFT')
-          AND (b.blockType != 'VEHICLE' OR b.withOperator = 1)
-    `);
-
-    const unavailableIds = new Set();
-    for (const block of blocks || []) {
-        const blockDates = generateDateSet(new Date(block.startDate), new Date(block.endDate), !!block.includeWeekendsForAutoLogs, weekendNumbers);
-        if (proposedArr.some(d => blockDates.has(d))) {
-            unavailableIds.add(block.operatorId);
-        }
-    }
-
-    return allOperators.filter(o => !unavailableIds.has(o.id));
-}
-
 export function dateRangesOverlap(aStart, aEnd, bStart, bEnd) {
     return toLocalMidnight(aStart) <= toLocalMidnight(bEnd) && toLocalMidnight(bStart) <= toLocalMidnight(aEnd);
 }
@@ -536,7 +509,7 @@ async function checkTimedShiftWeekendConsistency(type, id, startDate, endDate, i
         JOIN \`assignments\` a ON a.id = b.assignmentId
         WHERE b.${column} = ? AND b.isTimedShift = 1
           AND b.status != 'STOPPED' AND a.status IN ('ACTIVE', 'DRAFT')
-          ${type === "OPERATOR" ? "AND (b.blockType != 'VEHICLE' OR b.withOperator = 1)" : ""}
+          ${type === "OPERATOR" ? `AND ${operatorLiveSql()}` : ""}
           ${excludeAssignmentId ? "AND a.id != ?" : ""}
     `, params);
 

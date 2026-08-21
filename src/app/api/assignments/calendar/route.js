@@ -3,6 +3,7 @@ import { dbTenant } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { ensureAssignmentBlockShiftColumns } from "@/app/lib/assignment-block-columns";
+import { isOperatorLive } from "@/app/lib/availability";
 
 export async function GET(request) {
     try {
@@ -86,7 +87,7 @@ export async function GET(request) {
             blockStatus: block.blockStatus,
             withOperator: !!block.withOperator,
             vehicle: block.vehicleId ? { code: block.vehicleCode, type: block.vehicleType_name } : null,
-            operator: block.operatorId ? { name: block.operator_name } : null,
+            operator: isOperatorLive(block) ? { name: block.operator_name } : null,
             material: block.materialId ? { name: block.material_name } : null,
             labour: block.labourTypeId ? { type: block.labour_type_name } : null,
             detourTemplate: block.detourTemplateId ? { name: block.detour_template_name } : null,

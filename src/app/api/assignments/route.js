@@ -11,6 +11,8 @@ import {
     checkOperatorAvailability,
     checkMaterialAvailability,
     checkLabourAvailability,
+    isOperatorLive,
+    normalizeOperatorId,
 } from "@/app/lib/availability";
 import { isValidShiftDuration, isValidShiftTimeString } from "@/app/lib/shift-utils";
 import { ensureAssignmentBlockShiftColumns } from "@/app/lib/assignment-block-columns";
@@ -274,7 +276,7 @@ function enrichBlock(b) {
     return {
         ...b,
         vehicle: b.vehicleId ? { id: b.vehicleId, vehicleCode: b.vehicleCode, regNo: b.regNo } : null,
-        operator: b.operatorId && (b.blockType !== "VEHICLE" || b.withOperator) ? { id: b.operatorId, name: b.operatorName } : null,
+        operator: isOperatorLive(b) ? { id: b.operatorId, name: b.operatorName } : null,
         material: b.materialId ? { id: b.materialId, name: b.materialName } : null,
         labour: b.labourTypeId ? { id: b.labourTypeId, labourType: b.labourType } : null,
         detourTemplate: b.detourTemplateId ? { id: b.detourTemplateId, name: b.detourTemplateName } : null,
@@ -455,7 +457,7 @@ async function insertBlock(tx, assignmentId, block, overrideStart, overrideEnd, 
         assignmentId,
         block.blockType ?? "VEHICLE",
         block.vehicleId ?? null,
-        block.operatorId ?? null,
+        normalizeOperatorId(block),
         block.withOperator ? 1 : 0,
         block.workType ?? null,
         block.materialId ?? null,

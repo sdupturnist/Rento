@@ -1,4 +1,5 @@
 import { dbTenant } from "@/app/lib/db";
+import { operatorLiveSql } from "@/app/lib/availability";
 
 /**
  * Check whether an entity is referenced in any downstream table.
@@ -65,7 +66,7 @@ const USAGE_RULES = {
     ],
 
     operator: [
-        { table: "assignment_blocks",   col: "operatorId", label: "Assignments", extra: "AND (blockType != 'VEHICLE' OR withOperator = 1)" },
+        { table: "assignment_blocks",   col: "operatorId", label: "Assignments", extra: `AND ${operatorLiveSql("")}` },
         { table: "daily_time_logs",     col: "operatorId", label: "Daily Time Logs" },
         { table: "timesheet_lines",     col: "operatorId", label: "Timesheets" },
         { table: "expenses",            col: "operatorId", label: "Expenses" },

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { dbTenant } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
+import { operatorLiveSql } from "@/app/lib/availability";
 
 function generateDateSet(startDate, endDate) {
     const set = new Set();
@@ -69,7 +70,7 @@ export async function GET(request) {
             JOIN \`assignments\` a ON a.id = b.assignmentId
             WHERE b.operatorId IS NOT NULL AND b.status != 'STOPPED'
               AND a.status IN ('ACTIVE', 'DRAFT')
-              AND (b.blockType != 'VEHICLE' OR b.withOperator = 1)
+              AND ${operatorLiveSql()}
               ${excludeClause}
         `, params);
 

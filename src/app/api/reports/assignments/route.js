@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { dbTenant } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
+import { isOperatorLive } from "@/app/lib/availability";
 
 export async function GET(request) {
     try {
@@ -67,7 +68,7 @@ export async function GET(request) {
             for (const b of blockRows) {
                 if (!blockStats[b.assignmentId]) blockStats[b.assignmentId] = { vehicles: new Set(), operators: new Set() };
                 if (b.vehicleId) blockStats[b.assignmentId].vehicles.add(b.vehicleId);
-                if (b.operatorId && (b.blockType !== "VEHICLE" || b.withOperator)) blockStats[b.assignmentId].operators.add(b.operatorId);
+                if (isOperatorLive(b)) blockStats[b.assignmentId].operators.add(b.operatorId);
             }
         }
 
