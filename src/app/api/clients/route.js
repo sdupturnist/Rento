@@ -81,7 +81,7 @@ export async function GET(request) {
             params.push(s, s, s, s, s);
         }
         if (conditions.length > 0) sql += " WHERE " + conditions.join(" AND ");
-        sql += " GROUP BY c.id ORDER BY c.createdAt DESC, c.id DESC";
+        sql += " GROUP BY c.id ORDER BY c.companyName ASC, c.id ASC";
 
         let total = null;
         if (page > 0) {

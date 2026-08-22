@@ -61,7 +61,7 @@ export async function GET(request) {
         params.push(s, s, s);
     }
     if (conditions.length > 0) sql += " WHERE " + conditions.join(" AND ");
-    sql += " ORDER BY p.createdAt DESC, p.id DESC";
+    sql += " ORDER BY p.name ASC, p.id ASC";
 
     let total = null;
     if (page > 0) {

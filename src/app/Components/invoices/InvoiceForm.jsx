@@ -131,7 +131,7 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
                 .filter(t => t.customerId && t.customer)
                 .map(t => [t.customerId, { id: t.customerId, companyName: t.customer.companyName }])
         ).values()
-    );
+    ).sort((a, b) => a.companyName.localeCompare(b.companyName));
 
     // Extract unique projects who have pending timesheets under the selected customer
     const filteredProjects = Array.from(
@@ -140,7 +140,7 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
                 .filter(t => t.customerId?.toString() === customerId && t.projectId && t.project)
                 .map(t => [t.projectId, { id: t.projectId, name: t.project.name }])
         ).values()
-    );
+    ).sort((a, b) => a.name.localeCompare(b.name));
 
     // Filter timesheets by customer and project
     const filteredTimesheets = timesheets.filter(t => {
