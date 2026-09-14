@@ -16,6 +16,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { CurrencySymbol } from "@/app/Components/ui/CurrencySymbol";
 import { useSettings } from "@/app/Components/providers/SettingsProvider";
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
+import { TimesheetQuickViewDialog } from "@/app/Components/timesheets/TimesheetQuickViewDialog";
 
 export function InvoiceList() {
     const queryClient = useQueryClient();
@@ -28,6 +29,7 @@ export function InvoiceList() {
     const canView = can("Invoices", "View");
     const canEdit = can("Invoices", "Edit");
     const canDelete = can("Invoices", "Delete");
+    const [quickViewTimesheetId, setQuickViewTimesheetId] = useState(null);
 
     useEffect(() => {
         const t = setTimeout(() => { setDebouncedSearch(searchTerm); setPage(1); }, 300);
@@ -152,9 +154,9 @@ export function InvoiceList() {
                                     {invoice.timesheet && (
                                         <div>
                                             <span className="text-muted-foreground">Timesheet:</span>{" "}
-                                            <Link href={`/timesheets/${invoice.timesheet.timesheetCode}`} className="text-blue-600 hover:underline font-medium">
+                                            <button type="button" onClick={() => setQuickViewTimesheetId(invoice.timesheet.id)} className="text-blue-600 hover:underline font-medium">
                                                 {invoice.timesheet.timesheetCode}
-                                            </Link>
+                                            </button>
                                         </div>
                                     )}
                                     <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1">
@@ -250,9 +252,9 @@ export function InvoiceList() {
                                         <TableCell title={invoice.customer?.companyName}>{truncateString(invoice.customer?.companyName, 20) || "—"}</TableCell>
                                         <TableCell title={invoice.project?.name}>{truncateString(invoice.project?.name, 20) || "-"}</TableCell>
                                         <TableCell>
-                                            {invoice.timesheet ? (<Link href={`/timesheets/${invoice.timesheet.timesheetCode}`} className="text-blue-600 hover:underline">
+                                            {invoice.timesheet ? (<button type="button" onClick={() => setQuickViewTimesheetId(invoice.timesheet.id)} className="text-blue-600 hover:underline">
                                                     {invoice.timesheet.timesheetCode}
-                                                </Link>) : "-"}
+                                                </button>) : "-"}
                                         </TableCell>
                                         <TableCell>
                                             {invoice.dueDate ? format(new Date(invoice.dueDate), "MMM d, yyyy") : "-"}
@@ -307,5 +309,10 @@ export function InvoiceList() {
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
+            <TimesheetQuickViewDialog
+                timesheetId={quickViewTimesheetId}
+                open={!!quickViewTimesheetId}
+                onOpenChange={(open) => !open && setQuickViewTimesheetId(null)}
+            />
         </Card>);
 }

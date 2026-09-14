@@ -129,9 +129,9 @@ export function ClientList({ onEdit }) {
                                 {/* Header row */}
                                 <div className="flex items-start justify-between gap-2">
                                     <div className="min-w-0">
-                                        <Link href={`/customers/${client.id}`} className="font-semibold text-primary hover:underline text-sm">
+                                        <span className="font-semibold text-sm">
                                             {client.companyName}
-                                        </Link>
+                                        </span>
                                         <div className="text-xs text-muted-foreground mt-0.5 font-mono">
                                             {client.customerCode || `CUST-${client.id}`}
                                         </div>
@@ -219,9 +219,9 @@ export function ClientList({ onEdit }) {
                                     </TableRow>) : (clients.map((client) => (<TableRow key={client.id} className="group hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60 transition-colors">
                                             <TableCell className="font-medium text-xs text-muted-foreground">{client.customerCode}</TableCell>
                                             <TableCell className="font-medium">
-                                                <Link href={`/customers/${client.id}`} className="hover:underline text-primary" title={client.companyName}>
+                                                <span title={client.companyName}>
                                                     {truncateString(client.companyName, 20)}
-                                                </Link>
+                                                </span>
                                             </TableCell>
                                             <TableCell title={client.email}>{truncateString(client.email, 20) || "-"}</TableCell>
                                             <TableCell>{client.phone ? `${client.phoneCountryCode ? (client.phoneCountryCode.startsWith('+') ? '' : '+') + client.phoneCountryCode + ' ' : ''}${client.phone}` : "-"}</TableCell>

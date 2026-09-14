@@ -16,6 +16,7 @@ import Link from "next/link";
 import { FormattedDatePicker } from "@/app/Components/ui/formatted-date-picker";
 import { PaginationControls } from "@/app/Components/common/PaginationControls";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { AssignmentQuickViewDialog } from "@/app/Components/assignments/AssignmentQuickViewDialog";
 
 function ShiftTimeBadge({ log, className = "" }) {
     if (!log.isTimedShift || !log.shiftStartAt) return null;
@@ -35,6 +36,7 @@ export function TimeLogList() {
     const [dateFrom, setDateFrom] = useState(undefined);
     const [dateTo, setDateTo] = useState(undefined);
     const [deleteId, setDeleteId] = useState(null);
+    const [quickViewAssignmentId, setQuickViewAssignmentId] = useState(null);
     const [editingId, setEditingId] = useState(null);
     const [editValue, setEditValue] = useState("");
     const inputRef = useRef(null);
@@ -237,7 +239,8 @@ export function TimeLogList() {
     if (!canView) {
         return <div className="p-6 text-center text-muted-foreground">You do not have permission to view daily time logs.</div>;
     }
-    return (<Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
+    return (<>
+    <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
             <CardHeader>
                 <CardTitle>Daily Time Logs</CardTitle>
                 <CardDescription>
@@ -352,9 +355,13 @@ export function TimeLogList() {
                                                 {format(new Date(log.date), "dd MMM yyyy")}
                                             </div>
                                             <div className="text-[11px] text-muted-foreground mt-0.5 flex items-center gap-1.5">
-                                                <span className="font-mono bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
-                                                    {log.assignment?.assignmentCode || "-"}
-                                                </span>
+                                                {log.assignment ? (
+                                                    <button type="button" onClick={() => setQuickViewAssignmentId(log.assignment.id)} className="font-mono bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded text-blue-600 dark:text-blue-400 hover:underline">
+                                                        {log.assignment.assignmentCode}
+                                                    </button>
+                                                ) : (
+                                                    <span className="font-mono bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">-</span>
+                                                )}
                                                 <Badge variant="outline" className="text-[10px] py-0 px-1 font-normal uppercase">
                                                     {log.blockType || "VEHICLE"}
                                                 </Badge>
@@ -514,9 +521,13 @@ export function TimeLogList() {
                                             <ShiftTimeBadge log={log} className="mt-0.5"/>
                                         </TableCell>
                                         <TableCell>
-                                            <span className="font-mono text-xs bg-muted px-2 py-1 rounded-md">
-                                                {log.assignment?.assignmentCode || "-"}
-                                            </span>
+                                            {log.assignment ? (
+                                                <button type="button" onClick={() => setQuickViewAssignmentId(log.assignment.id)} className="font-mono text-xs bg-muted px-2 py-1 rounded-md text-blue-600 dark:text-blue-400 hover:underline">
+                                                    {log.assignment.assignmentCode}
+                                                </button>
+                                            ) : (
+                                                <span className="font-mono text-xs bg-muted px-2 py-1 rounded-md">-</span>
+                                            )}
                                         </TableCell>
                                         <TableCell className="max-w-[150px] truncate">
                                             {log.customer ? (
@@ -697,5 +708,11 @@ export function TimeLogList() {
                     </AlertDialogContent>
                 </AlertDialog>
             </CardContent>
-        </Card>);
+        </Card>
+        <AssignmentQuickViewDialog
+            assignmentId={quickViewAssignmentId}
+            open={!!quickViewAssignmentId}
+            onOpenChange={(open) => !open && setQuickViewAssignmentId(null)}
+        />
+    </>);
 }

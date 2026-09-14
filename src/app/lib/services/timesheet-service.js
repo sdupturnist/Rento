@@ -74,19 +74,27 @@ export async function getTimesheets(filters = {}) {
         }
     }
 
+    // Fetched ungrouped (no GROUP_CONCAT) so each timesheet's linked assignments are
+    // available both as a joined display string (assignmentCodes, unchanged) and as a
+    // structured {id, assignmentCode} array (assignments) — the latter is what lets the
+    // Timesheets list link each code to its own assignment quick-view popup.
     let assignmentCodesMap = {};
+    let assignmentsMap = {};
     if (tsIds.length > 0) {
         const placeholders = tsIds.map(() => "?").join(",");
         const [assignRows] = await dbTenant(`
-            SELECT ta.timesheetId,
-                   GROUP_CONCAT(a.assignmentCode SEPARATOR ', ') as assignmentCodesStr
+            SELECT ta.timesheetId, a.id as assignmentId, a.assignmentCode
             FROM \`timesheet_assignments\` ta
             JOIN \`assignments\` a ON a.id = ta.assignmentId
             WHERE ta.timesheetId IN (${placeholders})
-            GROUP BY ta.timesheetId
+            ORDER BY a.assignmentCode ASC
         `, tsIds);
         for (const row of assignRows || []) {
-            assignmentCodesMap[row.timesheetId] = row.assignmentCodesStr;
+            if (!assignmentsMap[row.timesheetId]) assignmentsMap[row.timesheetId] = [];
+            assignmentsMap[row.timesheetId].push({ id: row.assignmentId, assignmentCode: row.assignmentCode });
+        }
+        for (const [timesheetId, rows] of Object.entries(assignmentsMap)) {
+            assignmentCodesMap[timesheetId] = rows.map((r) => r.assignmentCode).join(", ");
         }
     }
 
@@ -101,6 +109,7 @@ export async function getTimesheets(filters = {}) {
             totalHours: Number(a.totalHours || 0),
             totalAmount: Number(a.totalAmount || 0),
             assignmentCodes: assignmentCodesMap[ts.id] || null,
+            assignments: assignmentsMap[ts.id] || [],
         };
     });
 

@@ -153,9 +153,9 @@ export function AssignmentList({ onEdit, canEdit = true, canDelete = true }) {
                             {assignment.project && (
                                 <div>
                                     <span className="text-muted-foreground">Project:</span>{" "}
-                                    <Link href={`/projects/${assignment.project.id}`} className="text-primary hover:underline font-medium">
+                                    <span className="font-medium">
                                         {assignment.project.name}
-                                    </Link>
+                                    </span>
                                 </div>
                             )}
                             <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1">
@@ -236,9 +236,9 @@ export function AssignmentList({ onEdit, canEdit = true, canDelete = true }) {
                                 )}
                             </TableCell>
                             <TableCell>
-                                {assignment.project ? (<Link href={`/projects/${assignment.project.id}`} className="text-primary hover:underline" title={assignment.project.name}>
+                                {assignment.project ? (<span title={assignment.project.name}>
                                     {truncateString(assignment.project.name, 20)}
-                                </Link>) : (<span className="text-muted-foreground">-</span>)}
+                                </span>) : (<span className="text-muted-foreground">-</span>)}
                             </TableCell>
                             <TableCell>{format(new Date(assignment.startDate), "dd MMM yyyy")}</TableCell>
                             <TableCell>{format(new Date(assignment.endDate), "dd MMM yyyy")}</TableCell>

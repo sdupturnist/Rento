@@ -13,6 +13,21 @@ import { useRouter } from "next/navigation";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, } from "@/app/Components/ui/alert-dialog";
 import { usePermissions } from "@/app/Components/auth/PermissionsProvider";
 import { PaginationControls } from "@/app/Components/common/PaginationControls";
+import { AssignmentQuickViewDialog } from "@/app/Components/assignments/AssignmentQuickViewDialog";
+
+/** Renders each linked assignment's code as its own clickable link (comma-separated),
+ * opening the assignment quick-view popup instead of navigating away. */
+function AssignmentCodeLinks({ assignments, onSelect }) {
+    if (!assignments || assignments.length === 0) return <>-</>;
+    return assignments.map((a, i) => (
+        <span key={a.id}>
+            <button type="button" onClick={() => onSelect(a.id)} className="text-blue-600 hover:underline">
+                {a.assignmentCode}
+            </button>
+            {i < assignments.length - 1 ? ", " : ""}
+        </span>
+    ));
+}
 
 export function TimesheetTable({ data, total, page, pageSize, filterParams = {} }) {
     const router = useRouter();
@@ -23,6 +38,7 @@ export function TimesheetTable({ data, total, page, pageSize, filterParams = {} 
     const canView = can("Timesheet", "View");
     const canEdit = can("Timesheet", "Edit");
     const canDelete = can("Timesheet", "Delete");
+    const [quickViewAssignmentId, setQuickViewAssignmentId] = useState(null);
 
     const handleDelete = async () => {
         if (!deleteId)
@@ -127,10 +143,12 @@ export function TimesheetTable({ data, total, page, pageSize, filterParams = {} 
                                     <span className="font-medium text-slate-800 dark:text-slate-200">{item.project.name}</span>
                                 </div>
                             )}
-                            {item.assignmentCodes && (
+                            {item.assignments?.length > 0 && (
                                 <div>
                                     <span className="text-muted-foreground font-normal">Assignment:</span>{" "}
-                                    <span className="font-medium text-slate-800 dark:text-slate-200">{item.assignmentCodes}</span>
+                                    <span className="font-medium text-slate-800 dark:text-slate-200">
+                                        <AssignmentCodeLinks assignments={item.assignments} onSelect={setQuickViewAssignmentId} />
+                                    </span>
                                 </div>
                             )}
                             <div>
@@ -214,7 +232,9 @@ export function TimesheetTable({ data, total, page, pageSize, filterParams = {} 
                             }
                         </TableCell>
                         <TableCell title={item.project?.name}>{truncateString(item.project?.name, 20) || "-"}</TableCell>
-                        <TableCell title={item.assignmentCodes}>{truncateString(item.assignmentCodes, 20) || "-"}</TableCell>
+                        <TableCell title={item.assignmentCodes}>
+                            <AssignmentCodeLinks assignments={item.assignments} onSelect={setQuickViewAssignmentId} />
+                        </TableCell>
                         <TableCell>
                             <div className="text-xs">
                                 {format(new Date(item.periodStart), "dd MMM yyyy")}
@@ -284,5 +304,10 @@ export function TimesheetTable({ data, total, page, pageSize, filterParams = {} 
                 </AlertDialogFooter>
             </AlertDialogContent>
         </AlertDialog>
+        <AssignmentQuickViewDialog
+            assignmentId={quickViewAssignmentId}
+            open={!!quickViewAssignmentId}
+            onOpenChange={(open) => !open && setQuickViewAssignmentId(null)}
+        />
     </>);
 }

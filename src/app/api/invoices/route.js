@@ -81,7 +81,10 @@ export async function GET(request) {
                 trn: i.customer_trn
             } : null,
             project: i.project_name ? { name: i.project_name } : null,
-            timesheet: i.timesheet_timesheetCode ? { timesheetCode: i.timesheet_timesheetCode } : null,
+            // i.timesheetId is already the invoice row's own FK column (from i.*) — the join
+            // above only adds the human-readable code, so both are available here without an
+            // extra column alias.
+            timesheet: i.timesheet_timesheetCode ? { id: i.timesheetId, timesheetCode: i.timesheet_timesheetCode } : null,
         }));
 
         if (page > 0) {

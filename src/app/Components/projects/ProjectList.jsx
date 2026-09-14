@@ -113,9 +113,9 @@ export function ProjectList({ onEdit }) {
                             {/* Header row */}
                             <div className="flex items-start justify-between gap-2">
                                 <div className="min-w-0">
-                                    <Link href={`/projects/${proj.id}`} className="font-semibold text-primary hover:underline text-sm">
+                                    <span className="font-semibold text-sm">
                                         {proj.name}
-                                    </Link>
+                                    </span>
                                     <div className="text-xs text-muted-foreground mt-0.5 font-mono">
                                         {proj.projectCode || `PROJ-${proj.id}`}
                                     </div>
@@ -190,9 +190,9 @@ export function ProjectList({ onEdit }) {
                                             </span>
                                         </TableCell>
                                         <TableCell className="font-medium">
-                                            <Link href={`/projects/${proj.id}`} className="hover:underline text-primary" title={proj.name}>
+                                            <span title={proj.name}>
                                                 {truncateString(proj.name, 20)}
-                                            </Link>
+                                            </span>
                                         </TableCell>
                                         <TableCell title={proj.customer?.companyName}>{truncateString(proj.customer?.companyName, 20) || "Unknown"}</TableCell>
                                         <TableCell title={proj.location}>{truncateString(proj.location, 20) || "-"}</TableCell>
