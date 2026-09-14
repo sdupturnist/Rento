@@ -90,6 +90,15 @@ export default function OperatorReportPage() {
         setAssignmentFilter("all");
     };
 
+    // The Project filter is Daily-only (see the isDaily-gated field below): in Period mode it
+    // could match several assignments at once, and summing their `daysWorked` can overcount a
+    // day two of those assignments both worked. Resetting it on the way back to Period means the
+    // control is never left silently applying a filter its own UI no longer shows.
+    const handleReportTypeChange = (value) => {
+        setReportType(value);
+        if (value === "period") setProjectFilter("all");
+    };
+
     const { operator, period, summary, assignments = [] } = reportData || {};
     // Derived from the fetched rows' actual shape, not the `reportType` control: react-query
     // keeps the previous query's data on screen while a toggle-triggered refetch is in flight,
@@ -132,10 +141,12 @@ export default function OperatorReportPage() {
     // The operator-wide `summary` from the API would contradict a filtered "Assignments Worked"
     // table/export (e.g. "Assignments: 1" above a table someone filtered down to one project that
     // actually has 3), so recompute it from filteredAssignments whenever either filter is active.
-    // Every field but daysWorked is an exact sum/Set-size over rows already carrying correct
-    // per-row values (estimatedCost included, since it already has the OT/holiday multipliers
-    // applied) — daysWorked is exact in Daily mode (distinct dates) but can overcount in Period
-    // mode if the filtered set spans multiple assignments that share a work day.
+    // Every field, including daysWorked, is an exact sum/Set-size over rows already carrying
+    // correct per-row values (estimatedCost included, since it already has the OT/holiday
+    // multipliers applied): in Daily mode daysWorked is a distinct-date count over rows that are
+    // already one-row-per-day, and in Period mode the Project filter (the only way to match more
+    // than one assignment at once) is unavailable, so Assignment filtering here can only narrow
+    // to zero or one assignment — summing a single assignment's own `daysWorked` is exact.
     const isFiltered = projectFilter !== "all" || assignmentFilter !== "all";
     const effectiveSummary = !isFiltered || !summary ? summary : {
         daysWorked: isDaily
@@ -185,7 +196,7 @@ export default function OperatorReportPage() {
             <ReportFilterPanel onClear={clearFilters}>
                 <div>
                     <Label>Report Type</Label>
-                    <Select value={reportType} onValueChange={setReportType}>
+                    <Select value={reportType} onValueChange={handleReportTypeChange}>
                         <SelectTrigger><SelectValue /></SelectTrigger>
                         <SelectContent>
                             <SelectItem value="period">Period</SelectItem>
@@ -210,16 +221,18 @@ export default function OperatorReportPage() {
                         </SelectContent>
                     </Select>
                 </div>
-                <div>
-                    <Label>Project</Label>
-                    <Select value={projectFilter} onValueChange={handleProjectFilterChange} disabled={!reportData}>
-                        <SelectTrigger><SelectValue placeholder="All" /></SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="all">All</SelectItem>
-                            {projectOptions.map((p) => <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>)}
-                        </SelectContent>
-                    </Select>
-                </div>
+                {isDaily && (
+                    <div>
+                        <Label>Project</Label>
+                        <Select value={projectFilter} onValueChange={handleProjectFilterChange} disabled={!reportData}>
+                            <SelectTrigger><SelectValue placeholder="All" /></SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">All</SelectItem>
+                                {projectOptions.map((p) => <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>)}
+                            </SelectContent>
+                        </Select>
+                    </div>
+                )}
                 <div>
                     <Label>Assignment</Label>
                     <Select value={assignmentFilter} onValueChange={setAssignmentFilter} disabled={!reportData}>
