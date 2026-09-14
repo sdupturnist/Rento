@@ -133,7 +133,8 @@ export function generateMultiTableReportPDF(title, sections, filename) {
 
         doc.setFontSize(12);
         doc.setFont("helvetica", "bold");
-        doc.text(`${section.heading} (${section.rows.length})`, marginLeft, currentY);
+        const headingText = section.heading === "Summary" ? section.heading : `${section.heading} (${section.rows.length})`;
+        doc.text(headingText, marginLeft, currentY);
         currentY += 4;
 
         autoTable(doc, {

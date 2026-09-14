@@ -14,6 +14,7 @@ export async function GET(request) {
         const operatorId = searchParams.get("operatorId");
         const dateFromParam = searchParams.get("dateFrom");
         const dateToParam = searchParams.get("dateTo");
+        const isDaily = searchParams.get("reportType") === "daily";
 
         if (!operatorId) {
             return NextResponse.json({ message: "operatorId is required" }, { status: 400 });
@@ -60,6 +61,19 @@ export async function GET(request) {
 
         // 2. Per-assignment breakdown for the period — which project/customer the operator
         //    worked on, whether it was internal work, and the hours logged against it.
+        //    "period" mode aggregates each assignment across the whole date range (one row
+        //    per assignment, with a First/Last date span); "daily" mode instead groups by
+        //    assignment + date, giving one row per day actually worked on that assignment.
+        const groupFields = isDaily
+            ? "dtl.assignmentId, dtl.date, a.assignmentCode, a.isInternal, a.status, a.billingCycle, p.id, p.projectCode, p.name, c.id, c.companyName"
+            : "dtl.assignmentId, a.assignmentCode, a.isInternal, a.status, a.billingCycle, p.id, p.projectCode, p.name, c.id, c.companyName";
+        const dateSelect = isDaily
+            ? "dtl.date as date,"
+            : `COUNT(DISTINCT dtl.date) as daysWorked,
+                   MIN(dtl.date) as firstDate,
+                   MAX(dtl.date) as lastDate,`;
+        const orderBy = isDaily ? "ORDER BY dtl.date ASC, dtl.assignmentId ASC" : "ORDER BY firstDate ASC";
+
         const [assignmentRows] = await dbTenant(
             `
             SELECT dtl.assignmentId,
@@ -67,10 +81,8 @@ export async function GET(request) {
                    p.id as projectId, p.projectCode, p.name as projectName,
                    c.id as customerId, c.companyName,
                    GROUP_CONCAT(DISTINCT dtl.blockType) as blockTypes,
-                   GROUP_CONCAT(DISTINCT v.vehicleCode) as vehicleCodes,
-                   COUNT(DISTINCT dtl.date) as daysWorked,
-                   MIN(dtl.date) as firstDate,
-                   MAX(dtl.date) as lastDate,
+                   GROUP_CONCAT(DISTINCT v.vehicleCode ORDER BY v.vehicleCode) as vehicleCodes,
+                   ${dateSelect}
                    SUM(dtl.regularHours) as regularHours,
                    SUM(dtl.overtimeHours) as overtimeHours,
                    SUM(dtl.holidayHours) as holidayHours,
@@ -81,16 +93,15 @@ export async function GET(request) {
             LEFT JOIN \`customers\` c ON c.id = dtl.customerId
             LEFT JOIN \`vehicles\` v ON v.id = dtl.vehicleId
             WHERE dtl.operatorId = ? ${dateWhere}
-            GROUP BY dtl.assignmentId, a.assignmentCode, a.isInternal, a.status, a.billingCycle,
-                     p.id, p.projectCode, p.name, c.id, c.companyName
-            ORDER BY firstDate ASC
+            GROUP BY ${groupFields}
+            ${orderBy}
         `,
             [opId, ...dateParams]
         );
 
         const assignments = (assignmentRows || []).map((r) => {
             const workedHours = parseFloat(r.workedHours || 0);
-            return {
+            const base = {
                 assignmentId: r.assignmentId,
                 assignmentCode: r.assignmentCode,
                 isInternal: !!r.isInternal,
@@ -100,15 +111,15 @@ export async function GET(request) {
                 customer: r.customerId ? { id: r.customerId, companyName: r.companyName } : null,
                 blockTypes: r.blockTypes ? r.blockTypes.split(",") : [],
                 vehicleCodes: r.vehicleCodes ? r.vehicleCodes.split(",") : [],
-                firstDate: r.firstDate,
-                lastDate: r.lastDate,
-                daysWorked: r.daysWorked || 0,
                 regularHours: parseFloat(r.regularHours || 0),
                 overtimeHours: parseFloat(r.overtimeHours || 0),
                 holidayHours: parseFloat(r.holidayHours || 0),
                 workedHours,
                 estimatedCost: workedHours * hourlyRate,
             };
+            return isDaily
+                ? { ...base, date: r.date }
+                : { ...base, firstDate: r.firstDate, lastDate: r.lastDate, daysWorked: r.daysWorked || 0 };
         });
 
         // 3. Period-level summary — queried separately (not summed from the grouped rows above)

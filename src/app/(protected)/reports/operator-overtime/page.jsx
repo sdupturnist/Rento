@@ -34,6 +34,9 @@ const workTypeLabel = (blockTypes) => (blockTypes || []).map((t) => (t === "VEHI
 
 const formatPeriodLabel = (period) => {
     if (!period?.startDate && !period?.endDate) return "All Time";
+    if (period.startDate && period.startDate === period.endDate) {
+        return format(new Date(period.startDate), "dd MMM yyyy");
+    }
     const from = period.startDate ? format(new Date(period.startDate), "dd MMM yyyy") : "Beginning";
     const to = period.endDate ? format(new Date(period.endDate), "dd MMM yyyy") : "Present";
     return `${from} → ${to}`;
@@ -41,6 +44,7 @@ const formatPeriodLabel = (period) => {
 
 export default function OperatorReportPage() {
     const { currencySymbol } = useSettings();
+    const [reportType, setReportType] = useState("period");
     const [dateFrom, setDateFrom] = useState(undefined);
     const [dateTo, setDateTo] = useState(undefined);
     const [operatorId, setOperatorId] = useState("");
@@ -52,9 +56,9 @@ export default function OperatorReportPage() {
     });
 
     const { data: reportData, isLoading, error: reportError } = useQuery({
-        queryKey: ["report-operator", operatorId, dateFrom?.toISOString(), dateTo?.toISOString()],
+        queryKey: ["report-operator", operatorId, reportType, dateFrom?.toISOString(), dateTo?.toISOString()],
         queryFn: async () => {
-            const params = new URLSearchParams({ operatorId });
+            const params = new URLSearchParams({ operatorId, reportType });
             if (dateFrom) params.append("dateFrom", dateFrom.toISOString());
             if (dateTo) params.append("dateTo", dateTo.toISOString());
             const res = await fetch(`/api/reports/operator-overtime?${params.toString()}`);
@@ -65,17 +69,24 @@ export default function OperatorReportPage() {
     });
 
     const clearFilters = () => {
+        setReportType("period");
         setDateFrom(undefined);
         setDateTo(undefined);
         setOperatorId("");
     };
 
     const { operator, period, summary, assignments = [] } = reportData || {};
+    // Derived from the fetched rows' actual shape, not the `reportType` control: react-query
+    // keeps the previous query's data on screen while a toggle-triggered refetch is in flight,
+    // so relying on `reportType` here would read daily-shaped columns off period-shaped rows
+    // (or vice versa) for a moment and crash on `format(new Date(undefined))`.
+    const isDaily = assignments.length > 0 ? assignments[0].date !== undefined : reportType === "daily";
+    const columnCount = isDaily ? 11 : 12;
 
     const handleExportPDF = () => {
         if (!reportData) return;
         try {
-            const sections = buildExportSections(reportData, currencySymbol);
+            const sections = buildExportSections(reportData, currencySymbol, isDaily ? "daily" : "period");
             generateMultiTableReportPDF("Operator Report", sections, `operator-${operator.operatorCode}-${format(new Date(), "yyyy-MM-dd")}`);
             toast.success("PDF exported successfully");
         } catch {
@@ -86,7 +97,7 @@ export default function OperatorReportPage() {
     const handleExportExcel = () => {
         if (!reportData) return;
         try {
-            const sections = buildExportSections(reportData, currencySymbol);
+            const sections = buildExportSections(reportData, currencySymbol, isDaily ? "daily" : "period");
             generateMultiSheetReportExcel("Operator Report", sections, `operator-${operator.operatorCode}-${format(new Date(), "yyyy-MM-dd")}`);
             toast.success("Excel exported successfully");
         } catch {
@@ -105,6 +116,16 @@ export default function OperatorReportPage() {
             />
 
             <ReportFilterPanel onClear={clearFilters}>
+                <div>
+                    <Label>Report Type</Label>
+                    <Select value={reportType} onValueChange={setReportType}>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="period">Period</SelectItem>
+                            <SelectItem value="daily">Daily</SelectItem>
+                        </SelectContent>
+                    </Select>
+                </div>
                 <div>
                     <Label>From Date</Label>
                     <FormattedDatePicker value={dateFrom} onChange={setDateFrom} placeholder="Select start date" />
@@ -230,8 +251,14 @@ export default function OperatorReportPage() {
                                         <TableHead className="h-10">Type</TableHead>
                                         <TableHead className="h-10">Vehicle(s)</TableHead>
                                         <TableHead className="h-10">Status</TableHead>
-                                        <TableHead className="h-10">Period</TableHead>
-                                        <TableHead className="h-10 text-right">Days</TableHead>
+                                        {isDaily ? (
+                                            <TableHead className="h-10">Date</TableHead>
+                                        ) : (
+                                            <>
+                                                <TableHead className="h-10">Period</TableHead>
+                                                <TableHead className="h-10 text-right">Days</TableHead>
+                                            </>
+                                        )}
                                         <TableHead className="h-10 text-right">Reg Hrs</TableHead>
                                         <TableHead className="h-10 text-right">OT Hrs</TableHead>
                                         <TableHead className="h-10 text-right">Holiday Hrs</TableHead>
@@ -240,10 +267,10 @@ export default function OperatorReportPage() {
                                 </TableHeader>
                                 <TableBody>
                                     {assignments.length === 0 ? (
-                                        <TableRow><TableCell colSpan={12} className="h-20 text-center text-muted-foreground">No work logged for this operator in the selected period.</TableCell></TableRow>
+                                        <TableRow><TableCell colSpan={columnCount} className="h-20 text-center text-muted-foreground">No work logged for this operator in the selected period.</TableCell></TableRow>
                                     ) : (
                                         assignments.map((a) => (
-                                            <TableRow key={a.assignmentId} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60">
+                                            <TableRow key={isDaily ? `${a.assignmentId}-${a.date}` : a.assignmentId} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60">
                                                 <TableCell>
                                                     <span className="font-mono text-xs bg-muted px-2 py-1 rounded-md">{a.assignmentCode || "-"}</span>
                                                 </TableCell>
@@ -258,10 +285,18 @@ export default function OperatorReportPage() {
                                                 <TableCell className="text-xs text-muted-foreground">{workTypeLabel(a.blockTypes)}</TableCell>
                                                 <TableCell className="text-xs text-muted-foreground">{a.vehicleCodes.length > 0 ? a.vehicleCodes.join(", ") : "-"}</TableCell>
                                                 <TableCell><Badge variant={statusColors[a.status] || "outline"}>{a.status}</Badge></TableCell>
-                                                <TableCell className="text-xs text-muted-foreground">
-                                                    {format(new Date(a.firstDate), "dd MMM")} → {format(new Date(a.lastDate), "dd MMM yyyy")}
-                                                </TableCell>
-                                                <TableCell className="text-right text-sm">{a.daysWorked}</TableCell>
+                                                {isDaily ? (
+                                                    <TableCell className="text-xs text-muted-foreground">
+                                                        {format(new Date(a.date), "dd MMM yyyy")}
+                                                    </TableCell>
+                                                ) : (
+                                                    <>
+                                                        <TableCell className="text-xs text-muted-foreground">
+                                                            {format(new Date(a.firstDate), "dd MMM")} → {format(new Date(a.lastDate), "dd MMM yyyy")}
+                                                        </TableCell>
+                                                        <TableCell className="text-right text-sm">{a.daysWorked}</TableCell>
+                                                    </>
+                                                )}
                                                 <TableCell className="text-right text-sm">{fmtHours(a.regularHours)}</TableCell>
                                                 <TableCell className="text-right text-sm">
                                                     <span className={a.overtimeHours > 0 ? "text-orange-600 dark:text-orange-400 font-medium" : ""}>{fmtHours(a.overtimeHours)}</span>
@@ -285,8 +320,9 @@ export default function OperatorReportPage() {
     );
 }
 
-function buildExportSections(reportData, currencySymbol) {
+function buildExportSections(reportData, currencySymbol, reportType) {
     const { operator, period, summary, assignments } = reportData;
+    const isDaily = reportType === "daily";
 
     const summaryRows = [
         ["Operator", operator.name],
@@ -306,7 +342,11 @@ function buildExportSections(reportData, currencySymbol) {
         ["Estimated Cost", `${currencySymbol} ${summary.estimatedCost.toFixed(2)}`],
     ];
 
-    const assignmentHeaders = ["Assignment", "Project", "Customer", "Internal", "Type", "Vehicle(s)", "Status", "First Date", "Last Date", "Days", "Regular Hrs", "OT Hrs", "Holiday Hrs", "Total Hrs", "Est. Cost"];
+    const assignmentHeaders = [
+        "Assignment", "Project", "Customer", "Internal", "Type", "Vehicle(s)", "Status",
+        ...(isDaily ? ["Date"] : ["First Date", "Last Date", "Days"]),
+        "Regular Hrs", "OT Hrs", "Holiday Hrs", "Total Hrs", "Est. Cost",
+    ];
     const assignmentRows = (assignments || []).map((a) => [
         a.assignmentCode || "-",
         a.project?.name || "-",
@@ -315,9 +355,9 @@ function buildExportSections(reportData, currencySymbol) {
         workTypeLabel(a.blockTypes),
         a.vehicleCodes.length > 0 ? a.vehicleCodes.join(", ") : "-",
         a.status,
-        format(new Date(a.firstDate), "dd MMM yyyy"),
-        format(new Date(a.lastDate), "dd MMM yyyy"),
-        String(a.daysWorked),
+        ...(isDaily
+            ? [format(new Date(a.date), "dd MMM yyyy")]
+            : [format(new Date(a.firstDate), "dd MMM yyyy"), format(new Date(a.lastDate), "dd MMM yyyy"), String(a.daysWorked)]),
         a.regularHours.toFixed(1),
         a.overtimeHours.toFixed(1),
         a.holidayHours.toFixed(1),
