@@ -1,4 +1,5 @@
 "use client";
+import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/app/Components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/app/Components/ui/table";
 import { Badge } from "@/app/Components/ui/badge";
@@ -7,6 +8,7 @@ import Link from "next/link";
 import { CalendarX, ArrowRight, CheckCircle2 } from "lucide-react";
 import { format } from "date-fns";
 import { truncateString } from "@/app/lib/utils";
+import { AssignmentQuickViewDialog } from "@/app/Components/assignments/AssignmentQuickViewDialog";
 
 function DaysRemainingBadge({ days }) {
     if (days <= 0) return <Badge className="bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400 border-0">Today</Badge>;
@@ -16,7 +18,9 @@ function DaysRemainingBadge({ days }) {
 }
 
 export function AssignmentsEndingSoon({ data = [] }) {
+    const [quickViewAssignmentId, setQuickViewAssignmentId] = useState(null);
     return (
+        <>
         <Card className="animate-slide-up-fade backdrop-blur-sm bg-white/80 dark:bg-slate-800/60 border-slate-200/60 dark:border-slate-700/50 shadow-sm w-full min-w-0 overflow-hidden" style={{ animationDelay: "200ms" }}>
             <CardHeader className="flex flex-col gap-2 border-b border-slate-100 dark:border-slate-700/50 pb-4 overflow-hidden">
                 <div className="flex items-center justify-between gap-2">
@@ -45,9 +49,9 @@ export function AssignmentsEndingSoon({ data = [] }) {
                             {data.map((a) => (
                                 <div key={a.id} className="p-4 space-y-2 hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors">
                                     <div className="flex items-start justify-between gap-2">
-                                        <Link href={`/assignments/${a.id}`} className="font-semibold text-sm text-primary hover:underline">
+                                        <button type="button" onClick={() => setQuickViewAssignmentId(a.id)} className="font-semibold text-sm text-primary hover:underline">
                                             {a.assignmentCode}
-                                        </Link>
+                                        </button>
                                         <DaysRemainingBadge days={a.daysRemaining} />
                                     </div>
                                     {a.isInternal ? (
@@ -80,9 +84,9 @@ export function AssignmentsEndingSoon({ data = [] }) {
                                     {data.map((a) => (
                                         <TableRow key={a.id} className="border-b border-slate-50 dark:border-slate-800 hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors">
                                             <TableCell className="font-semibold text-slate-700 dark:text-slate-200">
-                                                <Link href={`/assignments/${a.id}`} className="text-primary hover:underline">
+                                                <button type="button" onClick={() => setQuickViewAssignmentId(a.id)} className="text-primary hover:underline">
                                                     {a.assignmentCode}
-                                                </Link>
+                                                </button>
                                             </TableCell>
                                             <TableCell className="text-slate-700 dark:text-slate-300">
                                                 {a.isInternal ? (
@@ -101,10 +105,8 @@ export function AssignmentsEndingSoon({ data = [] }) {
                                                 <DaysRemainingBadge days={a.daysRemaining} />
                                             </TableCell>
                                             <TableCell className="text-right">
-                                                <Button size="xs" variant="ghost" asChild className="h-7 text-xs px-2 rounded-lg text-slate-500 hover:text-slate-800">
-                                                    <Link href={`/assignments/${a.id}`} className="flex items-center gap-0.5">
-                                                        View<ArrowRight className="h-3 w-3" />
-                                                    </Link>
+                                                <Button size="xs" variant="ghost" onClick={() => setQuickViewAssignmentId(a.id)} className="h-7 text-xs px-2 rounded-lg text-slate-500 hover:text-slate-800 flex items-center gap-0.5">
+                                                    View<ArrowRight className="h-3 w-3" />
                                                 </Button>
                                             </TableCell>
                                         </TableRow>
@@ -116,5 +118,11 @@ export function AssignmentsEndingSoon({ data = [] }) {
                 )}
             </CardContent>
         </Card>
+        <AssignmentQuickViewDialog
+            assignmentId={quickViewAssignmentId}
+            open={!!quickViewAssignmentId}
+            onOpenChange={(open) => !open && setQuickViewAssignmentId(null)}
+        />
+        </>
     );
 }
