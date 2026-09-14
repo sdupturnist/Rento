@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/app/Components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/app/Components/ui/table";
@@ -9,6 +10,7 @@ import Link from "next/link";
 import { format, differenceInDays } from "date-fns";
 import { FileSpreadsheet, Plus, ArrowRight } from "lucide-react";
 import { usePermissions } from "@/app/Components/auth/PermissionsProvider";
+import { TimesheetQuickViewDialog } from "@/app/Components/timesheets/TimesheetQuickViewDialog";
 
 function ApprovalAgoBadge({ approvedAt }) {
     if (!approvedAt) return <span className="text-slate-400">—</span>;
@@ -23,6 +25,7 @@ export function ApprovedUninvoicedTimesheets() {
     const { can } = usePermissions();
     const canViewTimesheets = can("Timesheet", "View");
     const canCreateInvoice = can("Invoices", "Add");
+    const [quickViewTimesheetId, setQuickViewTimesheetId] = useState(null);
 
     const { data: timesheets = [], isLoading } = useQuery({
         queryKey: ["uninvoiced-timesheets"],
@@ -38,6 +41,7 @@ export function ApprovedUninvoicedTimesheets() {
     if (!canViewTimesheets) return null;
 
     return (
+        <>
         <Card className="animate-slide-up-fade backdrop-blur-sm bg-white/80 dark:bg-slate-800/60 border-slate-200/60 dark:border-slate-700/50 shadow-sm w-full min-w-0 overflow-hidden" style={{ animationDelay: "200ms" }}>
             <CardHeader className="flex flex-col gap-2 border-b border-slate-100 dark:border-slate-700/50 pb-4 overflow-hidden">
                 <CardTitle className="text-base sm:text-lg font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
@@ -62,9 +66,9 @@ export function ApprovedUninvoicedTimesheets() {
                             {timesheets.map((ts) => (
                                 <div key={ts.id} className="p-4 space-y-2 hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors">
                                     <div className="flex items-start justify-between gap-2">
-                                        <Link href={`/timesheets/${ts.timesheetCode}`} className="font-semibold text-sm text-primary hover:underline">
+                                        <button type="button" onClick={() => setQuickViewTimesheetId(ts.id)} className="font-semibold text-sm text-primary hover:underline">
                                             {ts.timesheetCode}
-                                        </Link>
+                                        </button>
                                         <ApprovalAgoBadge approvedAt={ts.approvedAt} />
                                     </div>
                                     <div className="text-sm text-slate-700 dark:text-slate-300 font-medium">{ts.customer?.companyName || "—"}</div>
@@ -85,10 +89,8 @@ export function ApprovedUninvoicedTimesheets() {
                                                     </Link>
                                                 </Button>
                                             )}
-                                            <Button size="xs" variant="ghost" asChild className="h-7 text-xs px-2 rounded-lg text-slate-500 hover:text-slate-800">
-                                                <Link href={`/timesheets/${ts.timesheetCode}`} className="flex items-center gap-0.5">
-                                                    View<ArrowRight className="h-3 w-3" />
-                                                </Link>
+                                            <Button size="xs" variant="ghost" onClick={() => setQuickViewTimesheetId(ts.id)} className="h-7 text-xs px-2 rounded-lg text-slate-500 hover:text-slate-800 flex items-center gap-0.5">
+                                                View<ArrowRight className="h-3 w-3" />
                                             </Button>
                                         </div>
                                     </div>
@@ -129,9 +131,9 @@ export function ApprovedUninvoicedTimesheets() {
                                 timesheets.map((ts) => (
                                     <TableRow key={ts.id} className="border-b border-slate-50 dark:border-slate-800 hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors">
                                         <TableCell className="font-semibold text-slate-700 dark:text-slate-200">
-                                            <Link href={`/timesheets/${ts.timesheetCode}`} className="text-primary hover:underline">
+                                            <button type="button" onClick={() => setQuickViewTimesheetId(ts.id)} className="text-primary hover:underline">
                                                 {ts.timesheetCode}
-                                            </Link>
+                                            </button>
                                         </TableCell>
                                         <TableCell className="text-slate-700 dark:text-slate-300">
                                             {ts.customer?.companyName || "—"}
@@ -158,11 +160,9 @@ export function ApprovedUninvoicedTimesheets() {
                                                         </Link>
                                                     </Button>
                                                 )}
-                                                <Button size="xs" variant="ghost" asChild className="h-7 text-xs px-2 rounded-lg text-slate-500 hover:text-slate-800">
-                                                    <Link href={`/timesheets/${ts.timesheetCode}`} className="flex items-center gap-0.5">
-                                                        View
-                                                        <ArrowRight className="h-3 w-3" />
-                                                    </Link>
+                                                <Button size="xs" variant="ghost" onClick={() => setQuickViewTimesheetId(ts.id)} className="h-7 text-xs px-2 rounded-lg text-slate-500 hover:text-slate-800 flex items-center gap-0.5">
+                                                    View
+                                                    <ArrowRight className="h-3 w-3" />
                                                 </Button>
                                             </div>
                                         </TableCell>
@@ -174,5 +174,11 @@ export function ApprovedUninvoicedTimesheets() {
                 </div>
             </CardContent>
         </Card>
+        <TimesheetQuickViewDialog
+            timesheetId={quickViewTimesheetId}
+            open={!!quickViewTimesheetId}
+            onOpenChange={(open) => !open && setQuickViewTimesheetId(null)}
+        />
+        </>
     );
 }
