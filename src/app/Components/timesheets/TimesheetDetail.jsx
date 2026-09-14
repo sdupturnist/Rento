@@ -816,17 +816,17 @@ export function TimesheetDetail({ timesheet }) {
                                     <TableCell>
                                         {blockType === "VEHICLE" && line.vehicle ? (
                                             <div>
-                                                <Link href={`/vehicles/${line.vehicle.id}`} className="text-primary hover:underline text-sm">
+                                                <span className="text-sm">
                                                     {line.vehicle.vehicleCode || `VEH-${line.vehicle.id}`}
-                                                </Link>
+                                                </span>
                                                 <div className="text-xs text-muted-foreground mt-0.5">
                                                     {line.vehicle.brand?.name || "No Brand"}{line.vehicle.model?.name ? ` ${line.vehicle.model.name}` : ""} · {line.vehicle.regNo || "No Reg"}
                                                 </div>
                                             </div>
                                         ) : blockType === "OPERATOR" && line.operator ? (
-                                            <Link href={`/operators/${line.operator.id}`} className="text-primary hover:underline text-sm">
+                                            <span className="text-sm">
                                                 {line.operator.name}
-                                            </Link>
+                                            </span>
                                         ) : blockType === "MATERIAL" && line.material ? (
                                             <span className="text-sm">{line.material.name}</span>
                                         ) : blockType === "LABOUR" && line.labour ? (
@@ -837,9 +837,7 @@ export function TimesheetDetail({ timesheet }) {
                                     </TableCell>
                                     <TableCell className="text-sm">
                                         {blockType === "VEHICLE" && line.operator ? (
-                                            <Link href={`/operators/${line.operator.id}`} className="text-primary hover:underline">
-                                                {line.operator.name}
-                                            </Link>
+                                            <span>{line.operator.name}</span>
                                         ) : "—"}
                                     </TableCell>
                                     <TableCell className="text-right text-sm">{isQtyBased ? "—" : (Number(line.regularHours || 0).toFixed(1))}</TableCell>
