@@ -4,6 +4,7 @@ import { dbTenant } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { ensureDailyTimeLogColumns } from "@/app/lib/daily-time-log-columns";
+import { splitOperatorHours } from "@/app/lib/hour-split";
 
 export async function GET(request) {
     try {
@@ -84,14 +85,15 @@ export async function GET(request) {
         //    VEHICLE-with-operator, OPERATOR, or a detour service's VEHICLE/OPERATOR child block
         //    (a pure DETOUR parent block never writes its own log row: timeLogGenerator.js skips
         //    blockType === "DETOUR" and lets each child block log itself). Fetched ungrouped and
-        //    recomputed in JS below instead of aggregated in SQL, because the STORED
-        //    regularHours/overtimeHours/holidayHours/isWeekend/isHoliday columns are only
-        //    trustworthy for OPERATOR-type rows — timeLogGenerator.js hardcodes every VEHICLE row
-        //    to 100% regularHours no matter the actual hours, day of week, or weekend/holiday
-        //    setting. That means an operator riding a VEHICLE block on a weekend, or working a
-        //    long timed shift on a VEHICLE block, would otherwise show zero overtime here even
-        //    though the same hours on an OPERATOR block would show real overtime. This query pulls
-        //    what SQL can't safely pre-aggregate — raw workedHours plus enough context (date,
+        //    recomputed live in JS below (via the same splitOperatorHours() every write path
+        //    uses) instead of trusting the stored regularHours/overtimeHours/holidayHours /
+        //    operatorRegularHours/operatorOvertimeHours/operatorHolidayHours columns — those are
+        //    snapshotted against whatever the OT/weekend settings were AT LOG-GENERATION TIME,
+        //    while this report intentionally reflects the CURRENT project/global settings, per
+        //    the original ask. A row can therefore read differently today than it did the day it
+        //    was generated if someone has since changed the weekend/OT settings — day-of-week
+        //    itself never changes, only which bucket (regular/OT/holiday) it lands in. This query
+        //    pulls what SQL can't safely pre-aggregate — raw workedHours plus enough context (date,
         //    per-project OT threshold override) — so every row gets the SAME split rule applied,
         //    regardless of which block type happened to carry it.
         const [rawRows] = await dbTenant(
@@ -131,11 +133,9 @@ export async function GET(request) {
 
             const dayName = format(new Date(dateValue), "EEEE");
             const isWeekend = weekendDays.includes(dayName);
-            const isHoliday = isWeekend && weekendTreatedAs === "HOLIDAY";
 
-            if (isHoliday) return { regularHours: 0, overtimeHours: 0, holidayHours: workedHours, isWeekend };
-            if (isWeekend && weekendTreatedAs === "OVERTIME") return { regularHours: 0, overtimeHours: workedHours, holidayHours: 0, isWeekend };
-            return { regularHours: Math.min(workedHours, otLimit), overtimeHours: Math.max(0, workedHours - otLimit), holidayHours: 0, isWeekend };
+            const { regularHours, overtimeHours, holidayHours } = splitOperatorHours(workedHours, { isWeekend, weekendTreatedAs, otLimit });
+            return { regularHours, overtimeHours, holidayHours, isWeekend };
         };
 
         const shiftLabel = (row) =>

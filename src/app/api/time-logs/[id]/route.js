@@ -10,6 +10,7 @@ import { computeShiftStartAt, computeShiftEndAt, formatShiftLabel, isValidShiftT
 import { ensureDailyTimeLogColumns } from "@/app/lib/daily-time-log-columns";
 import { ensureAssignmentBlockShiftColumns } from "@/app/lib/assignment-block-columns";
 import { checkTimeLogShiftConflict, checkFutureBlockShiftConflict } from "@/app/lib/availability";
+import { splitOperatorHours } from "@/app/lib/hour-split";
 
 const timeLogUpdateSchema = z.object({
     date: z.coerce.date().optional(),
@@ -116,6 +117,11 @@ export async function PUT(request, { params }) {
         let regularHours = existingLog.regularHours;
         let overtimeHours = existingLog.overtimeHours;
         let holidayHours = existingLog.holidayHours;
+        let operatorRegularHours = existingLog.operatorRegularHours;
+        let operatorOvertimeHours = existingLog.operatorOvertimeHours;
+        let operatorHolidayHours = existingLog.operatorHolidayHours;
+        let operatorIsHolidayFlag = existingLog.operatorIsHoliday;
+        let operatorHoursChanged = false;
 
         if (!isQtyBased) {
             worked = data.workedHours ?? existingLog.workedHours;
@@ -127,34 +133,48 @@ export async function PUT(request, { params }) {
 
             // Recalculate hour breakdown whenever workedHours, isWeekend, or isHoliday changes
             if (data.workedHours !== undefined || data.isWeekend !== undefined || data.isHoliday !== undefined) {
+                // This editor's isWeekend/isHoliday checkboxes are a direct manual override of
+                // the day's treatment, not driven by the company's weekendTreatedAs setting —
+                // isHoliday always wins, then isWeekend, mapped onto the same three-way split
+                // every write path shares.
+                const overrideWeekendTreatedAs = isHoliday ? "HOLIDAY" : (isWeekend ? "OVERTIME" : "NORMAL");
+                const needsOtLimit = blockType !== "VEHICLE" || existingLog.operatorId;
+                let otLimit = null;
+                if (needsOtLimit) {
+                    const [csRows] = await dbTenant("SELECT fullDayHours, overtimeStartsAfter FROM `company_settings` LIMIT 1");
+                    let fullDayHours = Number(csRows?.[0]?.fullDayHours || 8);
+                    otLimit = Number(csRows?.[0]?.overtimeStartsAfter ?? fullDayHours);
+
+                    if (existingLog.projectId) {
+                        const [[proj]] = await dbTenant("SELECT fullDayHours, overtimeStartsAfter FROM `projects` WHERE id = ? LIMIT 1", [existingLog.projectId]);
+                        if (proj) {
+                            if (proj.fullDayHours !== null) otLimit = Number(proj.fullDayHours);
+                            if (proj.overtimeStartsAfter !== null) otLimit = Number(proj.overtimeStartsAfter);
+                        }
+                    }
+                }
+
                 if (blockType === "VEHICLE") {
                     // VEHICLE: weekday and weekend/holiday behave identically — no overtime, just
                     // worked hours x rate. Mirrors the auto-generator's rule (never carry
                     // overtime/holiday hours for a VEHICLE block).
                     regularHours = worked; overtimeHours = 0; holidayHours = 0;
+
+                    // A riding operator, however, DOES accrue real OT/holiday — store their
+                    // split separately since the vehicle's own columns above stay flat.
+                    if (existingLog.operatorId) {
+                        const opSplit = splitOperatorHours(worked, { isWeekend: isHoliday || isWeekend, weekendTreatedAs: overrideWeekendTreatedAs, otLimit });
+                        operatorRegularHours = opSplit.regularHours;
+                        operatorOvertimeHours = opSplit.overtimeHours;
+                        operatorHolidayHours = opSplit.holidayHours;
+                        operatorIsHolidayFlag = opSplit.isHolidayFlag;
+                        operatorHoursChanged = true;
+                    }
                 } else {
-                    const [csRows] = await dbTenant("SELECT fullDayHours, overtimeStartsAfter FROM `company_settings` LIMIT 1");
-                    let fullDayHours = Number(csRows?.[0]?.fullDayHours || 8);
-                    let overtimeStartsAfter = Number(csRows?.[0]?.overtimeStartsAfter ?? fullDayHours);
-
-                    if (existingLog.projectId) {
-                        const [[proj]] = await dbTenant("SELECT fullDayHours, overtimeStartsAfter FROM `projects` WHERE id = ? LIMIT 1", [existingLog.projectId]);
-                        if (proj) {
-                            if (proj.fullDayHours !== null) fullDayHours = Number(proj.fullDayHours);
-                            if (proj.overtimeStartsAfter !== null) overtimeStartsAfter = Number(proj.overtimeStartsAfter);
-                            else if (proj.fullDayHours !== null) overtimeStartsAfter = Number(proj.fullDayHours);
-                        }
-                    }
-
-                    if (isHoliday) {
-                        regularHours = 0; overtimeHours = 0; holidayHours = worked;
-                    } else if (isWeekend) {
-                        regularHours = 0; overtimeHours = worked; holidayHours = 0;
-                    } else {
-                        regularHours = Math.min(worked, overtimeStartsAfter);
-                        overtimeHours = Math.max(0, worked - overtimeStartsAfter);
-                        holidayHours = 0;
-                    }
+                    const opSplit = splitOperatorHours(worked, { isWeekend: isHoliday || isWeekend, weekendTreatedAs: overrideWeekendTreatedAs, otLimit });
+                    regularHours = opSplit.regularHours;
+                    overtimeHours = opSplit.overtimeHours;
+                    holidayHours = opSplit.holidayHours;
                 }
             }
         }
@@ -252,6 +272,10 @@ export async function PUT(request, { params }) {
             }
             if (data.isWeekend !== undefined) { fields.push("isWeekend = ?"); values.push(data.isWeekend ? 1 : 0); }
             if (data.isHoliday !== undefined) { fields.push("isHoliday = ?"); values.push(data.isHoliday ? 1 : 0); }
+            if (operatorHoursChanged) {
+                fields.push("operatorRegularHours = ?", "operatorOvertimeHours = ?", "operatorHolidayHours = ?", "operatorIsHoliday = ?");
+                values.push(operatorRegularHours, operatorOvertimeHours, operatorHolidayHours, operatorIsHolidayFlag);
+            }
         }
         
         if (data.remarks !== undefined) { fields.push("remarks = ?"); values.push(data.remarks); }

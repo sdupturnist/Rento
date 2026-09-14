@@ -1,0 +1,48 @@
+/**
+ * Single source of truth for turning a worked-hours figure into a regular/overtime/holiday
+ * split. A vehicle's own rent is always flat (no overtime concept) — this only ever applies
+ * to an OPERATOR's hours, whether that operator is riding a VEHICLE block, staffing a
+ * standalone OPERATOR block, or covering a DETOUR service block.
+ *
+ * Mirrors the OPERATOR branch of the original auto-generator formula. Every write path
+ * (auto-generator, manual edit, backfill, missing-logs) must call this instead of
+ * re-deriving it, so the rule can't drift out of sync between them again.
+ */
+export function splitOperatorHours(workedHours, { isWeekend, weekendTreatedAs, otLimit }) {
+    const worked = Number(workedHours || 0);
+
+    if (isWeekend && weekendTreatedAs === "HOLIDAY") {
+        return { regularHours: 0, overtimeHours: 0, holidayHours: worked, isHolidayFlag: 1 };
+    }
+    if (isWeekend && weekendTreatedAs === "OVERTIME") {
+        return { regularHours: 0, overtimeHours: worked, holidayHours: 0, isHolidayFlag: 0 };
+    }
+    // weekday, or weekend treated as NORMAL
+    return {
+        regularHours: Math.min(worked, otLimit),
+        overtimeHours: Math.max(0, worked - otLimit),
+        holidayHours: 0,
+        isHolidayFlag: 0,
+    };
+}
+
+/**
+ * Resolves the effective full-day-hours / overtime-starts-after limits for a project,
+ * falling back to global company settings. Mirrors the resolution order used across
+ * the generator/backfill/edit paths: project.overtimeStartsAfter ?? project.fullDayHours
+ * ?? global.overtimeStartsAfter.
+ */
+export function resolveDayHourLimits({ projectFullDayHours, projectOvertimeStartsAfter, globalFullDayHours, globalOvertimeStartsAfter }) {
+    let fullDayLimit = Number(globalFullDayHours);
+    let otLimit = Number(globalOvertimeStartsAfter ?? globalFullDayHours);
+
+    if (projectFullDayHours !== null && projectFullDayHours !== undefined) {
+        fullDayLimit = Number(projectFullDayHours);
+        otLimit = Number(projectFullDayHours);
+    }
+    if (projectOvertimeStartsAfter !== null && projectOvertimeStartsAfter !== undefined) {
+        otLimit = Number(projectOvertimeStartsAfter);
+    }
+
+    return { fullDayLimit, otLimit };
+}

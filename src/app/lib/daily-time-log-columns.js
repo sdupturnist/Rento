@@ -8,7 +8,8 @@ export async function ensureDailyTimeLogColumns() {
          FROM INFORMATION_SCHEMA.COLUMNS
          WHERE TABLE_SCHEMA = DATABASE()
            AND TABLE_NAME = 'daily_time_logs'
-           AND COLUMN_NAME IN ('operatorRateSnapshot', 'isTimedShift', 'shiftStartAt')`
+           AND COLUMN_NAME IN ('operatorRateSnapshot', 'isTimedShift', 'shiftStartAt',
+                                'operatorRegularHours', 'operatorOvertimeHours', 'operatorHolidayHours', 'operatorIsHoliday')`
     );
     const existingColumns = new Set((rows || []).map((row) => row.COLUMN_NAME));
 
@@ -20,5 +21,22 @@ export async function ensureDailyTimeLogColumns() {
     }
     if (!existingColumns.has("shiftStartAt")) {
         await pool.query("ALTER TABLE `daily_time_logs` ADD COLUMN `shiftStartAt` DATETIME(3) NULL");
+    }
+    // Populated only on VEHICLE blocks that carry a riding operator (withOperator) — the
+    // vehicle's own regularHours/overtimeHours/holidayHours stay flat (a vehicle has no
+    // overtime), so the operator's real OT/holiday split needs its own columns. NULL for
+    // every other blockType, where regularHours/overtimeHours/holidayHours already ARE the
+    // operator's split.
+    if (!existingColumns.has("operatorRegularHours")) {
+        await pool.query("ALTER TABLE `daily_time_logs` ADD COLUMN `operatorRegularHours` DECIMAL(6,2) NULL");
+    }
+    if (!existingColumns.has("operatorOvertimeHours")) {
+        await pool.query("ALTER TABLE `daily_time_logs` ADD COLUMN `operatorOvertimeHours` DECIMAL(6,2) NULL");
+    }
+    if (!existingColumns.has("operatorHolidayHours")) {
+        await pool.query("ALTER TABLE `daily_time_logs` ADD COLUMN `operatorHolidayHours` DECIMAL(6,2) NULL");
+    }
+    if (!existingColumns.has("operatorIsHoliday")) {
+        await pool.query("ALTER TABLE `daily_time_logs` ADD COLUMN `operatorIsHoliday` TINYINT(1) NULL");
     }
 }

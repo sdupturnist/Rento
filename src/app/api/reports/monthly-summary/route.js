@@ -33,8 +33,11 @@ export async function GET(request) {
                 DATE_FORMAT(d.date, '%Y-%m') as monthKey,
                 DATE_FORMAT(d.date, '%b %Y') as monthLabel,
                 SUM(COALESCE(d.regularHours, 0)) as regularHours,
-                SUM(COALESCE(d.overtimeHours, 0)) as overtimeHours,
-                SUM(COALESCE(d.holidayHours, 0)) as holidayHours,
+                -- operatorOvertimeHours/operatorHolidayHours hold a riding operator's real OT/holiday
+                -- on a VEHICLE block (whose own regularHours/overtimeHours stay flat by design — a
+                -- vehicle has no overtime); add them in so operator OT/holiday isn't invisible here.
+                SUM(COALESCE(d.overtimeHours, 0) + COALESCE(d.operatorOvertimeHours, 0)) as overtimeHours,
+                SUM(COALESCE(d.holidayHours, 0) + COALESCE(d.operatorHolidayHours, 0)) as holidayHours,
                 SUM(COALESCE(d.workedHours, 0)) as totalHours,
                 COUNT(DISTINCT CASE WHEN d.blockType = 'VEHICLE' THEN d.vehicleId END) as vehicleCount,
                 COUNT(DISTINCT CASE WHEN d.blockType IN ('VEHICLE', 'OPERATOR') AND d.operatorId IS NOT NULL THEN d.operatorId END) as operatorCount,

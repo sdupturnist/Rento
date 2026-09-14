@@ -1,6 +1,7 @@
 import { dbTenant } from "@/app/lib/db";
 import { format } from "date-fns";
 import { formatShiftLabel } from "@/app/lib/shift-utils";
+import { splitOperatorHours } from "@/app/lib/hour-split";
 
 /**
  * Appended to a grouping key for a timed-shift DTL row so two different
@@ -199,15 +200,11 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
             }
 
             const operatorEntry = groupedLines.get(operatorKey);
-            let opRegular = 0, opOvertime = 0, opHoliday = 0;
-            if (log.isHoliday || (log.isWeekend && weekendTreatedAs === "HOLIDAY")) {
-                opHoliday = worked;
-            } else if (log.isWeekend && weekendTreatedAs === "OVERTIME") {
-                opOvertime = worked;
-            } else {
-                opRegular = Math.min(worked, otStarts);
-                opOvertime = Math.max(0, worked - otStarts);
-            }
+            const { regularHours: opRegular, overtimeHours: opOvertime, holidayHours: opHoliday } = splitOperatorHours(worked, {
+                isWeekend: !!(log.isHoliday || log.isWeekend),
+                weekendTreatedAs: log.isHoliday ? "HOLIDAY" : weekendTreatedAs,
+                otLimit: otStarts,
+            });
             operatorEntry.regularHours += opRegular;
             operatorEntry.overtimeHours += opOvertime;
             operatorEntry.holidayHours += opHoliday;
@@ -265,15 +262,11 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
             } else {
                 let logRegular = 0, logOvertime = 0, logHoliday = 0;
                 if (blockType === "OPERATOR") {
-                    if (log.isHoliday || (log.isWeekend && weekendTreatedAs === "HOLIDAY")) {
-                        logHoliday = worked;
-                    } else if (log.isWeekend && weekendTreatedAs === "OVERTIME") {
-                        logOvertime = worked;
-                    } else {
-                        // weekday, or weekend treated as NORMAL
-                        logRegular = Math.min(worked, otStarts);
-                        logOvertime = Math.max(0, worked - otStarts);
-                    }
+                    ({ regularHours: logRegular, overtimeHours: logOvertime, holidayHours: logHoliday } = splitOperatorHours(worked, {
+                        isWeekend: !!(log.isHoliday || log.isWeekend),
+                        weekendTreatedAs: log.isHoliday ? "HOLIDAY" : weekendTreatedAs,
+                        otLimit: otStarts,
+                    }));
                 } else {
                     // VEHICLE: weekday and weekend behave identically — no overtime, just worked hours x rate
                     if (log.isHoliday) logHoliday = worked;

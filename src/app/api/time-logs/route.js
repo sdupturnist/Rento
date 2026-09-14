@@ -9,6 +9,7 @@ import { ensureDailyTimeLogColumns } from "@/app/lib/daily-time-log-columns";
 import { findBlockingTimesheet } from "@/app/lib/timesheet-helpers";
 import { computeShiftStartAt, computeShiftEndAt, formatShiftLabel, isValidShiftTimeString } from "@/app/lib/shift-utils";
 import { checkTimeLogShiftConflict, checkFutureBlockShiftConflict } from "@/app/lib/availability";
+import { splitOperatorHours } from "@/app/lib/hour-split";
 
 const timeLogSchema = z.object({
     date: z.coerce.date(),
@@ -253,6 +254,7 @@ export async function POST(request) {
         let quantity = null;
         let workedHours = 0;
         let regularHours = 0, overtimeHours = 0, holidayHours = 0;
+        let operatorRegularHours = null, operatorOvertimeHours = null, operatorHolidayHours = null, operatorIsHolidayFlag = null;
         let resourceNameSnapshot = null;
         let rateSnapshot = null;
         let operatorRateSnapshot = null;
@@ -317,33 +319,47 @@ export async function POST(request) {
             if (workedHours > 24)
                 return NextResponse.json({ message: "Worked hours cannot exceed 24" }, { status: 400 });
 
+            const needsOtLimit = blockType !== "VEHICLE" || operatorId;
+            let overtimeStartsAfter = null;
+            if (needsOtLimit) {
+                const [csRows] = await dbTenant("SELECT fullDayHours, overtimeStartsAfter FROM `company_settings` LIMIT 1");
+                let fullDayHours = Number(csRows?.[0]?.fullDayHours || 8);
+                overtimeStartsAfter = Number(csRows?.[0]?.overtimeStartsAfter ?? fullDayHours);
+
+                if (assignment.projectId) {
+                    const [[proj]] = await dbTenant("SELECT fullDayHours, overtimeStartsAfter FROM `projects` WHERE id = ? LIMIT 1", [assignment.projectId]);
+                    if (proj) {
+                        if (proj.fullDayHours !== null) overtimeStartsAfter = Number(proj.fullDayHours);
+                        if (proj.overtimeStartsAfter !== null) overtimeStartsAfter = Number(proj.overtimeStartsAfter);
+                    }
+                }
+            }
+
+            // This entry form's isWeekend/isHoliday checkboxes are a direct manual override,
+            // not driven by the company's weekendTreatedAs setting — isHoliday always wins,
+            // then isWeekend, mapped onto the same three-way split every write path shares.
+            const overrideWeekendTreatedAs = data.isHoliday ? "HOLIDAY" : (data.isWeekend ? "OVERTIME" : "NORMAL");
+
             if (blockType === "VEHICLE") {
                 // VEHICLE: weekday and weekend/holiday behave identically — no overtime, just
                 // worked hours x rate. Mirrors the auto-generator's rule (never carry
                 // overtime/holiday hours for a VEHICLE block).
                 regularHours = workedHours;
+
+                // A riding operator, however, DOES accrue real OT/holiday — store their split
+                // separately since the vehicle's own columns above stay flat.
+                if (operatorId) {
+                    const opSplit = splitOperatorHours(workedHours, { isWeekend: !!(data.isHoliday || data.isWeekend), weekendTreatedAs: overrideWeekendTreatedAs, otLimit: overtimeStartsAfter });
+                    operatorRegularHours = opSplit.regularHours;
+                    operatorOvertimeHours = opSplit.overtimeHours;
+                    operatorHolidayHours = opSplit.holidayHours;
+                    operatorIsHolidayFlag = opSplit.isHolidayFlag;
+                }
             } else {
-                const [csRows] = await dbTenant("SELECT fullDayHours, overtimeStartsAfter FROM `company_settings` LIMIT 1");
-                let fullDayHours = Number(csRows?.[0]?.fullDayHours || 8);
-                let overtimeStartsAfter = Number(csRows?.[0]?.overtimeStartsAfter ?? fullDayHours);
-
-                if (assignment.projectId) {
-                    const [[proj]] = await dbTenant("SELECT fullDayHours, overtimeStartsAfter FROM `projects` WHERE id = ? LIMIT 1", [assignment.projectId]);
-                    if (proj) {
-                        if (proj.fullDayHours !== null) fullDayHours = Number(proj.fullDayHours);
-                        if (proj.overtimeStartsAfter !== null) overtimeStartsAfter = Number(proj.overtimeStartsAfter);
-                        else if (proj.fullDayHours !== null) overtimeStartsAfter = Number(proj.fullDayHours);
-                    }
-                }
-
-                if (data.isHoliday) {
-                    holidayHours = workedHours;
-                } else if (data.isWeekend) {
-                    overtimeHours = workedHours;
-                } else {
-                    regularHours = Math.min(workedHours, overtimeStartsAfter);
-                    overtimeHours = Math.max(0, workedHours - overtimeStartsAfter);
-                }
+                const opSplit = splitOperatorHours(workedHours, { isWeekend: !!(data.isHoliday || data.isWeekend), weekendTreatedAs: overrideWeekendTreatedAs, otLimit: overtimeStartsAfter });
+                regularHours = opSplit.regularHours;
+                overtimeHours = opSplit.overtimeHours;
+                holidayHours = opSplit.holidayHours;
             }
         }
 
@@ -388,11 +404,12 @@ export async function POST(request) {
                 vehicleId, operatorId, materialId, labourTypeId,
                 workType, quantity,
                 workedHours, regularHours, overtimeHours, holidayHours,
+                operatorRegularHours, operatorOvertimeHours, operatorHolidayHours, operatorIsHoliday,
                 isWeekend, isHoliday, autoGenerated,
                 resourceNameSnapshot, rateSnapshot, operatorRateSnapshot, detourBlockId,
                 isTimedShift, shiftStartAt,
                 remarks, createdAt, updatedAt
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())`,
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())`,
             [
                 normalizedDate, data.assignmentId, data.assignmentBlockId,
                 assignment.customerId || null, assignment.projectId || null,
@@ -400,6 +417,7 @@ export async function POST(request) {
                 vehicleId, operatorId, materialId, labourTypeId,
                 workType, quantity,
                 workedHours, regularHours, overtimeHours, holidayHours,
+                operatorRegularHours, operatorOvertimeHours, operatorHolidayHours, operatorIsHolidayFlag,
                 data.isWeekend ? 1 : 0, data.isHoliday ? 1 : 0,
                 resourceNameSnapshot, rateSnapshot, operatorRateSnapshot, block.detourBlockId ?? null,
                 isTimedShift ? 1 : 0, shiftStartAt,

@@ -131,7 +131,7 @@ async function buildProjectReport(pid, startDate, endDate) {
             `
             SELECT b.id, b.assignmentId, b.blockType, b.startDate, b.endDate,
                    b.quantity, b.billingCycle, b.status, b.plannedOvertimeHours,
-                   b.detourBlockId,
+                   b.detourBlockId, b.operatorId,
                    v.vehicleCode, v.baseRentAmount AS vehicle_hourlyRate,
                    o.name AS operator_name, o.hourlyRate AS operator_hourlyRate,
                    m.name AS material_name, m.costPerDay AS material_dailyRate,
@@ -172,7 +172,11 @@ async function buildProjectReport(pid, startDate, endDate) {
                    SUM(dtl.workedHours) as workedHours,
                    SUM(dtl.quantity) as totalQuantity,
                    SUM(COALESCE(dtl.workedHours,0) * COALESCE(dtl.rateSnapshot,0)) as hoursCost,
-                   SUM(COALESCE(dtl.quantity,0) * COALESCE(dtl.rateSnapshot,0)) as qtyCost
+                   SUM(COALESCE(dtl.quantity,0) * COALESCE(dtl.rateSnapshot,0)) as qtyCost,
+                   SUM(dtl.operatorRegularHours) as operatorRegularHours,
+                   SUM(dtl.operatorOvertimeHours) as operatorOvertimeHours,
+                   SUM(dtl.operatorHolidayHours) as operatorHolidayHours,
+                   SUM(COALESCE(dtl.workedHours,0) * COALESCE(dtl.operatorRateSnapshot,0)) as operatorHoursCost
             FROM \`daily_time_logs\` dtl
             WHERE dtl.assignmentId IN (${placeholders}) AND dtl.assignmentBlockId IS NOT NULL ${dtlDateWhere}
             GROUP BY dtl.assignmentBlockId
@@ -188,8 +192,10 @@ async function buildProjectReport(pid, startDate, endDate) {
             SELECT dtl.assignmentId,
                    COUNT(DISTINCT dtl.date) as workedDays,
                    SUM(dtl.regularHours) as regularHours,
-                   SUM(dtl.overtimeHours) as overtimeHours,
-                   SUM(dtl.holidayHours) as holidayHours,
+                   -- operatorOvertimeHours/operatorHolidayHours hold a riding operator's real
+                   -- OT/holiday on a VEHICLE block (its own overtimeHours/holidayHours stay 0).
+                   SUM(dtl.overtimeHours + COALESCE(dtl.operatorOvertimeHours, 0)) as overtimeHours,
+                   SUM(dtl.holidayHours + COALESCE(dtl.operatorHolidayHours, 0)) as holidayHours,
                    SUM(dtl.workedHours) as workedHours
             FROM \`daily_time_logs\` dtl
             WHERE dtl.assignmentId IN (${placeholders}) ${dtlDateWhere}
@@ -243,6 +249,34 @@ async function buildProjectReport(pid, startDate, endDate) {
 
             if (b.blockType === "VEHICLE" && !b.detourBlockId) {
                 vehicles.push({ ...base, vehicleCode: b.vehicleCode, hourlyRate: b.vehicle_hourlyRate });
+                // A riding operator's real OT/holiday lives in the block's operator*Hours
+                // columns (the vehicle's own regularHours/overtimeHours above stay flat) —
+                // surface them as a proper operators[] entry so this operator's hours aren't
+                // only reachable by digging into the vehicle block they happened to ride.
+                if (b.operatorId) {
+                    const operatorActual = dtl
+                        ? {
+                              days: dtl.dtlCount || 0,
+                              regularHours: parseFloat(dtl.operatorRegularHours || 0),
+                              overtimeHours: parseFloat(dtl.operatorOvertimeHours || 0),
+                              holidayHours: parseFloat(dtl.operatorHolidayHours || 0),
+                              workedHours: parseFloat(dtl.workedHours || 0),
+                              estimatedCost: parseFloat(dtl.operatorHoursCost || 0),
+                          }
+                        : null;
+                    if (operatorActual) totalEstimatedCost += operatorActual.estimatedCost;
+                    operators.push({
+                        billingCycle: b.billingCycle,
+                        status: b.status,
+                        plannedOvertimeHours: base.plannedOvertimeHours,
+                        startDate: b.startDate,
+                        endDate: b.endDate,
+                        name: b.operator_name,
+                        hourlyRate: b.operator_hourlyRate,
+                        viaVehicle: b.vehicleCode || true,
+                        actual: operatorActual,
+                    });
+                }
             } else if (b.blockType === "OPERATOR" && !b.detourBlockId) {
                 operators.push({ ...base, name: b.operator_name, hourlyRate: b.operator_hourlyRate });
             } else if (b.blockType === "MATERIAL" && !b.detourBlockId) {
