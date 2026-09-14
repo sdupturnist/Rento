@@ -73,7 +73,7 @@ export function buildDTLQuery({ isInternal, customerId, projectId, periodStart, 
             o.hourlyRate, o.name as operator_name,
             mat.costPerDay as material_costPerDay, mat.name as material_name,
             lab.costPerDay as labour_costPerDay, lab.labourType as labour_type_name,
-            ab.billingCycle as block_billingCycle
+            ab.billingCycle as block_billingCycle, a.billingCycle as assignment_billingCycle
         FROM \`daily_time_logs\` l
         JOIN \`assignments\` a ON a.id = l.assignmentId
         LEFT JOIN \`vehicles\` v ON v.id = l.vehicleId
@@ -163,7 +163,11 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
                 : log.baseRentType === "DAILY" ? rawRate / fullDayHours
                 : rawRate / 30 / fullDayHours;
             const totalHrs = logRegular + logOvertime + logHoliday;
-            const effectiveCycle = log.block_billingCycle || log.defaultRentCycle;
+            // Block override wins if set; otherwise the assignment's own billingCycle is the
+            // real default (what the "Default (DAILY)" placeholder on the block's override
+            // field promises) — only fall back to the vehicle's own master-record default if
+            // even the assignment never had a cycle set.
+            const effectiveCycle = log.block_billingCycle || log.assignment_billingCycle || log.defaultRentCycle;
             let vehicleCost = 0;
             if (totalHrs === 0) {
                 vehicleCost = 0;
@@ -282,7 +286,11 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
                         : log.baseRentType === "DAILY" ? rawRate / fullDayHours
                         : rawRate / 30 / fullDayHours;
                     const totalHrs = logRegular + logOvertime + logHoliday;
-                    const effectiveCycle = log.block_billingCycle || log.defaultRentCycle;
+                    // Block override wins if set; otherwise the assignment's own billingCycle is the
+            // real default (what the "Default (DAILY)" placeholder on the block's override
+            // field promises) — only fall back to the vehicle's own master-record default if
+            // even the assignment never had a cycle set.
+            const effectiveCycle = log.block_billingCycle || log.assignment_billingCycle || log.defaultRentCycle;
                     let vehicleCost = 0;
                     if (totalHrs === 0) {
                         vehicleCost = 0;

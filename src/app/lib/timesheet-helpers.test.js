@@ -122,6 +122,65 @@ describe("timesheet helpers - aggregateLogsIntoLines", () => {
         expect(operator.calculatedAmount).toBe(650);
     });
 
+    it("should use the assignment's billingCycle when the block leaves it unset, in preference to the vehicle's own defaultRentCycle", () => {
+        const logs = [
+            {
+                blockType: "VEHICLE",
+                date: "2026-06-08",
+                vehicleId: 1,
+                operatorId: 101,
+                workedHours: 3,
+                isHoliday: false,
+                isWeekend: false,
+                baseRentAmount: 800,
+                baseRentType: "DAILY",
+                defaultRentCycle: "HOURLY", // vehicle's own master-record default — should be overridden
+                block_billingCycle: null, // block left blank — falls through
+                assignment_billingCycle: "DAILY", // assignment's setting should win over the vehicle default
+                hourlyRate: 50,
+                operator_name: "John Doe",
+                vehicle_regNo: "V-1234"
+            }
+        ];
+
+        const results = aggregateLogsIntoLines(logs, defaultSettings);
+        const vehicle = results.find(r => r.blockType === "VEHICLE");
+
+        // Daily billing: 3 worked hours <= 8 fullDayHours, so bills the flat daily rent (800),
+        // not 3 * hourly-equivalent — proves assignment_billingCycle="DAILY" won, not the
+        // vehicle's own defaultRentCycle="HOURLY".
+        expect(vehicle.calculatedAmount).toBe(800);
+    });
+
+    it("should still fall back to the vehicle's defaultRentCycle when neither the block nor the assignment set one", () => {
+        const logs = [
+            {
+                blockType: "VEHICLE",
+                date: "2026-06-08",
+                vehicleId: 1,
+                operatorId: 101,
+                workedHours: 12,
+                isHoliday: false,
+                isWeekend: false,
+                baseRentAmount: 100,
+                baseRentType: "HOURLY",
+                defaultRentCycle: "HOURLY",
+                block_billingCycle: null,
+                assignment_billingCycle: null,
+                hourlyRate: 50,
+                operator_name: "John Doe",
+                vehicle_regNo: "V-1234"
+            }
+        ];
+
+        const results = aggregateLogsIntoLines(logs, defaultSettings);
+        const vehicle = results.find(r => r.blockType === "VEHICLE");
+
+        // Hourly billing: 12 * 100 = 1200, proving the vehicle default is still reachable when
+        // both higher-priority sources are unset.
+        expect(vehicle.calculatedAmount).toBe(1200);
+    });
+
     it("should calculate based on project overrides: 12 hours bills 9 hours regular and 3 hours extra for vehicle, operator bills 11 regular + 1 overtime", () => {
         const projectSettings = {
             fullDayHours: 9,
