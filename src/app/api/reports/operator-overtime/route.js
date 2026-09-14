@@ -170,10 +170,9 @@ export async function GET(request) {
                     blockTypes: new Set(),
                     vehicleCodes: new Set(),
                     dates: new Set(),
-                    hasTimedShift: false,
-                    hasFullDay: false,
                     hasDetour: false,
                     isWeekend: false,
+                    timedDates: new Set(),
                     shifts: [],
                     regularHours: 0,
                     overtimeHours: 0,
@@ -192,13 +191,13 @@ export async function GET(request) {
             g.workedHours += r.workedHours;
             g.isWeekend = g.isWeekend || r.isWeekend;
             g.hasDetour = g.hasDetour || !!r.detourBlockId;
-            if (r.isTimedShift) g.hasTimedShift = true;
-            else g.hasFullDay = true;
+            if (r.isTimedShift) g.timedDates.add(dateKey);
             g.shifts.push(shiftLabel(r));
         }
 
         const assignments = Array.from(groups.values()).map((g) => {
             const dates = Array.from(g.dates).sort();
+            const timedCount = g.timedDates.size;
             const base = {
                 assignmentId: g.assignmentId,
                 assignmentCode: g.assignmentCode,
@@ -210,7 +209,7 @@ export async function GET(request) {
                 blockTypes: Array.from(g.blockTypes),
                 vehicleCodes: Array.from(g.vehicleCodes),
                 isDetour: g.hasDetour,
-                hasTimedShift: g.hasTimedShift,
+                hasTimedShift: timedCount > 0,
                 regularHours: g.regularHours,
                 overtimeHours: g.overtimeHours,
                 holidayHours: g.holidayHours,
@@ -220,12 +219,18 @@ export async function GET(request) {
             if (isDaily) {
                 return { ...base, date: `${g.date} 00:00:00`, isWeekend: g.isWeekend, shiftLabel: g.shifts.join(" + ") };
             }
+            // A Period-mode row can span days that were timed shifts and days that were full-day
+            // bookings (e.g. an operator switched from a full-day pattern to a night shift partway
+            // through the assignment) — "Mixed" alone would hide that split, so spell out the count
+            // on each side rather than leave the reader to guess from the aggregated hour totals.
+            const fullDayCount = dates.length - timedCount;
+            const shiftLabel = timedCount === 0 ? "Full Day" : fullDayCount === 0 ? "Timed Shift" : `Mixed (${timedCount} Timed / ${fullDayCount} Full Day)`;
             return {
                 ...base,
                 firstDate: `${dates[0]} 00:00:00`,
                 lastDate: `${dates[dates.length - 1]} 00:00:00`,
                 daysWorked: dates.length,
-                shiftLabel: !g.hasTimedShift ? "Full Day" : g.hasFullDay ? "Mixed" : "Timed Shift",
+                shiftLabel,
             };
         });
 
