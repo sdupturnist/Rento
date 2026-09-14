@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
+import { format } from "date-fns";
 import { dbTenant } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
+import { ensureDailyTimeLogColumns } from "@/app/lib/daily-time-log-columns";
 
 export async function GET(request) {
     try {
@@ -9,6 +11,11 @@ export async function GET(request) {
         if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
         const hasPermission = await verifySessionPermission(session, "Reports", "View");
         if (!hasPermission) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
+
+        // Timed-shift columns (isTimedShift/shiftStartAt) are lazily migrated onto
+        // daily_time_logs the first time a route that needs them runs (see
+        // daily-time-log-columns.js) — this report is now one of them.
+        await ensureDailyTimeLogColumns();
 
         const { searchParams } = new URL(request.url);
         const operatorId = searchParams.get("operatorId");
@@ -49,13 +56,16 @@ export async function GET(request) {
 
         const hourlyRate = parseFloat(operatorRow.hourlyRate || 0);
 
-        // Overtime/holiday hours are billed at a premium over the operator's flat rate
-        // everywhere else in the app (see aggregateLogsIntoLines / invoices route) — the
-        // report's estimated cost must use the same multipliers or it understates cost
-        // for any operator with OT/holiday hours.
-        const [[companySettingsRow]] = await dbTenant("SELECT overtimeMultiplier, holidayMultiplier FROM `company_settings` LIMIT 1");
+        // overtimeMultiplier/holidayMultiplier feed the cost formula (v2.8.1); overtimeStartsAfter/
+        // weekendDays/weekendTreatedAs feed the regular/OT/holiday recompute below.
+        const [[companySettingsRow]] = await dbTenant(
+            "SELECT overtimeMultiplier, holidayMultiplier, overtimeStartsAfter, weekendTreatedAs, weekendDays FROM `company_settings` LIMIT 1"
+        );
         const overtimeMultiplier = Number(companySettingsRow?.overtimeMultiplier || 1.5);
         const holidayMultiplier = Number(companySettingsRow?.holidayMultiplier || 2.0);
+        const globalOvertimeStartsAfter = Number(companySettingsRow?.overtimeStartsAfter || 8);
+        const weekendTreatedAs = companySettingsRow?.weekendTreatedAs || "OVERTIME";
+        const weekendDays = Array.isArray(companySettingsRow?.weekendDays) ? companySettingsRow.weekendDays : [];
         const estimateCost = (regularHours, overtimeHours, holidayHours) =>
             regularHours * hourlyRate + overtimeHours * hourlyRate * overtimeMultiplier + holidayHours * hourlyRate * holidayMultiplier;
 
@@ -70,100 +80,182 @@ export async function GET(request) {
             licenseType: operatorRow.licenseType_name || null,
         };
 
-        // 2. Per-assignment breakdown for the period — which project/customer the operator
-        //    worked on, whether it was internal work, and the hours logged against it.
-        //    "period" mode aggregates each assignment across the whole date range (one row
-        //    per assignment, with a First/Last date span); "daily" mode instead groups by
-        //    assignment + date, giving one row per day actually worked on that assignment.
-        const groupFields = isDaily
-            ? "dtl.assignmentId, dtl.date, a.assignmentCode, a.isInternal, a.status, a.billingCycle, p.id, p.projectCode, p.name, c.id, c.companyName"
-            : "dtl.assignmentId, a.assignmentCode, a.isInternal, a.status, a.billingCycle, p.id, p.projectCode, p.name, c.id, c.companyName";
-        const dateSelect = isDaily
-            ? "dtl.date as date,"
-            : `COUNT(DISTINCT dtl.date) as daysWorked,
-                   MIN(dtl.date) as firstDate,
-                   MAX(dtl.date) as lastDate,`;
-        const orderBy = isDaily ? "ORDER BY dtl.date ASC, dtl.assignmentId ASC" : "ORDER BY firstDate ASC";
-
-        const [assignmentRows] = await dbTenant(
+        // 2. Every raw daily_time_logs row this operator appears on, regardless of blockType —
+        //    VEHICLE-with-operator, OPERATOR, or a detour service's VEHICLE/OPERATOR child block
+        //    (a pure DETOUR parent block never writes its own log row: timeLogGenerator.js skips
+        //    blockType === "DETOUR" and lets each child block log itself). Fetched ungrouped and
+        //    recomputed in JS below instead of aggregated in SQL, because the STORED
+        //    regularHours/overtimeHours/holidayHours/isWeekend/isHoliday columns are only
+        //    trustworthy for OPERATOR-type rows — timeLogGenerator.js hardcodes every VEHICLE row
+        //    to 100% regularHours no matter the actual hours, day of week, or weekend/holiday
+        //    setting. That means an operator riding a VEHICLE block on a weekend, or working a
+        //    long timed shift on a VEHICLE block, would otherwise show zero overtime here even
+        //    though the same hours on an OPERATOR block would show real overtime. This query pulls
+        //    what SQL can't safely pre-aggregate — raw workedHours plus enough context (date,
+        //    per-project OT threshold override) — so every row gets the SAME split rule applied,
+        //    regardless of which block type happened to carry it.
+        const [rawRows] = await dbTenant(
             `
-            SELECT dtl.assignmentId,
+            SELECT dtl.assignmentId, dtl.date, dtl.blockType, dtl.workedHours, dtl.detourBlockId,
+                   dtl.isTimedShift, dtl.shiftStartAt,
                    a.assignmentCode, a.isInternal, a.status as assignmentStatus, a.billingCycle,
                    p.id as projectId, p.projectCode, p.name as projectName,
+                   p.fullDayHours as projFullDayHours, p.overtimeStartsAfter as projOvertimeStartsAfter,
                    c.id as customerId, c.companyName,
-                   GROUP_CONCAT(DISTINCT dtl.blockType) as blockTypes,
-                   GROUP_CONCAT(DISTINCT v.vehicleCode ORDER BY v.vehicleCode) as vehicleCodes,
-                   ${dateSelect}
-                   SUM(dtl.regularHours) as regularHours,
-                   SUM(dtl.overtimeHours) as overtimeHours,
-                   SUM(dtl.holidayHours) as holidayHours,
-                   SUM(dtl.workedHours) as workedHours
+                   v.vehicleCode
             FROM \`daily_time_logs\` dtl
             LEFT JOIN \`assignments\` a ON a.id = dtl.assignmentId
             LEFT JOIN \`projects\` p ON p.id = dtl.projectId
             LEFT JOIN \`customers\` c ON c.id = dtl.customerId
             LEFT JOIN \`vehicles\` v ON v.id = dtl.vehicleId
             WHERE dtl.operatorId = ? ${dateWhere}
-            GROUP BY ${groupFields}
-            ${orderBy}
+            ORDER BY dtl.date ASC, dtl.assignmentId ASC
         `,
             [opId, ...dateParams]
         );
 
-        const assignments = (assignmentRows || []).map((r) => {
-            const regularHours = parseFloat(r.regularHours || 0);
-            const overtimeHours = parseFloat(r.overtimeHours || 0);
-            const holidayHours = parseFloat(r.holidayHours || 0);
-            const base = {
-                assignmentId: r.assignmentId,
-                assignmentCode: r.assignmentCode,
-                isInternal: !!r.isInternal,
-                status: r.assignmentStatus,
-                billingCycle: r.billingCycle,
-                project: r.projectId ? { id: r.projectId, projectCode: r.projectCode, name: r.projectName } : null,
-                customer: r.customerId ? { id: r.customerId, companyName: r.companyName } : null,
-                blockTypes: r.blockTypes ? r.blockTypes.split(",") : [],
-                vehicleCodes: r.vehicleCodes ? r.vehicleCodes.split(",") : [],
-                regularHours,
-                overtimeHours,
-                holidayHours,
-                workedHours: parseFloat(r.workedHours || 0),
-                estimatedCost: estimateCost(regularHours, overtimeHours, holidayHours),
-            };
-            return isDaily
-                ? { ...base, date: r.date }
-                : { ...base, firstDate: r.firstDate, lastDate: r.lastDate, daysWorked: r.daysWorked || 0 };
+        // Regular/OT/holiday split for one worked-hours row, using the exact rule
+        // timeLogGenerator.js applies to OPERATOR blocks (project OT-threshold override, else the
+        // global setting; a weekend day routes its hours to holiday or overtime per the CURRENT
+        // company weekendTreatedAs setting) — just applied uniformly to every row here instead of
+        // only to that one blockType. Re-derived live rather than trusting the stored
+        // isWeekend/isHoliday flags, per the ask to check current project/global settings; this
+        // does mean a row can read differently today than the day it was generated if someone has
+        // since changed the weekend/OT settings — day-of-week itself never changes, only which
+        // bucket (regular/OT/holiday) a weekend day's hours land in.
+        const toDateKey = (d) => format(new Date(d), "yyyy-MM-dd");
+        const computeHourSplit = (workedHours, dateValue, projFullDayHours, projOvertimeStartsAfter) => {
+            let otLimit = globalOvertimeStartsAfter;
+            if (projOvertimeStartsAfter !== null && projOvertimeStartsAfter !== undefined) otLimit = Number(projOvertimeStartsAfter);
+            else if (projFullDayHours !== null && projFullDayHours !== undefined) otLimit = Number(projFullDayHours);
+
+            const dayName = format(new Date(dateValue), "EEEE");
+            const isWeekend = weekendDays.includes(dayName);
+            const isHoliday = isWeekend && weekendTreatedAs === "HOLIDAY";
+
+            if (isHoliday) return { regularHours: 0, overtimeHours: 0, holidayHours: workedHours, isWeekend };
+            if (isWeekend && weekendTreatedAs === "OVERTIME") return { regularHours: 0, overtimeHours: workedHours, holidayHours: 0, isWeekend };
+            return { regularHours: Math.min(workedHours, otLimit), overtimeHours: Math.max(0, workedHours - otLimit), holidayHours: 0, isWeekend };
+        };
+
+        const shiftLabel = (row) =>
+            row.isTimedShift
+                ? `${format(new Date(row.shiftStartAt), "HH:mm")} (${row.workedHours.toFixed(1)}h)`
+                : `Full Day (${row.workedHours.toFixed(1)}h)`;
+
+        const computedRows = (rawRows || []).map((r) => {
+            const workedHours = parseFloat(r.workedHours || 0);
+            const split = computeHourSplit(workedHours, r.date, r.projFullDayHours, r.projOvertimeStartsAfter);
+            return { ...r, workedHours, ...split };
         });
 
-        // 3. Period-level summary — queried separately (not summed from the grouped rows above)
-        //    so overlapping dates across assignments aren't double-counted in daysWorked.
-        const [[summaryRow]] = await dbTenant(
-            `
-            SELECT COUNT(DISTINCT dtl.date) as daysWorked,
-                   COUNT(DISTINCT dtl.assignmentId) as totalAssignments,
-                   COUNT(DISTINCT dtl.projectId) as totalProjects,
-                   SUM(dtl.regularHours) as regularHours,
-                   SUM(dtl.overtimeHours) as overtimeHours,
-                   SUM(dtl.holidayHours) as holidayHours,
-                   SUM(dtl.workedHours) as workedHours
-            FROM \`daily_time_logs\` dtl
-            WHERE dtl.operatorId = ? ${dateWhere}
-        `,
-            [opId, ...dateParams]
-        );
+        // 3. Group into one row per assignment ("period" mode) or per assignment+date ("daily"
+        //    mode). Map insertion order follows the query's date-ASC order, so each key's first
+        //    insertion happens at its earliest date — assignments come out ordered by firstDate,
+        //    and daily rows by date, without a separate sort.
+        const groups = new Map();
+        for (const r of computedRows) {
+            const dateKey = toDateKey(r.date);
+            const key = isDaily ? `${r.assignmentId}::${dateKey}` : String(r.assignmentId);
+            let g = groups.get(key);
+            if (!g) {
+                g = {
+                    assignmentId: r.assignmentId,
+                    assignmentCode: r.assignmentCode,
+                    isInternal: !!r.isInternal,
+                    status: r.assignmentStatus,
+                    billingCycle: r.billingCycle,
+                    project: r.projectId ? { id: r.projectId, projectCode: r.projectCode, name: r.projectName } : null,
+                    customer: r.customerId ? { id: r.customerId, companyName: r.companyName } : null,
+                    blockTypes: new Set(),
+                    vehicleCodes: new Set(),
+                    dates: new Set(),
+                    hasTimedShift: false,
+                    hasFullDay: false,
+                    hasDetour: false,
+                    isWeekend: false,
+                    shifts: [],
+                    regularHours: 0,
+                    overtimeHours: 0,
+                    holidayHours: 0,
+                    workedHours: 0,
+                    date: isDaily ? dateKey : undefined,
+                };
+                groups.set(key, g);
+            }
+            g.blockTypes.add(r.blockType);
+            if (r.vehicleCode) g.vehicleCodes.add(r.vehicleCode);
+            g.dates.add(dateKey);
+            g.regularHours += r.regularHours;
+            g.overtimeHours += r.overtimeHours;
+            g.holidayHours += r.holidayHours;
+            g.workedHours += r.workedHours;
+            g.isWeekend = g.isWeekend || r.isWeekend;
+            g.hasDetour = g.hasDetour || !!r.detourBlockId;
+            if (r.isTimedShift) g.hasTimedShift = true;
+            else g.hasFullDay = true;
+            g.shifts.push(shiftLabel(r));
+        }
 
-        const summaryRegularHours = parseFloat(summaryRow?.regularHours || 0);
-        const summaryOvertimeHours = parseFloat(summaryRow?.overtimeHours || 0);
-        const summaryHolidayHours = parseFloat(summaryRow?.holidayHours || 0);
+        const assignments = Array.from(groups.values()).map((g) => {
+            const dates = Array.from(g.dates).sort();
+            const base = {
+                assignmentId: g.assignmentId,
+                assignmentCode: g.assignmentCode,
+                isInternal: g.isInternal,
+                status: g.status,
+                billingCycle: g.billingCycle,
+                project: g.project,
+                customer: g.customer,
+                blockTypes: Array.from(g.blockTypes),
+                vehicleCodes: Array.from(g.vehicleCodes),
+                isDetour: g.hasDetour,
+                hasTimedShift: g.hasTimedShift,
+                regularHours: g.regularHours,
+                overtimeHours: g.overtimeHours,
+                holidayHours: g.holidayHours,
+                workedHours: g.workedHours,
+                estimatedCost: estimateCost(g.regularHours, g.overtimeHours, g.holidayHours),
+            };
+            if (isDaily) {
+                return { ...base, date: `${g.date} 00:00:00`, isWeekend: g.isWeekend, shiftLabel: g.shifts.join(" + ") };
+            }
+            return {
+                ...base,
+                firstDate: `${dates[0]} 00:00:00`,
+                lastDate: `${dates[dates.length - 1]} 00:00:00`,
+                daysWorked: dates.length,
+                shiftLabel: !g.hasTimedShift ? "Full Day" : g.hasFullDay ? "Mixed" : "Timed Shift",
+            };
+        });
+
+        // 4. Operator-wide summary — a distinct-date Set over every raw row (not a sum of the
+        //    per-assignment groups above), so overlapping dates across assignments aren't
+        //    double-counted in daysWorked. This replaces what used to be a separate SQL query;
+        //    that query's SUM(regularHours)/SUM(overtimeHours) would have re-introduced the exact
+        //    VEHICLE-block bug this recompute fixes, so it's built from computedRows instead.
+        const summaryDates = new Set();
+        const summaryAssignmentIds = new Set();
+        const summaryProjectIds = new Set();
+        let summaryRegular = 0, summaryOvertime = 0, summaryHoliday = 0, summaryWorked = 0;
+        for (const r of computedRows) {
+            summaryDates.add(toDateKey(r.date));
+            summaryAssignmentIds.add(r.assignmentId);
+            if (r.projectId) summaryProjectIds.add(r.projectId);
+            summaryRegular += r.regularHours;
+            summaryOvertime += r.overtimeHours;
+            summaryHoliday += r.holidayHours;
+            summaryWorked += r.workedHours;
+        }
         const summary = {
-            daysWorked: summaryRow?.daysWorked || 0,
-            totalAssignments: summaryRow?.totalAssignments || 0,
-            totalProjects: summaryRow?.totalProjects || 0,
-            regularHours: summaryRegularHours,
-            overtimeHours: summaryOvertimeHours,
-            holidayHours: summaryHolidayHours,
-            workedHours: parseFloat(summaryRow?.workedHours || 0),
-            estimatedCost: estimateCost(summaryRegularHours, summaryOvertimeHours, summaryHolidayHours),
+            daysWorked: summaryDates.size,
+            totalAssignments: summaryAssignmentIds.size,
+            totalProjects: summaryProjectIds.size,
+            regularHours: summaryRegular,
+            overtimeHours: summaryOvertime,
+            holidayHours: summaryHoliday,
+            workedHours: summaryWorked,
+            estimatedCost: estimateCost(summaryRegular, summaryOvertime, summaryHoliday),
         };
 
         return NextResponse.json({

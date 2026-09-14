@@ -32,6 +32,8 @@ const fmtHours = (n) => (n || 0).toLocaleString(undefined, { minimumFractionDigi
 
 const workTypeLabel = (blockTypes) => (blockTypes || []).map((t) => (t === "VEHICLE" ? "With Vehicle" : t === "OPERATOR" ? "Operator Only" : t)).join(", ") || "-";
 
+const typeLabel = (a) => workTypeLabel(a.blockTypes) + (a.isDetour ? " (Detour)" : "");
+
 const formatPeriodLabel = (period) => {
     if (!period?.startDate && !period?.endDate) return "All Time";
     if (period.startDate && period.startDate === period.endDate) {
@@ -105,7 +107,7 @@ export default function OperatorReportPage() {
     // so relying on `reportType` here would read daily-shaped columns off period-shaped rows
     // (or vice versa) for a moment and crash on `format(new Date(undefined))`.
     const isDaily = assignments.length > 0 ? assignments[0].date !== undefined : reportType === "daily";
-    const columnCount = isDaily ? 11 : 12;
+    const columnCount = isDaily ? 12 : 13;
 
     // Project/Assignment filters narrow down the itemized "Assignments Worked" table (and its
     // PDF/Excel export) to a single project and/or assignment the operator worked on. Neither
@@ -359,6 +361,7 @@ export default function OperatorReportPage() {
                                                 <TableHead className="h-10 text-right">Days</TableHead>
                                             </>
                                         )}
+                                        <TableHead className="h-10">Shift</TableHead>
                                         <TableHead className="h-10 text-right">Reg Hrs</TableHead>
                                         <TableHead className="h-10 text-right">OT Hrs</TableHead>
                                         <TableHead className="h-10 text-right">Holiday Hrs</TableHead>
@@ -386,12 +389,15 @@ export default function OperatorReportPage() {
                                                     )}
                                                 </TableCell>
                                                 <TableCell className="text-sm text-muted-foreground">{a.customer?.companyName || "-"}</TableCell>
-                                                <TableCell className="text-xs text-muted-foreground">{workTypeLabel(a.blockTypes)}</TableCell>
+                                                <TableCell className="text-xs text-muted-foreground">{typeLabel(a)}</TableCell>
                                                 <TableCell className="text-xs text-muted-foreground">{a.vehicleCodes.length > 0 ? a.vehicleCodes.join(", ") : "-"}</TableCell>
                                                 <TableCell><Badge variant={statusColors[a.status] || "outline"}>{a.status}</Badge></TableCell>
                                                 {isDaily ? (
                                                     <TableCell className="text-xs text-muted-foreground">
-                                                        {format(new Date(a.date), "dd MMM yyyy")}
+                                                        <span className="flex items-center gap-1.5">
+                                                            {format(new Date(a.date), "dd MMM yyyy")}
+                                                            {a.isWeekend && <Badge variant="outline" className="text-[10px] px-1.5 py-0">Weekend</Badge>}
+                                                        </span>
                                                     </TableCell>
                                                 ) : (
                                                     <>
@@ -401,6 +407,9 @@ export default function OperatorReportPage() {
                                                         <TableCell className="text-right text-sm">{a.daysWorked}</TableCell>
                                                     </>
                                                 )}
+                                                <TableCell className="text-xs text-muted-foreground">
+                                                    <span className={a.hasTimedShift ? "text-purple-600 dark:text-purple-400 font-medium" : ""}>{a.shiftLabel}</span>
+                                                </TableCell>
                                                 <TableCell className="text-right text-sm">{fmtHours(a.regularHours)}</TableCell>
                                                 <TableCell className="text-right text-sm">
                                                     <span className={a.overtimeHours > 0 ? "text-orange-600 dark:text-orange-400 font-medium" : ""}>{fmtHours(a.overtimeHours)}</span>
@@ -448,20 +457,21 @@ function buildExportSections(reportData, currencySymbol, reportType) {
 
     const assignmentHeaders = [
         "Assignment", "Project", "Customer", "Internal", "Type", "Vehicle(s)", "Status",
-        ...(isDaily ? ["Date"] : ["First Date", "Last Date", "Days"]),
-        "Regular Hrs", "OT Hrs", "Holiday Hrs", "Total Hrs", "Est. Cost",
+        ...(isDaily ? ["Date", "Weekend"] : ["First Date", "Last Date", "Days"]),
+        "Shift", "Regular Hrs", "OT Hrs", "Holiday Hrs", "Total Hrs", "Est. Cost",
     ];
     const assignmentRows = (assignments || []).map((a) => [
         a.assignmentCode || "-",
         a.project?.name || "-",
         a.customer?.companyName || "-",
         a.isInternal ? "Yes" : "No",
-        workTypeLabel(a.blockTypes),
+        typeLabel(a),
         a.vehicleCodes.length > 0 ? a.vehicleCodes.join(", ") : "-",
         a.status,
         ...(isDaily
-            ? [format(new Date(a.date), "dd MMM yyyy")]
+            ? [format(new Date(a.date), "dd MMM yyyy"), a.isWeekend ? "Yes" : "No"]
             : [format(new Date(a.firstDate), "dd MMM yyyy"), format(new Date(a.lastDate), "dd MMM yyyy"), String(a.daysWorked)]),
+        a.shiftLabel,
         a.regularHours.toFixed(1),
         a.overtimeHours.toFixed(1),
         a.holidayHours.toFixed(1),
