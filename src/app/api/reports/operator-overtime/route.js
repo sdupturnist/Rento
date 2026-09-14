@@ -48,6 +48,17 @@ export async function GET(request) {
         }
 
         const hourlyRate = parseFloat(operatorRow.hourlyRate || 0);
+
+        // Overtime/holiday hours are billed at a premium over the operator's flat rate
+        // everywhere else in the app (see aggregateLogsIntoLines / invoices route) — the
+        // report's estimated cost must use the same multipliers or it understates cost
+        // for any operator with OT/holiday hours.
+        const [[companySettingsRow]] = await dbTenant("SELECT overtimeMultiplier, holidayMultiplier FROM `company_settings` LIMIT 1");
+        const overtimeMultiplier = Number(companySettingsRow?.overtimeMultiplier || 1.5);
+        const holidayMultiplier = Number(companySettingsRow?.holidayMultiplier || 2.0);
+        const estimateCost = (regularHours, overtimeHours, holidayHours) =>
+            regularHours * hourlyRate + overtimeHours * hourlyRate * overtimeMultiplier + holidayHours * hourlyRate * holidayMultiplier;
+
         const operator = {
             id: operatorRow.id,
             operatorCode: operatorRow.operatorCode,
@@ -100,7 +111,9 @@ export async function GET(request) {
         );
 
         const assignments = (assignmentRows || []).map((r) => {
-            const workedHours = parseFloat(r.workedHours || 0);
+            const regularHours = parseFloat(r.regularHours || 0);
+            const overtimeHours = parseFloat(r.overtimeHours || 0);
+            const holidayHours = parseFloat(r.holidayHours || 0);
             const base = {
                 assignmentId: r.assignmentId,
                 assignmentCode: r.assignmentCode,
@@ -111,11 +124,11 @@ export async function GET(request) {
                 customer: r.customerId ? { id: r.customerId, companyName: r.companyName } : null,
                 blockTypes: r.blockTypes ? r.blockTypes.split(",") : [],
                 vehicleCodes: r.vehicleCodes ? r.vehicleCodes.split(",") : [],
-                regularHours: parseFloat(r.regularHours || 0),
-                overtimeHours: parseFloat(r.overtimeHours || 0),
-                holidayHours: parseFloat(r.holidayHours || 0),
-                workedHours,
-                estimatedCost: workedHours * hourlyRate,
+                regularHours,
+                overtimeHours,
+                holidayHours,
+                workedHours: parseFloat(r.workedHours || 0),
+                estimatedCost: estimateCost(regularHours, overtimeHours, holidayHours),
             };
             return isDaily
                 ? { ...base, date: r.date }
@@ -139,16 +152,18 @@ export async function GET(request) {
             [opId, ...dateParams]
         );
 
-        const summaryWorkedHours = parseFloat(summaryRow?.workedHours || 0);
+        const summaryRegularHours = parseFloat(summaryRow?.regularHours || 0);
+        const summaryOvertimeHours = parseFloat(summaryRow?.overtimeHours || 0);
+        const summaryHolidayHours = parseFloat(summaryRow?.holidayHours || 0);
         const summary = {
             daysWorked: summaryRow?.daysWorked || 0,
             totalAssignments: summaryRow?.totalAssignments || 0,
             totalProjects: summaryRow?.totalProjects || 0,
-            regularHours: parseFloat(summaryRow?.regularHours || 0),
-            overtimeHours: parseFloat(summaryRow?.overtimeHours || 0),
-            holidayHours: parseFloat(summaryRow?.holidayHours || 0),
-            workedHours: summaryWorkedHours,
-            estimatedCost: summaryWorkedHours * hourlyRate,
+            regularHours: summaryRegularHours,
+            overtimeHours: summaryOvertimeHours,
+            holidayHours: summaryHolidayHours,
+            workedHours: parseFloat(summaryRow?.workedHours || 0),
+            estimatedCost: estimateCost(summaryRegularHours, summaryOvertimeHours, summaryHolidayHours),
         };
 
         return NextResponse.json({
