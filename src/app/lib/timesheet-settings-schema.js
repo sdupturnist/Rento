@@ -8,7 +8,7 @@ export async function ensureTimesheetSettingsColumns() {
          FROM INFORMATION_SCHEMA.COLUMNS
          WHERE TABLE_SCHEMA = DATABASE()
            AND TABLE_NAME = 'timesheet_settings'
-           AND COLUMN_NAME IN ('hideCompletedAssignments', 'defaultIncludeVehicleDetailsInPdf', 'defaultIncludeOperatorInPdf', 'defaultIncludeShiftTimeInPdf')`
+           AND COLUMN_NAME IN ('hideCompletedAssignments', 'defaultIncludeVehicleDetailsInPdf', 'defaultIncludeOperatorInPdf', 'defaultIncludeShiftTimeInPdf', 'defaultIncludeBilledHoursInPdf')`
     );
     const existingColumns = new Set((rows || []).map((row) => row.COLUMN_NAME));
 
@@ -23,5 +23,8 @@ export async function ensureTimesheetSettingsColumns() {
     }
     if (!existingColumns.has("defaultIncludeShiftTimeInPdf")) {
         await pool.query("ALTER TABLE `timesheet_settings` ADD COLUMN `defaultIncludeShiftTimeInPdf` TINYINT(1) NOT NULL DEFAULT 1");
+    }
+    if (!existingColumns.has("defaultIncludeBilledHoursInPdf")) {
+        await pool.query("ALTER TABLE `timesheet_settings` ADD COLUMN `defaultIncludeBilledHoursInPdf` TINYINT(1) NOT NULL DEFAULT 0");
     }
 }

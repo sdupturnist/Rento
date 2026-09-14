@@ -41,6 +41,22 @@ describe("timesheet-pdf - buildDetailedRows", () => {
         expect(eveningRow._shiftLabel).toBe("18:00–00:00");
     });
 
+    it("carries the VEHICLE line's billedHours through the VEHICLE+OPERATOR merge, untouched by the operator's regularHours overwrite", () => {
+        const lines = [
+            { blockType: "VEHICLE", date: "2026-07-18", vehicleId: 1, operatorId: null, assignmentBlockId: 101, regularHours: 6, overtimeHours: 0, holidayHours: 0, totalHours: 6, billedHours: 8, resourceNameSnapshot: "V-1234" },
+            { blockType: "OPERATOR", date: "2026-07-18", vehicleId: 1, operatorId: 5, assignmentBlockId: 101, regularHours: 6, overtimeHours: 0, holidayHours: 0, resourceNameSnapshot: "Ali" },
+        ];
+        const rows = buildDetailedRows(lines);
+        expect(rows).toHaveLength(1);
+        // regularHours is overwritten by the operator's own value (unchanged behavior)...
+        expect(rows[0].regularHours).toBe(6);
+        // ...but billedHours (VEHICLE-only) and totalHours (the vehicle's own stored value)
+        // both survive the merge untouched — proving billedHours isn't clobbered by, or
+        // conflated with, the operator's hours.
+        expect(rows[0].billedHours).toBe(8);
+        expect(rows[0].totalHours).toBe(6);
+    });
+
     it("legacy same-vehicle rows without assignmentBlockId still key identically to before (no regression for old data)", () => {
         const lines = [
             { blockType: "VEHICLE", date: "2026-07-18", vehicleId: 1, operatorId: null, regularHours: 8, overtimeHours: 0, holidayHours: 0, resourceNameSnapshot: "V-1234" },

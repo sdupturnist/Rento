@@ -137,10 +137,11 @@ export async function POST(request) {
         await ensureTimesheetColumns();
         await ensureDailyTimeLogColumns();
         await ensureTimesheetLineColumns();
-        const [[tsSettings]] = await dbTenant("SELECT defaultIncludeVehicleDetailsInPdf, defaultIncludeOperatorInPdf, defaultIncludeShiftTimeInPdf FROM `timesheet_settings` LIMIT 1");
+        const [[tsSettings]] = await dbTenant("SELECT defaultIncludeVehicleDetailsInPdf, defaultIncludeOperatorInPdf, defaultIncludeShiftTimeInPdf, defaultIncludeBilledHoursInPdf FROM `timesheet_settings` LIMIT 1");
         const defaultIncludeVehicleDetailsInPdf = tsSettings?.defaultIncludeVehicleDetailsInPdf ? 1 : 0;
         const defaultIncludeOperatorInPdf = tsSettings?.defaultIncludeOperatorInPdf ? 1 : 0;
         const defaultIncludeShiftTimeInPdf = tsSettings?.defaultIncludeShiftTimeInPdf === undefined ? 1 : (tsSettings.defaultIncludeShiftTimeInPdf ? 1 : 0);
+        const defaultIncludeBilledHoursInPdf = tsSettings?.defaultIncludeBilledHoursInPdf ? 1 : 0;
 
         // 5. Transaction
         const resultId = await withTenantTransaction(async (tx) => {
@@ -163,9 +164,9 @@ export async function POST(request) {
                     standardRateMultiplier, overtimeMultiplier, holidayMultiplier,
                     generatedBy, status,
                     lpoNumber, lpoAttachmentPath, lpoAttachmentName,
-                    includeVehicleDetailsInPdf, includeOperatorInPdf, includeShiftTimeInPdf,
+                    includeVehicleDetailsInPdf, includeOperatorInPdf, includeShiftTimeInPdf, includeBilledHoursInPdf,
                     generatedAt, createdAt, updatedAt
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW(), NOW())
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW(), NOW())
             `, [
                 code,
                 isInternal ? null : (customerId || null),
@@ -177,7 +178,7 @@ export async function POST(request) {
                 projectLpo.lpoNumber || null,
                 projectLpo.lpoAttachmentPath || null,
                 projectLpo.lpoAttachmentName || null,
-                defaultIncludeVehicleDetailsInPdf, defaultIncludeOperatorInPdf, defaultIncludeShiftTimeInPdf,
+                defaultIncludeVehicleDetailsInPdf, defaultIncludeOperatorInPdf, defaultIncludeShiftTimeInPdf, defaultIncludeBilledHoursInPdf,
             ]);
 
             const tsId = tsRes.insertId;

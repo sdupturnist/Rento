@@ -167,7 +167,7 @@ export async function PATCH(request, props) {
         await ensureTimesheetColumns();
         const id = parseInt(params.id);
         const body = await request.json();
-        const { status, action, approvalNote, approvedAt, notes, viewMode, includeVehicleDetailsInPdf, includeOperatorInPdf, includeShiftTimeInPdf, isSignedTimesheet, signatureDate, attachmentPath, attachmentName } = body;
+        const { status, action, approvalNote, approvedAt, notes, viewMode, includeVehicleDetailsInPdf, includeOperatorInPdf, includeShiftTimeInPdf, includeBilledHoursInPdf, isSignedTimesheet, signatureDate, attachmentPath, attachmentName } = body;
 
         let permissionAction = "Edit";
         if (action === "approve" || action === "unapprove") {
@@ -221,8 +221,8 @@ export async function PATCH(request, props) {
             await logActivity("Timesheet", id, "UPDATE", `Timesheet viewMode updated to ${viewMode}`);
         } else if (action === "update-pdf-preferences") {
             await dbTenant(
-                "UPDATE `timesheets` SET includeVehicleDetailsInPdf = ?, includeOperatorInPdf = ?, includeShiftTimeInPdf = ?, updatedAt = NOW() WHERE id = ?",
-                [includeVehicleDetailsInPdf ? 1 : 0, includeOperatorInPdf ? 1 : 0, includeShiftTimeInPdf ? 1 : 0, id]
+                "UPDATE `timesheets` SET includeVehicleDetailsInPdf = ?, includeOperatorInPdf = ?, includeShiftTimeInPdf = ?, includeBilledHoursInPdf = ?, updatedAt = NOW() WHERE id = ?",
+                [includeVehicleDetailsInPdf ? 1 : 0, includeOperatorInPdf ? 1 : 0, includeShiftTimeInPdf ? 1 : 0, includeBilledHoursInPdf ? 1 : 0, id]
             );
             await logActivity("Timesheet", id, "UPDATE", "Timesheet PDF preferences updated");
         } else if (action === "update-notes") {

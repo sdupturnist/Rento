@@ -222,7 +222,7 @@ function applyViewMode(lines, mode) {
         for (const line of detourLines) {
             const key = `DET-${line.detourBlockId}`;
             if (!detourGroups.has(key)) {
-                detourGroups.set(key, { ...line, _dates: [], regularHours: 0, overtimeHours: 0, holidayHours: 0, totalHours: 0, quantity: 0, calculatedAmount: 0, _isDetourGroup: true });
+                detourGroups.set(key, { ...line, _dates: [], regularHours: 0, overtimeHours: 0, holidayHours: 0, totalHours: 0, billedHours: 0, quantity: 0, calculatedAmount: 0, _isDetourGroup: true });
             }
             const entry = detourGroups.get(key);
             entry._dates.push(line.date);
@@ -234,6 +234,7 @@ function applyViewMode(lines, mode) {
             entry.overtimeHours += Number(line.overtimeHours || 0);
             entry.holidayHours += Number(line.holidayHours || 0);
             entry.totalHours += Number(line.totalHours || 0);
+            entry.billedHours += (line.billedHours != null ? Number(line.billedHours) : 0);
             entry.quantity += Number(line.quantity || 0);
         }
         const detourRows = Array.from(detourGroups.values()).map((entry) => {
@@ -261,7 +262,7 @@ function applyViewMode(lines, mode) {
         else key = `L-${line.labourTypeId}`;
 
         if (!grouped.has(key)) {
-            grouped.set(key, { ...line, _dates: [], regularHours: 0, overtimeHours: 0, holidayHours: 0, totalHours: 0, quantity: 0, calculatedAmount: 0 });
+            grouped.set(key, { ...line, _dates: [], regularHours: 0, overtimeHours: 0, holidayHours: 0, totalHours: 0, billedHours: 0, quantity: 0, calculatedAmount: 0 });
         }
         const entry = grouped.get(key);
         entry._dates.push(line.date);
@@ -269,6 +270,7 @@ function applyViewMode(lines, mode) {
         entry.overtimeHours += Number(line.overtimeHours || 0);
         entry.holidayHours += Number(line.holidayHours || 0);
         entry.totalHours += Number(line.totalHours || 0);
+        entry.billedHours += (line.billedHours != null ? Number(line.billedHours) : 0);
         entry.quantity += Number(line.quantity || 0);
         entry.calculatedAmount += Number(line.calculatedAmount || 0);
     }
@@ -284,7 +286,7 @@ function applyViewMode(lines, mode) {
     });
 }
 
-function formatPDFRow(line, activeViewMode, includeVehicleDetails, includeShiftTime = true) {
+function formatPDFRow(line, activeViewMode, includeVehicleDetails, includeShiftTime = true, showBilledHours = false) {
     const bt = line.blockType || "VEHICLE";
     const baseDateLabel = line._dateLabel || formatPDFDate(line.date, "dd/MM/yyyy");
     const dateLabel = (includeShiftTime && line._shiftLabel) ? `${baseDateLabel}\n${line._shiftLabel}` : baseDateLabel;
@@ -357,6 +359,15 @@ function formatPDFRow(line, activeViewMode, includeVehicleDetails, includeShiftT
         : vehicleId;
     const opLabel = line.operator?.name || line.operatorName || "-";
 
+    const totalStr = line.totalHours?.toFixed(1) ?? "0.0";
+    // A short day under Daily billing still bills a full day's rent — when this timesheet's
+    // "Include Billed Hours in PDF" checkbox is on, surface that alongside the real Total.
+    // Kept as an in-cell suffix (not a new column) since buildTotalsFooterRow's parseFloat()
+    // stops at the first non-numeric character, so the footer/summary totals stay unaffected.
+    const billedSuffix = (showBilledHours && bt === "VEHICLE" && line.billedHours != null
+        && Math.abs(Number(line.billedHours) - Number(line.totalHours || 0)) > 0.001)
+        ? ` (bill ${Number(line.billedHours).toFixed(1)})` : "";
+
     return [
         dateLabel,
         vehicleLabel,
@@ -364,7 +375,7 @@ function formatPDFRow(line, activeViewMode, includeVehicleDetails, includeShiftT
         line.regularHours?.toFixed(1) ?? "0.0",
         line.overtimeHours?.toFixed(1) ?? "0.0",
         line.holidayHours?.toFixed(1) ?? "0.0",
-        line.totalHours?.toFixed(1) ?? "0.0"
+        `${totalStr}${billedSuffix}`
     ];
 }
 
@@ -391,7 +402,7 @@ const VIEW_MODE_LABELS = {
     GROUP_BY_DETOUR: "Detour Service Summary",
 };
 
-export async function generateTimesheetPDF(timesheet, viewModeOverride = null, includeVehicleDetails = false, includeOperator = false, includeShiftTime = true) {
+export async function generateTimesheetPDF(timesheet, viewModeOverride = null, includeVehicleDetails = false, includeOperator = false, includeShiftTime = true, includeBilledHours = false) {
     const doc = new jsPDF();
     const activeViewMode = viewModeOverride || timesheet.viewMode || "DETAILED";
     const rawLines = Array.isArray(timesheet.lines) ? timesheet.lines : [];
@@ -556,7 +567,7 @@ export async function generateTimesheetPDF(timesheet, viewModeOverride = null, i
     
     const hideOperatorColumn = ["DETAILED", "GROUP_BY_RESOURCE", "GROUP_BY_DETOUR"].includes(activeViewMode) && !includeOperator;
     const tableRows = lines.map((line) => {
-        const row = formatPDFRow(line, activeViewMode, includeVehicleDetails, includeShiftTime);
+        const row = formatPDFRow(line, activeViewMode, includeVehicleDetails, includeShiftTime, includeBilledHours);
         return hideOperatorColumn ? row.filter((_, i) => i !== 2) : row;
     });
 
@@ -594,7 +605,7 @@ export async function generateTimesheetPDF(timesheet, viewModeOverride = null, i
     doc.save(`${timesheet.timesheetCode}.pdf`);
 }
 
-export async function generateTimesheetPDFBuffer(timesheet, includeVehicleDetails = false, includeOperator = false, includeShiftTime = true) {
+export async function generateTimesheetPDFBuffer(timesheet, includeVehicleDetails = false, includeOperator = false, includeShiftTime = true, includeBilledHours = false) {
     const doc = new jsPDF();
     const activeViewMode = timesheet.viewMode || "DETAILED";
     const rawLines = Array.isArray(timesheet.lines) ? timesheet.lines : [];
@@ -755,7 +766,7 @@ export async function generateTimesheetPDFBuffer(timesheet, includeVehicleDetail
     
     const hideOperatorColumn = ["DETAILED", "GROUP_BY_RESOURCE", "GROUP_BY_DETOUR"].includes(activeViewMode) && !includeOperator;
     const tableRows = lines.map((line) => {
-        const row = formatPDFRow(line, activeViewMode, includeVehicleDetails, includeShiftTime);
+        const row = formatPDFRow(line, activeViewMode, includeVehicleDetails, includeShiftTime, includeBilledHours);
         return hideOperatorColumn ? row.filter((_, i) => i !== 2) : row;
     });
 

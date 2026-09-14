@@ -282,13 +282,19 @@ export async function PUT(request, { params }) {
                 for (const item of items) {
                     const qty = Number(item.quantity || 0);
                     const price = Number(item.unitPrice || 0);
-                    const total = qty * price;
+                    const billedHours = item.billedHours != null ? Number(item.billedHours) : null;
+                    // A VEHICLE item's displayed quantity is the real worked hours, but under
+                    // Daily billing a short day still bills a full day's rent — billedHours
+                    // (day-rate floor already applied) is what unitPrice must multiply against,
+                    // or a short day silently under-bills on every edit/save.
+                    const billingQty = (item.blockType === "VEHICLE" && billedHours != null) ? billedHours : qty;
+                    const total = billingQty * price;
                     subtotal += total;
 
                     await tx.execute(`
                         INSERT INTO \`invoice_items\`
-                        (invoiceId, description, quantity, unitPrice, total, regularHours, overtimeHours, holidayHours, days, blockType, vehicleId, detourBlockId)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        (invoiceId, description, quantity, unitPrice, total, regularHours, overtimeHours, holidayHours, billedHours, days, blockType, vehicleId, detourBlockId)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     `, [
                         id,
                         item.description,
@@ -298,6 +304,7 @@ export async function PUT(request, { params }) {
                         Number(item.regularHours || 0),
                         Number(item.overtimeHours || 0),
                         Number(item.holidayHours || 0),
+                        billedHours,
                         Number(item.days || 0),
                         item.blockType || null,
                         item.vehicleId || null,

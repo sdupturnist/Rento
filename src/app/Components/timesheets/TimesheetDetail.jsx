@@ -123,7 +123,7 @@ function applyViewMode(lines, mode) {
         for (const line of detourLines) {
             const key = `DET-${line.detourBlockId}`;
             if (!detourGroups.has(key)) {
-                detourGroups.set(key, { ...line, _dates: [], regularHours: 0, overtimeHours: 0, holidayHours: 0, totalHours: 0, quantity: 0, calculatedAmount: 0, _isDetourGroup: true });
+                detourGroups.set(key, { ...line, _dates: [], regularHours: 0, overtimeHours: 0, holidayHours: 0, totalHours: 0, billedHours: 0, quantity: 0, calculatedAmount: 0, _isDetourGroup: true });
             }
             const entry = detourGroups.get(key);
             entry._dates.push(line.date);
@@ -135,6 +135,7 @@ function applyViewMode(lines, mode) {
             entry.overtimeHours += Number(line.overtimeHours || 0);
             entry.holidayHours += Number(line.holidayHours || 0);
             entry.totalHours += Number(line.totalHours || 0);
+            entry.billedHours += (line.billedHours != null ? Number(line.billedHours) : 0);
             entry.quantity += Number(line.quantity || 0);
         }
         const detourRows = Array.from(detourGroups.values()).map((entry) => {
@@ -162,7 +163,7 @@ function applyViewMode(lines, mode) {
         else key = `L-${line.labourTypeId}`;
 
         if (!grouped.has(key)) {
-            grouped.set(key, { ...line, _dates: [], regularHours: 0, overtimeHours: 0, holidayHours: 0, totalHours: 0, quantity: 0, calculatedAmount: 0 });
+            grouped.set(key, { ...line, _dates: [], regularHours: 0, overtimeHours: 0, holidayHours: 0, totalHours: 0, billedHours: 0, quantity: 0, calculatedAmount: 0 });
         }
         const entry = grouped.get(key);
         entry._dates.push(line.date);
@@ -170,6 +171,7 @@ function applyViewMode(lines, mode) {
         entry.overtimeHours += Number(line.overtimeHours || 0);
         entry.holidayHours += Number(line.holidayHours || 0);
         entry.totalHours += Number(line.totalHours || 0);
+        entry.billedHours += (line.billedHours != null ? Number(line.billedHours) : 0);
         entry.quantity += Number(line.quantity || 0);
         entry.calculatedAmount += Number(line.calculatedAmount || 0);
     }
@@ -211,6 +213,19 @@ export function TimesheetDetail({ timesheet }) {
     const [includeVehicleDetailsInPdf, setIncludeVehicleDetailsInPdf] = useState(!!timesheet.includeVehicleDetailsInPdf);
     const [includeOperatorInPdf, setIncludeOperatorInPdf] = useState(!!timesheet.includeOperatorInPdf);
     const [includeShiftTimeInPdf, setIncludeShiftTimeInPdf] = useState(timesheet.includeShiftTimeInPdf === undefined ? true : !!timesheet.includeShiftTimeInPdf);
+    // Per-timesheet toggle (mirrors includeVehicleDetailsInPdf/includeOperatorInPdf/
+    // includeShiftTimeInPdf): when a Daily-cycle VEHICLE line bills a full day despite a
+    // shorter actual worked day, show the billed hours alongside the real worked hours
+    // here and in the PDF export.
+    const [includeBilledHoursInPdf, setIncludeBilledHoursInPdf] = useState(!!timesheet.includeBilledHoursInPdf);
+    // Only worth showing the checkbox at all when at least one VEHICLE line actually has a
+    // Daily-billed short day (billedHours diverges from the real totalHours) — otherwise the
+    // control has nothing to toggle. Checked against the raw lines (not the current view
+    // mode's grouped/filtered lines) so it doesn't flicker as the user switches view modes.
+    const hasBilledHoursDivergence = useMemo(() => (timesheet.lines || []).some((line) =>
+        (line.blockType || "VEHICLE") === "VEHICLE" && line.billedHours != null
+        && Math.abs(Number(line.billedHours) - Number(line.totalHours || 0)) > 0.001
+    ), [timesheet.lines]);
 
     const viewedLines = useMemo(() => applyViewMode(timesheet.lines, viewMode), [timesheet.lines, viewMode]);
 
@@ -228,10 +243,11 @@ export function TimesheetDetail({ timesheet }) {
             toast.error("Failed to save view mode");
         }
     };
-    const handlePdfPreferencesChange = async (newIncludeVehicleDetails, newIncludeOperator, newIncludeShiftTime) => {
+    const handlePdfPreferencesChange = async (newIncludeVehicleDetails, newIncludeOperator, newIncludeShiftTime, newIncludeBilledHours) => {
         setIncludeVehicleDetailsInPdf(newIncludeVehicleDetails);
         setIncludeOperatorInPdf(newIncludeOperator);
         setIncludeShiftTimeInPdf(newIncludeShiftTime);
+        setIncludeBilledHoursInPdf(newIncludeBilledHours);
         try {
             await fetch(`/api/timesheets/${timesheet.id}`, {
                 method: "PATCH",
@@ -241,6 +257,7 @@ export function TimesheetDetail({ timesheet }) {
                     includeVehicleDetailsInPdf: newIncludeVehicleDetails,
                     includeOperatorInPdf: newIncludeOperator,
                     includeShiftTimeInPdf: newIncludeShiftTime,
+                    includeBilledHoursInPdf: newIncludeBilledHours,
                 })
             });
         } catch {
@@ -508,7 +525,7 @@ export function TimesheetDetail({ timesheet }) {
                     </PermissionGate>
                 </>)}
                 <Button onClick={async () => {
-                    await generateTimesheetPDF(timesheet, viewMode, includeVehicleDetailsInPdf, includeOperatorInPdf, includeShiftTimeInPdf);
+                    await generateTimesheetPDF(timesheet, viewMode, includeVehicleDetailsInPdf, includeOperatorInPdf, includeShiftTimeInPdf, includeBilledHoursInPdf);
                     if (timesheet.status === "DRAFT") {
                         await fetch(`/api/timesheets/${timesheet.id}`, {
                             method: "PATCH",
@@ -702,7 +719,7 @@ export function TimesheetDetail({ timesheet }) {
                 <div className="flex items-center gap-4">
                     {viewMode !== "GROUP_BY_DETOUR" && (
                         <div className="flex items-center gap-2">
-                            <Checkbox id="include-vehicle-details-pdf" checked={includeVehicleDetailsInPdf} onCheckedChange={(checked) => handlePdfPreferencesChange(checked, includeOperatorInPdf, includeShiftTimeInPdf)} />
+                            <Checkbox id="include-vehicle-details-pdf" checked={includeVehicleDetailsInPdf} onCheckedChange={(checked) => handlePdfPreferencesChange(checked, includeOperatorInPdf, includeShiftTimeInPdf, includeBilledHoursInPdf)} />
                             <label htmlFor="include-vehicle-details-pdf" className="text-sm text-muted-foreground cursor-pointer select-none">
                                 Include Vehicle Details in PDF
                             </label>
@@ -710,18 +727,26 @@ export function TimesheetDetail({ timesheet }) {
                     )}
                     {(viewMode === "DETAILED" || viewMode === "GROUP_BY_RESOURCE" || viewMode === "GROUP_BY_DETOUR") && (
                         <div className="flex items-center gap-2">
-                            <Checkbox id="include-operator-pdf" checked={includeOperatorInPdf} onCheckedChange={(checked) => handlePdfPreferencesChange(includeVehicleDetailsInPdf, checked, includeShiftTimeInPdf)} />
+                            <Checkbox id="include-operator-pdf" checked={includeOperatorInPdf} onCheckedChange={(checked) => handlePdfPreferencesChange(includeVehicleDetailsInPdf, checked, includeShiftTimeInPdf, includeBilledHoursInPdf)} />
                             <label htmlFor="include-operator-pdf" className="text-sm text-muted-foreground cursor-pointer select-none">
                                 Include Operator in PDF
                             </label>
                         </div>
                     )}
                     <div className="flex items-center gap-2">
-                        <Checkbox id="include-shift-time-pdf" checked={includeShiftTimeInPdf} onCheckedChange={(checked) => handlePdfPreferencesChange(includeVehicleDetailsInPdf, includeOperatorInPdf, checked)} />
+                        <Checkbox id="include-shift-time-pdf" checked={includeShiftTimeInPdf} onCheckedChange={(checked) => handlePdfPreferencesChange(includeVehicleDetailsInPdf, includeOperatorInPdf, checked, includeBilledHoursInPdf)} />
                         <label htmlFor="include-shift-time-pdf" className="text-sm text-muted-foreground cursor-pointer select-none">
                             Include Shift Time in PDF
                         </label>
                     </div>
+                    {hasBilledHoursDivergence && (
+                        <div className="flex items-center gap-2">
+                            <Checkbox id="include-billed-hours-pdf" checked={includeBilledHoursInPdf} onCheckedChange={(checked) => handlePdfPreferencesChange(includeVehicleDetailsInPdf, includeOperatorInPdf, includeShiftTimeInPdf, checked)} />
+                            <label htmlFor="include-billed-hours-pdf" className="text-sm text-muted-foreground cursor-pointer select-none">
+                                Include Billed Hours in PDF
+                            </label>
+                        </div>
+                    )}
                     <Select value={viewMode} onValueChange={handleViewModeChange}>
                         <SelectTrigger className="w-[200px]">
                             <SelectValue placeholder="View mode" />
@@ -823,6 +848,12 @@ export function TimesheetDetail({ timesheet }) {
                                     <TableCell className="text-right text-sm">{isQtyBased ? Number(line.quantity || 0) : "—"}</TableCell>
                                     <TableCell className="text-right font-bold text-sm">
                                         {isQtyBased ? `×${Number(line.quantity || 0)}` : Number(line.totalHours || 0).toFixed(1)}
+                                        {includeBilledHoursInPdf && !isQtyBased && blockType === "VEHICLE" && line.billedHours != null
+                                            && Math.abs(Number(line.billedHours) - Number(line.totalHours || 0)) > 0.001 && (
+                                            <div className="text-[10px] font-normal text-amber-600 dark:text-amber-500">
+                                                billed {Number(line.billedHours).toFixed(1)}h
+                                            </div>
+                                        )}
                                     </TableCell>
                                 </TableRow>
                             );

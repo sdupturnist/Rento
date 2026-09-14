@@ -39,6 +39,10 @@ describe("timesheet helpers - aggregateLogsIntoLines", () => {
 
         // Vehicle cost: workedHours (3) <= fullDayHours (8), so bills flat daily rent of 800
         expect(vehicle.calculatedAmount).toBe(800);
+        // Real worked hours stay 3 (untouched); billedHours surfaces the full-day floor (8)
+        // that's implicit in the flat 800 cost above.
+        expect(vehicle.regularHours).toBe(3);
+        expect(vehicle.billedHours).toBe(8);
 
         // Operator: bills 3 regular hours at operator rate (50) = 150. No overtime.
         expect(operator.regularHours).toBe(3);
@@ -76,6 +80,9 @@ describe("timesheet helpers - aggregateLogsIntoLines", () => {
         // Vehicle cost: 11 hours (1 day + 3 extra hours). Hourly rate = 800 / 8 = 100.
         // Cost = 800 + (11 - 8) * 100 = 800 + 300 = 1100.
         expect(vehicle.calculatedAmount).toBe(1100);
+        // Already over the full-day floor — billedHours equals the real worked hours (11),
+        // same number, nothing to surface as "different".
+        expect(vehicle.billedHours).toBe(11);
 
         // Operator: overtime starts after 10 hours.
         // 10 regular hours + 1 overtime hour.
@@ -114,6 +121,8 @@ describe("timesheet helpers - aggregateLogsIntoLines", () => {
 
         // Vehicle hourly cost = 12 * 100 = 1200
         expect(vehicle.calculatedAmount).toBe(1200);
+        // Hourly billing never floors to a full day — billedHours always equals actual.
+        expect(vehicle.billedHours).toBe(12);
 
         // Operator: 10 regular + 2 overtime.
         // Cost = 10 * 50 + 2 * 50 * 1.5 = 500 + 150 = 650.
@@ -179,6 +188,76 @@ describe("timesheet helpers - aggregateLogsIntoLines", () => {
         // Hourly billing: 12 * 100 = 1200, proving the vehicle default is still reachable when
         // both higher-priority sources are unset.
         expect(vehicle.calculatedAmount).toBe(1200);
+    });
+
+    it("should not floor billedHours to a full day when zero hours were actually worked", () => {
+        const logs = [
+            {
+                blockType: "VEHICLE",
+                date: "2026-06-08",
+                vehicleId: 1,
+                operatorId: 101,
+                workedHours: 0,
+                isHoliday: false,
+                isWeekend: false,
+                baseRentAmount: 800,
+                baseRentType: "DAILY",
+                defaultRentCycle: "DAILY",
+                block_billingCycle: "DAILY",
+                hourlyRate: 50,
+                operator_name: "John Doe",
+                vehicle_regNo: "V-1234"
+            }
+        ];
+
+        const results = aggregateLogsIntoLines(logs, defaultSettings);
+        const vehicle = results.find(r => r.blockType === "VEHICLE");
+
+        // Zero worked hours bills zero — must not be floored to fullDayHours (8).
+        expect(vehicle.calculatedAmount).toBe(0);
+        expect(vehicle.billedHours).toBe(0);
+    });
+
+    it("should compute billedHours for a standalone VEHICLE block (no operator) the same way as the combo branch", () => {
+        const logs = [
+            {
+                blockType: "VEHICLE",
+                date: "2026-06-08",
+                vehicleId: 1,
+                operatorId: null,
+                workedHours: 4,
+                isHoliday: false,
+                isWeekend: false,
+                baseRentAmount: 800,
+                baseRentType: "DAILY",
+                defaultRentCycle: "DAILY",
+                block_billingCycle: "DAILY",
+                vehicle_regNo: "V-1234"
+            }
+        ];
+
+        const results = aggregateLogsIntoLines(logs, defaultSettings);
+
+        expect(results).toHaveLength(1);
+        const vehicle = results[0];
+        expect(vehicle.blockType).toBe("VEHICLE");
+        expect(vehicle.regularHours).toBe(4);
+        expect(vehicle.calculatedAmount).toBe(800);
+        // Same full-day floor as the combo branch: 4 actual, 8 billed.
+        expect(vehicle.billedHours).toBe(8);
+    });
+
+    it("should leave billedHours null for OPERATOR/MATERIAL/LABOUR lines, which never diverge from actual", () => {
+        const logs = [
+            { blockType: "OPERATOR", date: "2026-06-08", operatorId: 101, workedHours: 6, hourlyRate: 50, operator_name: "John Doe" },
+            { blockType: "MATERIAL", date: "2026-06-08", materialId: 5, quantity: 2, material_costPerDay: 100, material_name: "Sand" },
+            { blockType: "LABOUR", date: "2026-06-08", labourTypeId: 7, quantity: 3, labour_costPerDay: 40, labour_type_name: "Mason" },
+        ];
+
+        const results = aggregateLogsIntoLines(logs, defaultSettings);
+
+        expect(results).toHaveLength(3);
+        results.forEach(r => expect(r.billedHours).toBeNull());
     });
 
     it("should calculate based on project overrides: 12 hours bills 9 hours regular and 3 hours extra for vehicle, operator bills 11 regular + 1 overtime", () => {

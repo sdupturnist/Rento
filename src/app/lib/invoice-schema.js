@@ -36,7 +36,7 @@ export async function ensureInvoiceColumns(request) {
          FROM INFORMATION_SCHEMA.COLUMNS
          WHERE TABLE_SCHEMA = DATABASE()
            AND TABLE_NAME = 'invoice_items'
-           AND COLUMN_NAME IN ('blockType', 'vehicleId', 'detourBlockId')`
+           AND COLUMN_NAME IN ('blockType', 'vehicleId', 'detourBlockId', 'billedHours')`
     );
     const existingItemColumns = new Set((itemRows || []).map((row) => row.COLUMN_NAME));
 
@@ -50,6 +50,12 @@ export async function ensureInvoiceColumns(request) {
     if (!existingItemColumns.has("detourBlockId")) {
         await pool.query("ALTER TABLE `invoice_items` ADD COLUMN `detourBlockId` INT NULL DEFAULT NULL");
         await pool.query("ALTER TABLE `invoice_items` ADD CONSTRAINT `InvoiceItem_detourBlockId_fkey` FOREIGN KEY (`detourBlockId`) REFERENCES `assignment_blocks` (`id`) ON DELETE SET NULL ON UPDATE CASCADE");
+    }
+    // VEHICLE-only, additive: the day-rate-floored hours actually billed for, alongside
+    // regularHours/overtimeHours/holidayHours which stay the real worked hours. See
+    // timesheet_lines.billedHours (timesheet-line-columns.js) for the source of this value.
+    if (!existingItemColumns.has("billedHours")) {
+        await pool.query("ALTER TABLE `invoice_items` ADD COLUMN `billedHours` DOUBLE NULL DEFAULT NULL");
     }
 }
 

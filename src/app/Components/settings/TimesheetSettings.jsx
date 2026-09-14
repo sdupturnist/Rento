@@ -22,6 +22,7 @@ export function TimesheetSettings({ onDirtyStateChange }) {
         defaultIncludeVehicleDetailsInPdf: false,
         defaultIncludeOperatorInPdf: false,
         defaultIncludeShiftTimeInPdf: true,
+        defaultIncludeBilledHoursInPdf: false,
     });
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -145,6 +146,16 @@ export function TimesheetSettings({ onDirtyStateChange }) {
                         </p>
                     </div>
                     <Switch checked={settings.defaultIncludeShiftTimeInPdf} onCheckedChange={(checked) => setSettings({ ...settings, defaultIncludeShiftTimeInPdf: checked })} />
+                </div>
+
+                <div className="flex items-center justify-between rounded-lg border p-4">
+                    <div className="space-y-0.5">
+                        <Label className="text-base">Include Billed Hours in PDF</Label>
+                        <p className="text-sm text-muted-foreground">
+                            Default for new timesheets: when a Daily-billed vehicle bills a full day despite a shorter actual worked day, show the billed hours alongside the real worked hours.
+                        </p>
+                    </div>
+                    <Switch checked={settings.defaultIncludeBilledHoursInPdf} onCheckedChange={(checked) => setSettings({ ...settings, defaultIncludeBilledHoursInPdf: checked })} />
                 </div>
             </div>
 

@@ -134,7 +134,7 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
                     operatorId: null,
                     materialId: null,
                     labourTypeId: null,
-                    regularHours: 0, overtimeHours: 0, holidayHours: 0,
+                    regularHours: 0, overtimeHours: 0, holidayHours: 0, billedHours: 0,
                     quantity: 0, calculatedAmount: 0,
                     detourBlockId: log.detourBlockId ?? null,
                     assignmentBlockId: log.assignmentBlockId ?? null,
@@ -169,15 +169,28 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
             // even the assignment never had a cycle set.
             const effectiveCycle = log.block_billingCycle || log.assignment_billingCycle || log.defaultRentCycle;
             let vehicleCost = 0;
+            let billedHrs = 0;
             if (totalHrs === 0) {
                 vehicleCost = 0;
+                billedHrs = 0;
             } else if (effectiveCycle === "DAILY") {
                 const dailyRate = vHourlyRate * fullDayHours;
-                vehicleCost = totalHrs <= fullDayHours ? dailyRate : dailyRate + (totalHrs - fullDayHours) * vHourlyRate;
+                if (totalHrs <= fullDayHours) {
+                    vehicleCost = dailyRate;
+                    // A short day under Daily billing still bills a full day's rent — surface
+                    // that as a distinct "billed hours" figure alongside the real worked hours
+                    // (regularHours/overtimeHours/holidayHours/totalHours), which stay untouched.
+                    billedHrs = fullDayHours;
+                } else {
+                    vehicleCost = dailyRate + (totalHrs - fullDayHours) * vHourlyRate;
+                    billedHrs = totalHrs;
+                }
             } else {
                 vehicleCost = totalHrs * vHourlyRate;
+                billedHrs = totalHrs;
             }
             vehicleEntry.calculatedAmount += vehicleCost;
+            vehicleEntry.billedHours += billedHrs;
 
             // 2. Process Operator Part
             const operatorKey = `O-${dateStr}-${log.operatorId}${shiftKeySuffix(log)}`;
@@ -245,7 +258,7 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
                     operatorId: (blockType === "VEHICLE" || blockType === "OPERATOR") ? (log.operatorId || null) : null,
                     materialId: blockType === "MATERIAL" ? (log.materialId || null) : null,
                     labourTypeId: blockType === "LABOUR" ? (log.labourTypeId || null) : null,
-                    regularHours: 0, overtimeHours: 0, holidayHours: 0,
+                    regularHours: 0, overtimeHours: 0, holidayHours: 0, billedHours: null,
                     quantity: 0, calculatedAmount: 0,
                     detourBlockId: log.detourBlockId ?? null,
                     assignmentBlockId: log.assignmentBlockId ?? null,
@@ -286,21 +299,34 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
                         : log.baseRentType === "DAILY" ? rawRate / fullDayHours
                         : rawRate / 30 / fullDayHours;
                     const totalHrs = logRegular + logOvertime + logHoliday;
-                    // Block override wins if set; otherwise the assignment's own billingCycle is the
-            // real default (what the "Default (DAILY)" placeholder on the block's override
-            // field promises) — only fall back to the vehicle's own master-record default if
-            // even the assignment never had a cycle set.
-            const effectiveCycle = log.block_billingCycle || log.assignment_billingCycle || log.defaultRentCycle;
+                    // Block override wins if set; otherwise the assignment's own billingCycle is
+                    // the real default (what the "Default (DAILY)" placeholder on the block's
+                    // override field promises) — only fall back to the vehicle's own
+                    // master-record default if even the assignment never had a cycle set.
+                    const effectiveCycle = log.block_billingCycle || log.assignment_billingCycle || log.defaultRentCycle;
                     let vehicleCost = 0;
+                    let billedHrs = 0;
                     if (totalHrs === 0) {
                         vehicleCost = 0;
+                        billedHrs = 0;
                     } else if (effectiveCycle === "DAILY") {
                         const dailyRate = vHourlyRate * fullDayHours;
-                        vehicleCost = totalHrs <= fullDayHours ? dailyRate : dailyRate + (totalHrs - fullDayHours) * vHourlyRate;
+                        if (totalHrs <= fullDayHours) {
+                            vehicleCost = dailyRate;
+                            // A short day under Daily billing still bills a full day's rent —
+                            // surface that as a distinct "billed hours" figure alongside the
+                            // real worked hours, which stay untouched.
+                            billedHrs = fullDayHours;
+                        } else {
+                            vehicleCost = dailyRate + (totalHrs - fullDayHours) * vHourlyRate;
+                            billedHrs = totalHrs;
+                        }
                     } else {
                         vehicleCost = totalHrs * vHourlyRate;
+                        billedHrs = totalHrs;
                     }
                     entry.calculatedAmount += vehicleCost;
+                    entry.billedHours = (entry.billedHours ?? 0) + billedHrs;
                 } else if (blockType === "OPERATOR") {
                     const opRate = Number(log.rateSnapshot ?? log.hourlyRate ?? 0);
                     entry.calculatedAmount += logRegular * opRate
@@ -349,16 +375,16 @@ export async function insertTimesheetLines(tx, timesheetId, lines) {
                 timesheetId, date,
                 blockType, isBillable,
                 vehicleId, operatorId, materialId, labourTypeId,
-                regularHours, overtimeHours, holidayHours, totalHours,
+                regularHours, overtimeHours, holidayHours, totalHours, billedHours,
                 quantity, calculatedAmount,
                 detourBlockId, assignmentBlockId, resourceNameSnapshot, rateSnapshot,
                 createdAt, updatedAt
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
         `, [
             timesheetId, line.date,
             line.blockType, line.isBillable,
             line.vehicleId, line.operatorId, line.materialId, line.labourTypeId,
-            line.regularHours, line.overtimeHours, line.holidayHours, totalHours,
+            line.regularHours, line.overtimeHours, line.holidayHours, totalHours, line.billedHours ?? null,
             line.quantity || null, line.calculatedAmount,
             line.detourBlockId, line.assignmentBlockId ?? null, line.resourceNameSnapshot, line.rateSnapshot,
         ]);

@@ -330,6 +330,7 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
                     regularHours: Number(item.regularHours || 0),
                     overtimeHours: Number(item.overtimeHours || 0),
                     holidayHours: Number(item.holidayHours || 0),
+                    billedHours: item.billedHours != null ? Number(item.billedHours) : null,
                     days: Number(item.days || 0),
                 })),
             };
@@ -591,6 +592,12 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
                                                         </TableCell>
                                                         <TableCell className="text-right text-xs text-muted-foreground">
                                                             {item.regularHours || 0}
+                                                            {item.blockType === "VEHICLE" && item.billedHours != null
+                                                                && Math.abs(Number(item.billedHours) - (Number(item.regularHours || 0) + Number(item.overtimeHours || 0) + Number(item.holidayHours || 0))) > 0.001 && (
+                                                                <div className="text-[10px] text-amber-600 dark:text-amber-500">
+                                                                    billed {Number(item.billedHours).toFixed(1)}h
+                                                                </div>
+                                                            )}
                                                         </TableCell>
                                                         <TableCell className="text-right text-xs text-muted-foreground">
                                                             {item.overtimeHours || 0}
@@ -630,6 +637,12 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
                                     {hasDetourBlocks && (
                                         <div className="text-xs text-muted-foreground/70 italic mt-2">
                                             * Important: For Detour blocks with bundle billing disabled, vehicles & operators are billed at hourly rates, whereas materials & labours are billed at daily rates.
+                                        </div>
+                                    )}
+                                    {items.some(item => item.blockType === "VEHICLE" && item.billedHours != null
+                                        && Math.abs(Number(item.billedHours) - (Number(item.regularHours || 0) + Number(item.overtimeHours || 0) + Number(item.holidayHours || 0))) > 0.001) && (
+                                        <div className="text-xs text-muted-foreground/70 italic mt-2">
+                                            * A "billed" figure under Reg means that vehicle bills a full day's rent under Daily billing despite a shorter actual worked day — the Total above is already calculated from that day-rate rule, not from the Reg hours shown.
                                         </div>
                                     )}
 

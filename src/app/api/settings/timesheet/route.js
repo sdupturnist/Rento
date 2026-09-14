@@ -15,6 +15,7 @@ const defaults = {
     defaultIncludeVehicleDetailsInPdf: false,
     defaultIncludeOperatorInPdf: false,
     defaultIncludeShiftTimeInPdf: true,
+    defaultIncludeBilledHoursInPdf: false,
 };
 
 export async function GET() {
@@ -40,7 +41,7 @@ export async function PUT(request) {
     try {
         await ensureTimesheetSettingsColumns();
         const body = await request.json();
-        const { codePrefix, startingNumber, numberPadding, allowRegenerationBeforeInvoice, lockTimesheetAfterInvoice, hideCompletedAssignments, defaultIncludeVehicleDetailsInPdf, defaultIncludeOperatorInPdf, defaultIncludeShiftTimeInPdf } = body;
+        const { codePrefix, startingNumber, numberPadding, allowRegenerationBeforeInvoice, lockTimesheetAfterInvoice, hideCompletedAssignments, defaultIncludeVehicleDetailsInPdf, defaultIncludeOperatorInPdf, defaultIncludeShiftTimeInPdf, defaultIncludeBilledHoursInPdf } = body;
 
         const [rows] = await dbTenant("SELECT id FROM `timesheet_settings` LIMIT 1");
         const existing = rows?.[0];
@@ -50,24 +51,24 @@ export async function PUT(request) {
                 UPDATE \`timesheet_settings\` SET
                     codePrefix = ?, startingNumber = ?, numberPadding = ?,
                     allowRegenerationBeforeInvoice = ?, lockTimesheetAfterInvoice = ?, hideCompletedAssignments = ?,
-                    defaultIncludeVehicleDetailsInPdf = ?, defaultIncludeOperatorInPdf = ?, defaultIncludeShiftTimeInPdf = ?, updatedAt = NOW()
+                    defaultIncludeVehicleDetailsInPdf = ?, defaultIncludeOperatorInPdf = ?, defaultIncludeShiftTimeInPdf = ?, defaultIncludeBilledHoursInPdf = ?, updatedAt = NOW()
                 WHERE id = ?
             `, [
                 codePrefix, Number(startingNumber), Number(numberPadding),
                 allowRegenerationBeforeInvoice ? 1 : 0, lockTimesheetAfterInvoice ? 1 : 0, hideCompletedAssignments ? 1 : 0,
-                defaultIncludeVehicleDetailsInPdf ? 1 : 0, defaultIncludeOperatorInPdf ? 1 : 0, defaultIncludeShiftTimeInPdf ? 1 : 0, existing.id
+                defaultIncludeVehicleDetailsInPdf ? 1 : 0, defaultIncludeOperatorInPdf ? 1 : 0, defaultIncludeShiftTimeInPdf ? 1 : 0, defaultIncludeBilledHoursInPdf ? 1 : 0, existing.id
             ]);
         } else {
             await dbTenant(`
                 INSERT INTO \`timesheet_settings\` (
                     codePrefix, startingNumber, numberPadding,
                     allowRegenerationBeforeInvoice, lockTimesheetAfterInvoice, hideCompletedAssignments,
-                    defaultIncludeVehicleDetailsInPdf, defaultIncludeOperatorInPdf, defaultIncludeShiftTimeInPdf, updatedAt
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
+                    defaultIncludeVehicleDetailsInPdf, defaultIncludeOperatorInPdf, defaultIncludeShiftTimeInPdf, defaultIncludeBilledHoursInPdf, updatedAt
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
             `, [
                 codePrefix, Number(startingNumber), Number(numberPadding),
                 allowRegenerationBeforeInvoice ? 1 : 0, lockTimesheetAfterInvoice ? 1 : 0, hideCompletedAssignments ? 1 : 0,
-                defaultIncludeVehicleDetailsInPdf ? 1 : 0, defaultIncludeOperatorInPdf ? 1 : 0, defaultIncludeShiftTimeInPdf ? 1 : 0
+                defaultIncludeVehicleDetailsInPdf ? 1 : 0, defaultIncludeOperatorInPdf ? 1 : 0, defaultIncludeShiftTimeInPdf ? 1 : 0, defaultIncludeBilledHoursInPdf ? 1 : 0
             ]);
         }
 

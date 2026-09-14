@@ -131,7 +131,7 @@ export async function GET(request) {
                     operatorHourlyRate: Number(line.operatorHourlyRate || 0),
                     bundlePrice: line.bundlePrice != null ? Number(line.bundlePrice) : null,
                     bundleCostPerDay: Number(line.bundleCostPerDay || 0),
-                    regularHours: 0, overtimeHours: 0, holidayHours: 0,
+                    regularHours: 0, overtimeHours: 0, holidayHours: 0, billedHours: 0,
                     quantity: 0,
                     totalAmount: 0,
                     dates: new Set(),
@@ -146,6 +146,13 @@ export async function GET(request) {
             g.regularHours += Number(line.regularHours || 0);
             g.overtimeHours += Number(line.overtimeHours || 0);
             g.holidayHours += Number(line.holidayHours || 0);
+            // VEHICLE-only: the day-rate-floored hours actually billed for, alongside the
+            // real actual-hours sums above. Falls back to this line's actual regularHours for
+            // pre-migration legacy rows where billedHours is null/undefined, rather than
+            // silently contributing 0.
+            if (bt === "VEHICLE" || !line.blockType) {
+                g.billedHours += (line.billedHours != null ? Number(line.billedHours) : Number(line.regularHours || 0));
+            }
             g.quantity += Number(line.quantity || 0);
             g.totalAmount += Number(line.calculatedAmount || 0);
 
@@ -221,6 +228,7 @@ export async function GET(request) {
                     regularHours: g.regularHours,
                     overtimeHours: g.overtimeHours,
                     holidayHours: g.holidayHours,
+                    billedHours: parseFloat(g.billedHours.toFixed(4)),
                 });
                 totalInvoiceAmount += total;
             } else if (bt === "OPERATOR") {

@@ -165,7 +165,13 @@ export async function POST(request) {
             for (const item of body.items) {
                 const qty = Number(item.quantity || 0);
                 const price = Number(item.unitPrice || 0);
-                const total = qty * price;
+                const billedHours = item.billedHours != null ? Number(item.billedHours) : null;
+                // A VEHICLE item's displayed quantity is the real worked hours, but under Daily
+                // billing a short day still bills a full day's rent — billedHours (already
+                // computed correctly, day-rate floor included) is what unitPrice must multiply
+                // against, not the actual quantity, or a short day silently under-bills.
+                const billingQty = (item.blockType === "VEHICLE" && billedHours != null) ? billedHours : qty;
+                const total = billingQty * price;
                 invoiceItemsData.push({
                     description: item.description,
                     blockType: item.blockType || null,
@@ -177,6 +183,7 @@ export async function POST(request) {
                     regularHours: Number(item.regularHours || 0),
                     overtimeHours: Number(item.overtimeHours || 0),
                     holidayHours: Number(item.holidayHours || 0),
+                    billedHours,
                     days: Number(item.days || 0),
                 });
                 totalInvoiceAmount += total;
@@ -248,7 +255,7 @@ export async function POST(request) {
                         operatorHourlyRate: Number(line.operatorHourlyRate || 0),
                         bundlePrice: line.bundlePrice != null ? Number(line.bundlePrice) : null,
                         bundleCostPerDay: Number(line.bundleCostPerDay || 0),
-                        regularHours: 0, overtimeHours: 0, holidayHours: 0,
+                        regularHours: 0, overtimeHours: 0, holidayHours: 0, billedHours: 0,
                         quantity: 0,
                         totalAmount: 0,
                         dates: new Set(),
@@ -263,6 +270,12 @@ export async function POST(request) {
                 g.regularHours += Number(line.regularHours || 0);
                 g.overtimeHours += Number(line.overtimeHours || 0);
                 g.holidayHours += Number(line.holidayHours || 0);
+                // VEHICLE-only: the day-rate-floored hours actually billed for, alongside the
+                // real actual-hours sums above. Falls back to this line's actual regularHours
+                // for pre-migration legacy rows where billedHours is null/undefined.
+                if (bt === "VEHICLE" || !line.blockType) {
+                    g.billedHours += (line.billedHours != null ? Number(line.billedHours) : Number(line.regularHours || 0));
+                }
                 g.quantity += Number(line.quantity || 0);
                 g.totalAmount += Number(line.calculatedAmount || 0);
 
@@ -341,6 +354,7 @@ export async function POST(request) {
                         regularHours: g.regularHours,
                         overtimeHours: g.overtimeHours,
                         holidayHours: g.holidayHours,
+                        billedHours: parseFloat(g.billedHours.toFixed(4)),
                     });
                     totalInvoiceAmount += total;
                 } else if (bt === "OPERATOR") {
@@ -443,9 +457,9 @@ export async function POST(request) {
             for (const item of invoiceItemsData) {
                 await tx.execute(`
                     INSERT INTO \`invoice_items\`
-                    (invoiceId, description, quantity, unitPrice, total, regularHours, overtimeHours, holidayHours, days, blockType, vehicleId, detourBlockId)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                `, [newInvoiceId, item.description, item.quantity, item.unitPrice, item.total, item.regularHours, item.overtimeHours, item.holidayHours, item.days || 0, item.blockType || null, item.vehicleId || null, item.detourBlockId || null]);
+                    (invoiceId, description, quantity, unitPrice, total, regularHours, overtimeHours, holidayHours, billedHours, days, blockType, vehicleId, detourBlockId)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                `, [newInvoiceId, item.description, item.quantity, item.unitPrice, item.total, item.regularHours, item.overtimeHours, item.holidayHours, item.billedHours ?? null, item.days || 0, item.blockType || null, item.vehicleId || null, item.detourBlockId || null]);
             }
 
             if (invSettings[0]?.lockTimesheetOnCreate !== false) {
