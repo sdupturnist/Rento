@@ -48,6 +48,8 @@ export default function OperatorReportPage() {
     const [dateFrom, setDateFrom] = useState(undefined);
     const [dateTo, setDateTo] = useState(undefined);
     const [operatorId, setOperatorId] = useState("");
+    const [projectFilter, setProjectFilter] = useState("all");
+    const [assignmentFilter, setAssignmentFilter] = useState("all");
 
     const { data: operatorOptions = [] } = useQuery({
         queryKey: ["operators"],
@@ -73,6 +75,19 @@ export default function OperatorReportPage() {
         setDateFrom(undefined);
         setDateTo(undefined);
         setOperatorId("");
+        setProjectFilter("all");
+        setAssignmentFilter("all");
+    };
+
+    const handleOperatorChange = (value) => {
+        setOperatorId(value);
+        setProjectFilter("all");
+        setAssignmentFilter("all");
+    };
+
+    const handleProjectFilterChange = (value) => {
+        setProjectFilter(value);
+        setAssignmentFilter("all");
     };
 
     const { operator, period, summary, assignments = [] } = reportData || {};
@@ -83,10 +98,62 @@ export default function OperatorReportPage() {
     const isDaily = assignments.length > 0 ? assignments[0].date !== undefined : reportType === "daily";
     const columnCount = isDaily ? 11 : 12;
 
+    // Project/Assignment filters narrow down the itemized "Assignments Worked" table (and its
+    // PDF/Excel export) to a single project and/or assignment the operator worked on. Neither
+    // /api/projects nor /api/assignments can be filtered by operatorId server-side, so both
+    // dropdowns' options are derived from this operator's already-fetched assignment rows
+    // instead of a separate API call — that's also naturally scoped to exactly what this
+    // operator worked on, rather than every project/assignment in the system.
+    const projectKey = (a) => (a.project ? String(a.project.id) : "internal");
+    const projectOptions = [];
+    const seenProjects = new Set();
+    for (const a of assignments) {
+        const key = projectKey(a);
+        if (seenProjects.has(key)) continue;
+        seenProjects.add(key);
+        projectOptions.push({ value: key, label: a.project ? a.project.name : "Internal (No Project)" });
+    }
+
+    const assignmentOptions = [];
+    const seenAssignments = new Set();
+    for (const a of assignments) {
+        if (projectFilter !== "all" && projectKey(a) !== projectFilter) continue;
+        if (seenAssignments.has(a.assignmentId)) continue;
+        seenAssignments.add(a.assignmentId);
+        assignmentOptions.push({ value: String(a.assignmentId), label: a.assignmentCode || `#${a.assignmentId}` });
+    }
+
+    const filteredAssignments = assignments.filter((a) => {
+        if (projectFilter !== "all" && projectKey(a) !== projectFilter) return false;
+        if (assignmentFilter !== "all" && String(a.assignmentId) !== assignmentFilter) return false;
+        return true;
+    });
+
+    // The operator-wide `summary` from the API would contradict a filtered "Assignments Worked"
+    // table/export (e.g. "Assignments: 1" above a table someone filtered down to one project that
+    // actually has 3), so recompute it from filteredAssignments whenever either filter is active.
+    // Every field but daysWorked is an exact sum/Set-size over rows already carrying correct
+    // per-row values (estimatedCost included, since it already has the OT/holiday multipliers
+    // applied) — daysWorked is exact in Daily mode (distinct dates) but can overcount in Period
+    // mode if the filtered set spans multiple assignments that share a work day.
+    const isFiltered = projectFilter !== "all" || assignmentFilter !== "all";
+    const effectiveSummary = !isFiltered || !summary ? summary : {
+        daysWorked: isDaily
+            ? new Set(filteredAssignments.map((a) => a.date)).size
+            : filteredAssignments.reduce((n, a) => n + a.daysWorked, 0),
+        totalAssignments: new Set(filteredAssignments.map((a) => a.assignmentId)).size,
+        totalProjects: new Set(filteredAssignments.filter((a) => a.project).map((a) => a.project.id)).size,
+        regularHours: filteredAssignments.reduce((n, a) => n + a.regularHours, 0),
+        overtimeHours: filteredAssignments.reduce((n, a) => n + a.overtimeHours, 0),
+        holidayHours: filteredAssignments.reduce((n, a) => n + a.holidayHours, 0),
+        workedHours: filteredAssignments.reduce((n, a) => n + a.workedHours, 0),
+        estimatedCost: filteredAssignments.reduce((n, a) => n + a.estimatedCost, 0),
+    };
+
     const handleExportPDF = () => {
         if (!reportData) return;
         try {
-            const sections = buildExportSections(reportData, currencySymbol, isDaily ? "daily" : "period");
+            const sections = buildExportSections({ ...reportData, summary: effectiveSummary, assignments: filteredAssignments }, currencySymbol, isDaily ? "daily" : "period");
             generateMultiTableReportPDF("Operator Report", sections, `operator-${operator.operatorCode}-${format(new Date(), "yyyy-MM-dd")}`);
             toast.success("PDF exported successfully");
         } catch {
@@ -97,7 +164,7 @@ export default function OperatorReportPage() {
     const handleExportExcel = () => {
         if (!reportData) return;
         try {
-            const sections = buildExportSections(reportData, currencySymbol, isDaily ? "daily" : "period");
+            const sections = buildExportSections({ ...reportData, summary: effectiveSummary, assignments: filteredAssignments }, currencySymbol, isDaily ? "daily" : "period");
             generateMultiSheetReportExcel("Operator Report", sections, `operator-${operator.operatorCode}-${format(new Date(), "yyyy-MM-dd")}`);
             toast.success("Excel exported successfully");
         } catch {
@@ -136,10 +203,30 @@ export default function OperatorReportPage() {
                 </div>
                 <div>
                     <Label>Operator <span className="text-red-500">*</span></Label>
-                    <Select value={operatorId} onValueChange={setOperatorId}>
+                    <Select value={operatorId} onValueChange={handleOperatorChange}>
                         <SelectTrigger><SelectValue placeholder="Select Operator" /></SelectTrigger>
                         <SelectContent>
                             {operatorOptions.map((o) => <SelectItem key={o.id} value={String(o.id)}>{o.name}</SelectItem>)}
+                        </SelectContent>
+                    </Select>
+                </div>
+                <div>
+                    <Label>Project</Label>
+                    <Select value={projectFilter} onValueChange={handleProjectFilterChange} disabled={!reportData}>
+                        <SelectTrigger><SelectValue placeholder="All" /></SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">All</SelectItem>
+                            {projectOptions.map((p) => <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>)}
+                        </SelectContent>
+                    </Select>
+                </div>
+                <div>
+                    <Label>Assignment</Label>
+                    <Select value={assignmentFilter} onValueChange={setAssignmentFilter} disabled={!reportData}>
+                        <SelectTrigger><SelectValue placeholder="All" /></SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">All</SelectItem>
+                            {assignmentOptions.map((a) => <SelectItem key={a.value} value={a.value}>{a.label}</SelectItem>)}
                         </SelectContent>
                     </Select>
                 </div>
@@ -211,12 +298,12 @@ export default function OperatorReportPage() {
                     {/* Summary Totals */}
                     <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
                         {[
-                            { label: "Days Worked", value: summary.daysWorked, icon: ClipboardList, color: "text-blue-600 dark:text-blue-400" },
-                            { label: "Assignments", value: summary.totalAssignments, icon: Briefcase, color: "text-indigo-600 dark:text-indigo-400" },
-                            { label: "Projects", value: summary.totalProjects, icon: Building2, color: "text-violet-600 dark:text-violet-400" },
-                            { label: "Regular Hours", value: `${fmtHours(summary.regularHours)} h`, icon: Clock, color: "text-cyan-600 dark:text-cyan-400" },
-                            { label: "OT / Holiday Hours", value: `${fmtHours(summary.overtimeHours)} / ${fmtHours(summary.holidayHours)} h`, icon: Clock, color: "text-orange-600 dark:text-orange-400" },
-                            { label: "Estimated Cost", value: `${currencySymbol} ${summary.estimatedCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, icon: Banknote, color: "text-emerald-600 dark:text-emerald-400" },
+                            { label: "Days Worked", value: effectiveSummary.daysWorked, icon: ClipboardList, color: "text-blue-600 dark:text-blue-400" },
+                            { label: "Assignments", value: effectiveSummary.totalAssignments, icon: Briefcase, color: "text-indigo-600 dark:text-indigo-400" },
+                            { label: "Projects", value: effectiveSummary.totalProjects, icon: Building2, color: "text-violet-600 dark:text-violet-400" },
+                            { label: "Regular Hours", value: `${fmtHours(effectiveSummary.regularHours)} h`, icon: Clock, color: "text-cyan-600 dark:text-cyan-400" },
+                            { label: "OT / Holiday Hours", value: `${fmtHours(effectiveSummary.overtimeHours)} / ${fmtHours(effectiveSummary.holidayHours)} h`, icon: Clock, color: "text-orange-600 dark:text-orange-400" },
+                            { label: "Estimated Cost", value: `${currencySymbol} ${effectiveSummary.estimatedCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, icon: Banknote, color: "text-emerald-600 dark:text-emerald-400" },
                         ].map(({ label, value, icon: Icon, color }) => (
                             <Card key={label} className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 shadow-sm rounded-2xl">
                                 <CardContent className="p-4 flex items-center gap-3">
@@ -238,7 +325,7 @@ export default function OperatorReportPage() {
                             <CardTitle className="text-sm font-semibold flex items-center gap-2">
                                 <Briefcase className="h-4 w-4 text-muted-foreground" />
                                 Assignments Worked
-                                <span className="ml-auto text-xs font-normal text-muted-foreground bg-muted px-2 py-0.5 rounded-full">{assignments.length}</span>
+                                <span className="ml-auto text-xs font-normal text-muted-foreground bg-muted px-2 py-0.5 rounded-full">{filteredAssignments.length}</span>
                             </CardTitle>
                         </CardHeader>
                         <CardContent className="p-0">
@@ -266,10 +353,14 @@ export default function OperatorReportPage() {
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
-                                    {assignments.length === 0 ? (
-                                        <TableRow><TableCell colSpan={columnCount} className="h-20 text-center text-muted-foreground">No work logged for this operator in the selected period.</TableCell></TableRow>
+                                    {filteredAssignments.length === 0 ? (
+                                        <TableRow><TableCell colSpan={columnCount} className="h-20 text-center text-muted-foreground">
+                                            {assignments.length === 0
+                                                ? "No work logged for this operator in the selected period."
+                                                : "No work matches the selected Project/Assignment filter."}
+                                        </TableCell></TableRow>
                                     ) : (
-                                        assignments.map((a) => (
+                                        filteredAssignments.map((a) => (
                                             <TableRow key={isDaily ? `${a.assignmentId}-${a.date}` : a.assignmentId} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60">
                                                 <TableCell>
                                                     <span className="font-mono text-xs bg-muted px-2 py-1 rounded-md">{a.assignmentCode || "-"}</span>
