@@ -230,26 +230,35 @@ export function TimesheetDetail({ timesheet }) {
     const viewedLines = useMemo(() => applyViewMode(timesheet.lines, viewMode), [timesheet.lines, viewMode]);
 
     const handleViewModeChange = async (newMode) => {
+        const previousMode = viewMode;
         setViewMode(newMode);
         try {
-            await fetch(`/api/timesheets/${timesheet.id}`, {
+            const res = await fetch(`/api/timesheets/${timesheet.id}`, {
                 method: "PATCH",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ action: "update-view-mode", viewMode: newMode })
             });
-            toast.success("View mode updated");
-            router.refresh();
+            if (res.ok) {
+                toast.success("View mode updated");
+                router.refresh();
+            } else {
+                setViewMode(previousMode);
+                const err = await res.json().catch(() => ({}));
+                toast.error(err.error || "Failed to save view mode");
+            }
         } catch {
+            setViewMode(previousMode);
             toast.error("Failed to save view mode");
         }
     };
     const handlePdfPreferencesChange = async (newIncludeVehicleDetails, newIncludeOperator, newIncludeShiftTime, newIncludeBilledHours) => {
+        const previous = { includeVehicleDetailsInPdf, includeOperatorInPdf, includeShiftTimeInPdf, includeBilledHoursInPdf };
         setIncludeVehicleDetailsInPdf(newIncludeVehicleDetails);
         setIncludeOperatorInPdf(newIncludeOperator);
         setIncludeShiftTimeInPdf(newIncludeShiftTime);
         setIncludeBilledHoursInPdf(newIncludeBilledHours);
         try {
-            await fetch(`/api/timesheets/${timesheet.id}`, {
+            const res = await fetch(`/api/timesheets/${timesheet.id}`, {
                 method: "PATCH",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
@@ -260,7 +269,19 @@ export function TimesheetDetail({ timesheet }) {
                     includeBilledHoursInPdf: newIncludeBilledHours,
                 })
             });
+            if (!res.ok) {
+                setIncludeVehicleDetailsInPdf(previous.includeVehicleDetailsInPdf);
+                setIncludeOperatorInPdf(previous.includeOperatorInPdf);
+                setIncludeShiftTimeInPdf(previous.includeShiftTimeInPdf);
+                setIncludeBilledHoursInPdf(previous.includeBilledHoursInPdf);
+                const err = await res.json().catch(() => ({}));
+                toast.error(err.error || "Failed to save PDF preferences");
+            }
         } catch {
+            setIncludeVehicleDetailsInPdf(previous.includeVehicleDetailsInPdf);
+            setIncludeOperatorInPdf(previous.includeOperatorInPdf);
+            setIncludeShiftTimeInPdf(previous.includeShiftTimeInPdf);
+            setIncludeBilledHoursInPdf(previous.includeBilledHoursInPdf);
             toast.error("Failed to save PDF preferences");
         }
     };
@@ -494,18 +515,20 @@ export function TimesheetDetail({ timesheet }) {
             </div>
             <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
                 
-                <PermissionGate module="Timesheet" action="Approve">
-                    {timesheet.approvedAt ? (
-                        <Button variant="outline" className="text-amber-600 hover:text-amber-700 hover:bg-amber-50 border-amber-200" onClick={handleRemoveApproval} disabled={approving}>
-                            Remove Approval
-                        </Button>
-                    ) : (
-                        <Button variant="outline" className="bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-emerald-200" onClick={() => setShowApprovalDialog(true)}>
-                            <CheckCircle className="mr-2 h-4 w-4" />
-                            Mark Approved
-                        </Button>
-                    )}
-                </PermissionGate>
+                {timesheet.status !== "INVOICED" && (
+                    <PermissionGate module="Timesheet" action="Approve">
+                        {timesheet.approvedAt ? (
+                            <Button variant="outline" className="text-amber-600 hover:text-amber-700 hover:bg-amber-50 border-amber-200" onClick={handleRemoveApproval} disabled={approving}>
+                                Remove Approval
+                            </Button>
+                        ) : (
+                            <Button variant="outline" className="bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-emerald-200" onClick={() => setShowApprovalDialog(true)}>
+                                <CheckCircle className="mr-2 h-4 w-4" />
+                                Mark Approved
+                            </Button>
+                        )}
+                    </PermissionGate>
+                )}
                 
                 <Button variant="outline" onClick={handleSendEmail} disabled={sending}>
                     <Send className={`mr-2 h-4 w-4 ${sending ? "animate-pulse" : ""}`} />
@@ -719,7 +742,7 @@ export function TimesheetDetail({ timesheet }) {
                 <div className="flex items-center gap-4">
                     {viewMode !== "GROUP_BY_DETOUR" && (
                         <div className="flex items-center gap-2">
-                            <Checkbox id="include-vehicle-details-pdf" checked={includeVehicleDetailsInPdf} onCheckedChange={(checked) => handlePdfPreferencesChange(checked, includeOperatorInPdf, includeShiftTimeInPdf, includeBilledHoursInPdf)} />
+                            <Checkbox id="include-vehicle-details-pdf" checked={includeVehicleDetailsInPdf} disabled={timesheet.status === "INVOICED"} onCheckedChange={(checked) => handlePdfPreferencesChange(checked, includeOperatorInPdf, includeShiftTimeInPdf, includeBilledHoursInPdf)} />
                             <label htmlFor="include-vehicle-details-pdf" className="text-sm text-muted-foreground cursor-pointer select-none">
                                 Include Vehicle Details in PDF
                             </label>
@@ -727,27 +750,27 @@ export function TimesheetDetail({ timesheet }) {
                     )}
                     {(viewMode === "DETAILED" || viewMode === "GROUP_BY_RESOURCE" || viewMode === "GROUP_BY_DETOUR") && (
                         <div className="flex items-center gap-2">
-                            <Checkbox id="include-operator-pdf" checked={includeOperatorInPdf} onCheckedChange={(checked) => handlePdfPreferencesChange(includeVehicleDetailsInPdf, checked, includeShiftTimeInPdf, includeBilledHoursInPdf)} />
+                            <Checkbox id="include-operator-pdf" checked={includeOperatorInPdf} disabled={timesheet.status === "INVOICED"} onCheckedChange={(checked) => handlePdfPreferencesChange(includeVehicleDetailsInPdf, checked, includeShiftTimeInPdf, includeBilledHoursInPdf)} />
                             <label htmlFor="include-operator-pdf" className="text-sm text-muted-foreground cursor-pointer select-none">
                                 Include Operator in PDF
                             </label>
                         </div>
                     )}
                     <div className="flex items-center gap-2">
-                        <Checkbox id="include-shift-time-pdf" checked={includeShiftTimeInPdf} onCheckedChange={(checked) => handlePdfPreferencesChange(includeVehicleDetailsInPdf, includeOperatorInPdf, checked, includeBilledHoursInPdf)} />
+                        <Checkbox id="include-shift-time-pdf" checked={includeShiftTimeInPdf} disabled={timesheet.status === "INVOICED"} onCheckedChange={(checked) => handlePdfPreferencesChange(includeVehicleDetailsInPdf, includeOperatorInPdf, checked, includeBilledHoursInPdf)} />
                         <label htmlFor="include-shift-time-pdf" className="text-sm text-muted-foreground cursor-pointer select-none">
                             Include Shift Time in PDF
                         </label>
                     </div>
                     {hasBilledHoursDivergence && (
                         <div className="flex items-center gap-2">
-                            <Checkbox id="include-billed-hours-pdf" checked={includeBilledHoursInPdf} onCheckedChange={(checked) => handlePdfPreferencesChange(includeVehicleDetailsInPdf, includeOperatorInPdf, includeShiftTimeInPdf, checked)} />
+                            <Checkbox id="include-billed-hours-pdf" checked={includeBilledHoursInPdf} disabled={timesheet.status === "INVOICED"} onCheckedChange={(checked) => handlePdfPreferencesChange(includeVehicleDetailsInPdf, includeOperatorInPdf, includeShiftTimeInPdf, checked)} />
                             <label htmlFor="include-billed-hours-pdf" className="text-sm text-muted-foreground cursor-pointer select-none">
                                 Include Billed Hours in PDF
                             </label>
                         </div>
                     )}
-                    <Select value={viewMode} onValueChange={handleViewModeChange}>
+                    <Select value={viewMode} onValueChange={handleViewModeChange} disabled={timesheet.status === "INVOICED"}>
                         <SelectTrigger className="w-[200px]">
                             <SelectValue placeholder="View mode" />
                         </SelectTrigger>
