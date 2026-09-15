@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { dbTenant } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
+import { ensureDailyTimeLogColumns } from "@/app/lib/daily-time-log-columns";
 
 export async function GET(request) {
     try {
@@ -9,6 +10,8 @@ export async function GET(request) {
         if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
         const hasPermission = await verifySessionPermission(session, "Reports", "View");
         if (!hasPermission) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
+
+        await ensureDailyTimeLogColumns();
 
         const { searchParams } = new URL(request.url);
         const dateFrom = searchParams.get("dateFrom");

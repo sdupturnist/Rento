@@ -7,6 +7,7 @@ import { z } from "zod";
 import { reserveSequentialCode } from "@/app/lib/sequential-code";
 import { ensureVehicleDocumentsSchema } from "@/app/lib/vehicle-documents-schema";
 import { revalidatePath } from "next/cache";
+import { isSafeUploadUrl } from "@/app/lib/file-storage";
 
 const vehicleSchema = z.object({
     // Required: leaving this optional let a request that omitted it (or whose selected rule
@@ -44,7 +45,9 @@ const vehicleSchema = z.object({
     documents: z.array(z.object({
         documentTypeId: z.coerce.number().min(1, "Document Type is required"),
         name: z.string().optional().nullable(),
-        url: z.string(),
+        // Must be a same-origin /api/uploads/... path from our own upload endpoint — an
+        // unrestricted string here is a stored-XSS vector once rendered in a plain <a href>.
+        url: z.string().refine(isSafeUploadUrl, "Invalid document URL"),
         expiryDate: z.string().optional().nullable(),
     })).optional(),
 });

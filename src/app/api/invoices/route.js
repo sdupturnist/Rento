@@ -5,7 +5,8 @@ import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { format } from "date-fns";
 import { ensureInvoiceColumns, ensureInvoiceSettingsColumns } from "@/app/lib/invoice-schema";
-import { fetchInvoiceItems } from "@/app/lib/invoice-helpers";
+import { ensureTimesheetLineColumns } from "@/app/lib/timesheet-line-columns";
+import { fetchInvoiceItems, computeInvoiceItemTotal } from "@/app/lib/invoice-helpers";
 
 function cleanDescription(desc) {
     if (!desc) return "";
@@ -163,18 +164,26 @@ export async function POST(request) {
 
         let invoiceItemsData = [];
         let totalInvoiceAmount = 0;
+        const overtimeMultiplier = Number(timesheet.overtimeMultiplier || 1.5);
+        const holidayMultiplier = Number(timesheet.holidayMultiplier || 2.0);
 
         if (body.items && Array.isArray(body.items) && body.items.length > 0) {
             for (const item of body.items) {
                 const qty = Number(item.quantity || 0);
                 const price = Number(item.unitPrice || 0);
-                const billedHours = item.billedHours != null ? Number(item.billedHours) : null;
-                // A VEHICLE item's displayed quantity is the real worked hours, but under Daily
-                // billing a short day still bills a full day's rent — billedHours (already
-                // computed correctly, day-rate floor included) is what unitPrice must multiply
-                // against, not the actual quantity, or a short day silently under-bills.
-                const billingQty = (item.blockType === "VEHICLE" && billedHours != null) ? billedHours : qty;
-                const total = billingQty * price;
+                const billedHoursRaw = item.billedHours != null ? Number(item.billedHours) : null;
+                const billedHours = (billedHoursRaw != null && Number.isFinite(billedHoursRaw) && billedHoursRaw >= 0)
+                    ? billedHoursRaw
+                    : null;
+                // Recomputed server-side per blockType (BUNDLE=days*price, MATERIAL/LABOUR=
+                // qty*days*price, OPERATOR=reg/OT/holiday-weighted, VEHICLE=billedHours*price)
+                // — a blind quantity*price here silently dropped the days factor for BUNDLE/
+                // MATERIAL/LABOUR and the OT/holiday multipliers for OPERATOR, since only
+                // VEHICLE's day-rate-floor case was ever special-cased.
+                const total = computeInvoiceItemTotal(
+                    { ...item, quantity: qty, unitPrice: price, billedHours },
+                    { overtimeMultiplier, holidayMultiplier }
+                );
                 invoiceItemsData.push({
                     description: item.description,
                     blockType: item.blockType || null,
@@ -192,6 +201,7 @@ export async function POST(request) {
                 totalInvoiceAmount += total;
             }
         } else {
+            await ensureTimesheetLineColumns();
             const [lines] = await dbTenant(`
                 SELECT l.*,
                        v.vehicleCode, vt.name as vehicleTypeName, v.baseRentType, v.baseRentAmount as vehicleBaseRent,
@@ -212,23 +222,26 @@ export async function POST(request) {
             `, [timesheetId]);
 
             const groups = {};
-            const overtimeMultiplier = Number(timesheet.overtimeMultiplier || 1.5);
-            const holidayMultiplier = Number(timesheet.holidayMultiplier || 2.0);
 
             for (const line of lines) {
                 const bt = line.blockType || "VEHICLE";
                 const isBundled = line.detourBlockId && line.bundleBilling;
 
+                // A group's unitPrice/baseRentType are only ever taken from the FIRST line seen
+                // for that key (below) — folding rateSnapshot into VEHICLE/OPERATOR keys means a
+                // mid-period rate change starts a new group instead of silently averaging a
+                // blended `total` (already correct, per-day-summed) against a stale unitPrice.
+                const rateKey = line.rateSnapshot != null ? Number(line.rateSnapshot) : "null";
                 let key, description;
                 if (isBundled) {
                     key = `BUNDLE-${line.detourBlockId}`;
                     description = line.detourTemplateName || "Detour Service";
                 } else if (bt === "VEHICLE" || !line.blockType) {
                     const vc = line.vehicleCode || line.resourceNameSnapshot || "N/A";
-                    key = `V-${line.vehicleId || vc}`;
+                    key = `V-${line.vehicleId || vc}-${rateKey}`;
                     description = `${line.vehicleTypeName || "Vehicle"} - ${vc}`;
                 } else if (bt === "OPERATOR") {
-                    key = `OP-${line.operatorId}`;
+                    key = `OP-${line.operatorId}-${rateKey}`;
                     description = `Operator: ${line.operatorName || line.resourceNameSnapshot || "N/A"}`;
                 } else if (bt === "MATERIAL") {
                     key = `MAT-${line.materialId}`;
@@ -253,7 +266,11 @@ export async function POST(request) {
                         // least a full day" DAILY-rate protection below ends up inflating the
                         // operator's regular hours too.
                         baseRentType: bt === "VEHICLE" ? (line.baseRentType || null) : null,
-                        rateSnapshot: Number(line.rateSnapshot || 0),
+                        // Preserve a genuinely-NULL rateSnapshot as null (not 0) — the fallbackRate
+                        // lookup below only fires on `g.rateSnapshot != null ? ... : fallbackRate`,
+                        // and `0 != null` is true, so coercing NULL to 0 here would make that
+                        // fallback unreachable and silently zero the whole line's unitPrice.
+                        rateSnapshot: line.rateSnapshot != null ? Number(line.rateSnapshot) : null,
                         vehicleBaseRent: Number(line.vehicleBaseRent || 0),
                         operatorHourlyRate: Number(line.operatorHourlyRate || 0),
                         bundlePrice: line.bundlePrice != null ? Number(line.bundlePrice) : null,
@@ -277,7 +294,14 @@ export async function POST(request) {
                 // real actual-hours sums above. Falls back to this line's actual regularHours
                 // for pre-migration legacy rows where billedHours is null/undefined.
                 if (bt === "VEHICLE" || !line.blockType) {
-                    g.billedHours += (line.billedHours != null ? Number(line.billedHours) : Number(line.regularHours || 0));
+                    // Fallback covers pre-v2.12.0 legacy rows (billedHours never computed for
+                    // them): regularHours alone drops a VEHICLE holiday line's hours entirely,
+                    // since aggregateLogsIntoLines puts a holiday day's worked hours into
+                    // holidayHours and zeroes regularHours — sum all three actual-hours columns
+                    // instead so a legacy holiday day isn't billed as 0.
+                    g.billedHours += (line.billedHours != null
+                        ? Number(line.billedHours)
+                        : Number(line.regularHours || 0) + Number(line.overtimeHours || 0) + Number(line.holidayHours || 0));
                 }
                 g.quantity += Number(line.quantity || 0);
                 g.totalAmount += Number(line.calculatedAmount || 0);

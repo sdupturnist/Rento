@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { dbTenant } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
+import { ensureDailyTimeLogColumns } from "@/app/lib/daily-time-log-columns";
 
 export async function GET(request) {
     try {
@@ -9,6 +10,8 @@ export async function GET(request) {
         if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
         const hasPermission = await verifySessionPermission(session, "Reports", "View");
         if (!hasPermission) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
+
+        await ensureDailyTimeLogColumns();
 
         const { searchParams } = new URL(request.url);
         const projectIdParam = searchParams.get("projectId");
@@ -75,7 +78,7 @@ async function buildProjectReport(pid, startDate, endDate) {
     // 1. Project Overview
     const [[projectRow]] = await dbTenant(
         `
-        SELECT p.id, p.projectCode, p.name, p.location, p.lpoNumber, p.status, p.billingCycle,
+        SELECT p.id, p.projectCode, p.name, p.location, p.lpoNumber, p.status, p.billingCycle, p.fullDayHours,
                c.id as customer_id, c.companyName as customer_companyName
         FROM \`projects\` p
         LEFT JOIN \`customers\` c ON c.id = p.customerId
@@ -86,6 +89,18 @@ async function buildProjectReport(pid, startDate, endDate) {
     );
 
     if (!projectRow) return null;
+
+    // Same fullDayHours/multiplier resolution as invoices/route.js — needed below to convert a
+    // VEHICLE row's day/month-rate `rateSnapshot` into an hourly-equivalent before multiplying
+    // by workedHours, and to apply the OT/holiday premium to a riding operator's cost.
+    const [[companySettingsRow]] = await dbTenant(
+        "SELECT fullDayHours, overtimeMultiplier, holidayMultiplier FROM `company_settings` LIMIT 1"
+    );
+    const fullDayHours = projectRow.fullDayHours != null
+        ? Number(projectRow.fullDayHours)
+        : Number(companySettingsRow?.fullDayHours || 8);
+    const overtimeMultiplier = Number(companySettingsRow?.overtimeMultiplier || 1.5);
+    const holidayMultiplier = Number(companySettingsRow?.holidayMultiplier || 2.0);
 
     const project = {
         id: projectRow.id,
@@ -171,17 +186,34 @@ async function buildProjectReport(pid, startDate, endDate) {
                    SUM(dtl.holidayHours) as holidayHours,
                    SUM(dtl.workedHours) as workedHours,
                    SUM(dtl.quantity) as totalQuantity,
-                   SUM(COALESCE(dtl.workedHours,0) * COALESCE(dtl.rateSnapshot,0)) as hoursCost,
+                   -- A VEHICLE row's rateSnapshot is stored in whatever unit the vehicle's own
+                   -- baseRentAmount uses (per-day or per-month for a DAILY/MONTHLY vehicle) —
+                   -- workedHours can't be multiplied against it directly without converting to
+                   -- an hourly-equivalent first, or the cost comes out 8x-240x too high. Every
+                   -- other blockType's rateSnapshot is already an hourly rate.
+                   SUM(COALESCE(dtl.workedHours,0) * (CASE
+                       WHEN dtl.blockType = 'VEHICLE' OR dtl.blockType IS NULL THEN (CASE v.baseRentType
+                           WHEN 'DAILY' THEN COALESCE(dtl.rateSnapshot,0) / ?
+                           WHEN 'MONTHLY' THEN COALESCE(dtl.rateSnapshot,0) / 30 / ?
+                           ELSE COALESCE(dtl.rateSnapshot,0)
+                       END)
+                       ELSE COALESCE(dtl.rateSnapshot,0)
+                   END)) as hoursCost,
                    SUM(COALESCE(dtl.quantity,0) * COALESCE(dtl.rateSnapshot,0)) as qtyCost,
                    SUM(dtl.operatorRegularHours) as operatorRegularHours,
                    SUM(dtl.operatorOvertimeHours) as operatorOvertimeHours,
                    SUM(dtl.operatorHolidayHours) as operatorHolidayHours,
-                   SUM(COALESCE(dtl.workedHours,0) * COALESCE(dtl.operatorRateSnapshot,0)) as operatorHoursCost
+                   -- Riding operator's cost, with the same OT/holiday premium every other cost
+                   -- site in the app applies — a flat workedHours*rate here understated it.
+                   SUM(COALESCE(dtl.operatorRegularHours,0) * COALESCE(dtl.operatorRateSnapshot,0)
+                       + COALESCE(dtl.operatorOvertimeHours,0) * COALESCE(dtl.operatorRateSnapshot,0) * ?
+                       + COALESCE(dtl.operatorHolidayHours,0) * COALESCE(dtl.operatorRateSnapshot,0) * ?) as operatorHoursCost
             FROM \`daily_time_logs\` dtl
+            LEFT JOIN \`vehicles\` v ON v.id = dtl.vehicleId
             WHERE dtl.assignmentId IN (${placeholders}) AND dtl.assignmentBlockId IS NOT NULL ${dtlDateWhere}
             GROUP BY dtl.assignmentBlockId
         `,
-            [...assignmentIds, ...dateParams]
+            [fullDayHours, fullDayHours, overtimeMultiplier, holidayMultiplier, ...assignmentIds, ...dateParams]
         );
         for (const row of dtlBlockRows || []) {
             dtlByBlock[row.assignmentBlockId] = row;

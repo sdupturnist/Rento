@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { getTenantPool } from "@/app/lib/db";
+import { isSafeUploadUrl } from "@/app/lib/file-storage";
 
 const contactSchema = z.object({
     name: z.string().min(1),
@@ -11,7 +12,9 @@ const contactSchema = z.object({
 });
 const documentSchema = z.object({
     name: z.string().optional(),
-    url: z.string().min(1),
+    // Must be a same-origin /api/uploads/... path from our own upload endpoint — an unrestricted
+    // string here is a stored-XSS vector (e.g. a javascript: URL) once rendered in a plain <a href>.
+    url: z.string().min(1).refine(isSafeUploadUrl, "Invalid document URL"),
     expiryDate: z.string().optional().nullable(),
 });
 

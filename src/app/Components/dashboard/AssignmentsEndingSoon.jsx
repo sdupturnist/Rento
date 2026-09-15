@@ -9,6 +9,7 @@ import { CalendarX, ArrowRight, CheckCircle2 } from "lucide-react";
 import { format } from "date-fns";
 import { truncateString } from "@/app/lib/utils";
 import { AssignmentQuickViewDialog } from "@/app/Components/assignments/AssignmentQuickViewDialog";
+import { usePermissions } from "@/app/Components/auth/PermissionsProvider";
 
 function DaysRemainingBadge({ days }) {
     if (days <= 0) return <Badge className="bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400 border-0">Today</Badge>;
@@ -19,6 +20,12 @@ function DaysRemainingBadge({ days }) {
 
 export function AssignmentsEndingSoon({ data = [] }) {
     const [quickViewAssignmentId, setQuickViewAssignmentId] = useState(null);
+    const { can } = usePermissions();
+    // /api/dashboard/metrics only checks a coarse "Dashboard: View" permission, not this card's
+    // own module — matches the client-side gate ApprovedUninvoicedTimesheets.jsx already has, so
+    // a user without Assignment visibility doesn't get this card (or its quick-view popup, which
+    // surfaces attachment download links) just for having generic dashboard access.
+    if (!can("Assignment", "List View")) return null;
     return (
         <>
         <Card className="animate-slide-up-fade backdrop-blur-sm bg-white/80 dark:bg-slate-800/60 border-slate-200/60 dark:border-slate-700/50 shadow-sm w-full min-w-0 overflow-hidden" style={{ animationDelay: "200ms" }}>

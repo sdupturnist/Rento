@@ -7,6 +7,7 @@ import { logActivity } from "@/app/lib/logger";
 import { reserveSequentialCode } from "@/app/lib/sequential-code";
 import { ensureCustomerColumns } from "@/app/lib/customer-schema";
 import { revalidatePath } from "next/cache";
+import { isSafeUploadUrl } from "@/app/lib/file-storage";
 
 const contactSchema = z.object({
     name: z.string().min(1),
@@ -18,7 +19,9 @@ const contactSchema = z.object({
 });
 const documentSchema = z.object({
     name: z.string().optional(),
-    url: z.string().min(1),
+    // Must be a same-origin /api/uploads/... path from our own upload endpoint — an unrestricted
+    // string here is a stored-XSS vector (e.g. a javascript: URL) once rendered in a plain <a href>.
+    url: z.string().min(1).refine(isSafeUploadUrl, "Invalid document URL"),
     expiryDate: z.string().optional().nullable(),
 });
 const createCustomerSchema = z.object({

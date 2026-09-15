@@ -72,3 +72,16 @@ export function buildUploadUrl(scope, folder = "", fileName = "") {
     return `/api/uploads/${parts.join("/")}`;
 }
 
+/**
+ * Every legitimate attachment/document URL in this app comes from buildUploadUrl() above —
+ * always a relative `/api/uploads/...` path, regardless of STORAGE_DRIVER (local vs S3 is an
+ * implementation detail of how that route serves the file, not something reflected in the URL
+ * shape). Entity attachment fields (assignments, vehicles, operators, clients) accept a
+ * client-supplied `url` string with no other check, which is otherwise a stored-XSS vector: a
+ * `javascript:`/`data:` URL rendered later in a plain `<a href>` executes in whoever's browser
+ * clicks it. Use as a zod `.refine()` on any attachment/document url field.
+ */
+export function isSafeUploadUrl(url) {
+    return typeof url === "string" && /^\/api\/uploads\//.test(url);
+}
+

@@ -221,9 +221,7 @@ export function TimesheetTable({ data, total, page, pageSize, filterParams = {} 
                         </TableCell>
                     </TableRow>) : (data.map((item) => (<TableRow key={item.id}>
                         <TableCell className="font-medium">
-                            <Link href={`/timesheets/${item.id}`} className="hover:underline">
-                                {item.timesheetCode}
-                            </Link>
+                            <span>{item.timesheetCode}</span>
                         </TableCell>
                         <TableCell title={item.customer?.companyName ?? "Internal"}>
                             {item.isInternal

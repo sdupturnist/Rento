@@ -7,6 +7,7 @@ import * as z from "zod";
 import { checkEntityUsage, buildUsageError } from "@/app/lib/entity-usage";
 import { revalidatePath } from "next/cache";
 import { deleteFilesByUrl } from "@/app/lib/storage";
+import { isSafeUploadUrl } from "@/app/lib/file-storage";
 
 const operatorSchema = z.object({
     name: z.string().min(1),
@@ -27,7 +28,9 @@ const operatorSchema = z.object({
         id: z.number().optional(),
         documentTypeId: z.number(),
         name: z.string().optional().nullable(),
-        url: z.string(),
+        // Must be a same-origin /api/uploads/... path from our own upload endpoint — an
+        // unrestricted string here is a stored-XSS vector once rendered in a plain <a href>.
+        url: z.string().refine(isSafeUploadUrl, "Invalid document URL"),
         expiryDate: z.string().optional().nullable(),
     })).optional(),
 });

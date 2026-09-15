@@ -12,7 +12,7 @@ export async function GET(request) {
 
         const { searchParams } = new URL(request.url);
         const page = parseInt(searchParams.get("page") || "1") || 1;
-        const perPage = parseInt(searchParams.get("perPage") || "50") || 50;
+        const perPage = Math.min(Math.max(parseInt(searchParams.get("perPage") || "50") || 50, 1), 100);
         const dateFrom = searchParams.get("dateFrom");
         const dateTo = searchParams.get("dateTo");
         const customerId = searchParams.get("customerId");

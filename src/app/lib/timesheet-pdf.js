@@ -227,6 +227,13 @@ function applyViewMode(lines, mode) {
             const entry = detourGroups.get(key);
             entry._dates.push(line.date);
             entry.calculatedAmount += Number(line.calculatedAmount || 0);
+            // billedHours only ever lives on the VEHICLE line (every other blockType stores
+            // null) — accumulate it before the duplicate-hours skip below, which exists to
+            // avoid double-counting regular/OT/holiday hours between a paired VEHICLE+OPERATOR
+            // combo, not to drop the VEHICLE line's own billed-hours figure. Skipping it here
+            // used to zero out billedHours for every detour group, which then rendered a bogus
+            // "(bill 0.0)" next to real hours whenever a detour had a divergent VEHICLE line.
+            entry.billedHours += (line.billedHours != null ? Number(line.billedHours) : 0);
             const isDuplicateVehicleHours = line.blockType === "VEHICLE"
                 && pairedVehicleDaysInDetours.has(`${new Date(line.date).getTime()}-${line.vehicleId}`);
             if (isDuplicateVehicleHours) continue;
@@ -234,7 +241,6 @@ function applyViewMode(lines, mode) {
             entry.overtimeHours += Number(line.overtimeHours || 0);
             entry.holidayHours += Number(line.holidayHours || 0);
             entry.totalHours += Number(line.totalHours || 0);
-            entry.billedHours += (line.billedHours != null ? Number(line.billedHours) : 0);
             entry.quantity += Number(line.quantity || 0);
         }
         const detourRows = Array.from(detourGroups.values()).map((entry) => {

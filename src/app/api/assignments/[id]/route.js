@@ -9,11 +9,14 @@ import { isValidShiftDuration, isValidShiftTimeString } from "@/app/lib/shift-ut
 import { isOperatorLive, normalizeOperatorId } from "@/app/lib/availability";
 import { ensureAssignmentBlockShiftColumns } from "@/app/lib/assignment-block-columns";
 import { deleteFilesByUrl } from "@/app/lib/storage";
+import { isSafeUploadUrl } from "@/app/lib/file-storage";
 
 const attachmentSchema = z.object({
     id: z.coerce.number().optional(),
     name: z.string().min(1),
-    url: z.string().min(1),
+    // Must be a same-origin /api/uploads/... path from our own upload endpoint — an unrestricted
+    // string here is a stored-XSS vector (e.g. a javascript: URL) once rendered in a plain <a href>.
+    url: z.string().min(1).refine(isSafeUploadUrl, "Invalid attachment URL"),
     remarks: z.string().optional().nullable(),
 });
 

@@ -99,7 +99,7 @@ export async function GET(request) {
         const [rawRows] = await dbTenant(
             `
             SELECT dtl.assignmentId, dtl.date, dtl.blockType, dtl.workedHours, dtl.detourBlockId,
-                   dtl.isTimedShift, dtl.shiftStartAt,
+                   dtl.isTimedShift, dtl.shiftStartAt, dtl.isHoliday, dtl.operatorIsHoliday,
                    a.assignmentCode, a.isInternal, a.status as assignmentStatus, a.billingCycle,
                    p.id as projectId, p.projectCode, p.name as projectName,
                    p.fullDayHours as projFullDayHours, p.overtimeStartsAfter as projOvertimeStartsAfter,
@@ -126,15 +126,27 @@ export async function GET(request) {
         // since changed the weekend/OT settings — day-of-week itself never changes, only which
         // bucket (regular/OT/holiday) a weekend day's hours land in.
         const toDateKey = (d) => format(new Date(d), "yyyy-MM-dd");
-        const computeHourSplit = (workedHours, dateValue, projFullDayHours, projOvertimeStartsAfter) => {
+        const computeHourSplit = (workedHours, dateValue, projFullDayHours, projOvertimeStartsAfter, isHolidayFlag) => {
+            // Same resolveDayHourLimits() order every write path uses: a project's own
+            // overtimeStartsAfter wins, else its fullDayHours, else the global setting — this
+            // report previously stopped at the global overtimeStartsAfter and never considered
+            // fullDayHours at all, drifting from every write path whenever a project set
+            // fullDayHours without also setting an explicit overtimeStartsAfter override.
             let otLimit = globalOvertimeStartsAfter;
             if (projOvertimeStartsAfter !== null && projOvertimeStartsAfter !== undefined) otLimit = Number(projOvertimeStartsAfter);
             else if (projFullDayHours !== null && projFullDayHours !== undefined) otLimit = Number(projFullDayHours);
 
             const dayName = format(new Date(dateValue), "EEEE");
             const isWeekend = weekendDays.includes(dayName);
+            // A manually-flagged holiday (dtl.isHoliday / operatorIsHoliday) is a fact about that
+            // specific day, not a policy setting — unlike weekend classification, which this
+            // report intentionally re-derives from the CURRENT weekendTreatedAs setting, a real
+            // holiday always routes to holidayHours regardless of what day of the week it falls
+            // on or what the weekend setting currently says.
+            const isHoliday = !!isHolidayFlag;
+            const effectiveWeekendTreatedAs = isHoliday ? "HOLIDAY" : weekendTreatedAs;
 
-            const { regularHours, overtimeHours, holidayHours } = splitOperatorHours(workedHours, { isWeekend, weekendTreatedAs, otLimit });
+            const { regularHours, overtimeHours, holidayHours } = splitOperatorHours(workedHours, { isWeekend: isHoliday || isWeekend, weekendTreatedAs: effectiveWeekendTreatedAs, otLimit });
             return { regularHours, overtimeHours, holidayHours, isWeekend };
         };
 
@@ -145,7 +157,12 @@ export async function GET(request) {
 
         const computedRows = (rawRows || []).map((r) => {
             const workedHours = parseFloat(r.workedHours || 0);
-            const split = computeHourSplit(workedHours, r.date, r.projFullDayHours, r.projOvertimeStartsAfter);
+            // A VEHICLE row's own isHoliday always describes the vehicle (never holiday, by
+            // design — vehicles have no overtime/holiday concept), so the riding operator's
+            // real holiday flag lives in operatorIsHoliday instead; every other blockType uses
+            // its own isHoliday directly.
+            const rowIsHoliday = r.blockType === "VEHICLE" ? r.operatorIsHoliday : r.isHoliday;
+            const split = computeHourSplit(workedHours, r.date, r.projFullDayHours, r.projOvertimeStartsAfter, rowIsHoliday);
             return { ...r, workedHours, ...split };
         });
 

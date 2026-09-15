@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { dbTenant } from "@/app/lib/db";
 import { z } from "zod";
-import { getSession, verifySession } from "@/app/lib/auth";
+import { verifySession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { differenceInDays, max, min, format } from "date-fns";
+import { ensureTimesheetLineColumns } from "@/app/lib/timesheet-line-columns";
 
 function cleanDescription(desc) {
     if (!desc) return "";
@@ -28,6 +29,8 @@ export async function GET(request) {
         if (!timesheetId) {
             return NextResponse.json({ error: "timesheetId is required" }, { status: 400 });
         }
+
+        await ensureTimesheetLineColumns();
 
         // Fetch Timesheet
         const [timesheetRows] = await dbTenant(`
@@ -92,16 +95,21 @@ export async function GET(request) {
             const bt = line.blockType || "VEHICLE";
             const isBundled = line.detourBlockId && line.bundleBilling;
 
+            // A group's unitPrice/baseRentType are only ever taken from the FIRST line seen for
+            // that key (below) — folding rateSnapshot into VEHICLE/OPERATOR keys means a
+            // mid-period rate change starts a new group instead of silently averaging a blended
+            // `total` (already correct, per-day-summed) against a stale unitPrice.
+            const rateKey = line.rateSnapshot != null ? Number(line.rateSnapshot) : "null";
             let key, description;
             if (isBundled) {
                 key = `BUNDLE-${line.detourBlockId}`;
                 description = line.detourTemplateName || "Detour Service";
             } else if (bt === "VEHICLE" || !line.blockType) {
                 const vc = line.vehicleCode || line.resourceNameSnapshot || "N/A";
-                key = `V-${line.vehicleId || vc}`;
+                key = `V-${line.vehicleId || vc}-${rateKey}`;
                 description = `${line.vehicleTypeName || "Vehicle"} - ${vc}`;
             } else if (bt === "OPERATOR") {
-                key = `OP-${line.operatorId}`;
+                key = `OP-${line.operatorId}-${rateKey}`;
                 description = `Operator: ${line.operatorName || line.resourceNameSnapshot || "N/A"}`;
             } else if (bt === "MATERIAL") {
                 key = `MAT-${line.materialId}`;
@@ -126,7 +134,11 @@ export async function GET(request) {
                     // least a full day" DAILY-rate protection below ends up inflating the
                     // operator's regular hours too.
                     baseRentType: bt === "VEHICLE" ? (line.baseRentType || null) : null,
-                    rateSnapshot: Number(line.rateSnapshot || 0),
+                    // Preserve a genuinely-NULL rateSnapshot as null (not 0) — the fallbackRate
+                    // lookup below only fires on `g.rateSnapshot != null ? ... : fallbackRate`,
+                    // and `0 != null` is true, so coercing NULL to 0 here would make that
+                    // fallback unreachable and silently zero the whole line's unitPrice.
+                    rateSnapshot: line.rateSnapshot != null ? Number(line.rateSnapshot) : null,
                     vehicleBaseRent: Number(line.vehicleBaseRent || 0),
                     operatorHourlyRate: Number(line.operatorHourlyRate || 0),
                     bundlePrice: line.bundlePrice != null ? Number(line.bundlePrice) : null,
@@ -151,7 +163,14 @@ export async function GET(request) {
             // pre-migration legacy rows where billedHours is null/undefined, rather than
             // silently contributing 0.
             if (bt === "VEHICLE" || !line.blockType) {
-                g.billedHours += (line.billedHours != null ? Number(line.billedHours) : Number(line.regularHours || 0));
+                // Fallback covers pre-v2.12.0 legacy rows (billedHours never computed for
+                // them): regularHours alone drops a VEHICLE holiday line's hours entirely,
+                // since aggregateLogsIntoLines puts a holiday day's worked hours into
+                // holidayHours and zeroes regularHours — sum all three actual-hours columns
+                // instead so a legacy holiday day isn't billed as 0.
+                g.billedHours += (line.billedHours != null
+                    ? Number(line.billedHours)
+                    : Number(line.regularHours || 0) + Number(line.overtimeHours || 0) + Number(line.holidayHours || 0));
             }
             g.quantity += Number(line.quantity || 0);
             g.totalAmount += Number(line.calculatedAmount || 0);
@@ -312,7 +331,10 @@ const previewSchema = z.object({
 
 
 export async function POST(request) {
-    const session = await getSession();
+    // Matches the GET handler above (verifySession, not getSession) — verifySessionPermission
+    // gates both anyway, but a plain getSession() also accepts a session with no `role` set,
+    // which the sibling GET handler doesn't.
+    const session = await verifySession();
     const canView = session ? await verifySessionPermission(session, "Invoices", "View") : false;
     const canEdit = session ? await verifySessionPermission(session, "Invoices", "Edit") : false;
     if (!session || (!canView && !canEdit)) {
@@ -408,6 +430,7 @@ export async function POST(request) {
                         const total = days * price;
                         items.push({
                             description: cleanDescription(block.detourTemplateName || "Detour Service"),
+                            blockType: "BUNDLE",
                             quantity: 1,
                             days: days,
                             unitPrice: parseFloat(price.toFixed(2)),
@@ -430,8 +453,12 @@ export async function POST(request) {
 
                 if (bt === "VEHICLE") {
                     const rentAmount = Number(block.baseRentAmount || 0);
-                    const unitPrice = block.billingCycle === "DAILY" ? rentAmount / fullDayHours 
-                                   : (block.billingCycle === "MONTHLY" ? rentAmount / 30 / fullDayHours : rentAmount);
+                    // baseRentType (the unit vehicles.baseRentAmount is stored in) decides the
+                    // hourly-equivalent conversion — NOT block.billingCycle, which describes how
+                    // this assignment's time logs are cycled and is a different concept that can
+                    // legitimately disagree with the vehicle's own rate unit.
+                    const unitPrice = block.baseRentType === "DAILY" ? rentAmount / fullDayHours
+                                   : (block.baseRentType === "MONTHLY" ? rentAmount / 30 / fullDayHours : rentAmount);
                     const regularHours = days * fullDayHours;
                     const overtimeHours = days * (block.plannedOvertimeHours || 0);
                     const qty = regularHours + overtimeHours;
@@ -440,6 +467,8 @@ export async function POST(request) {
 
                     items.push({
                         description: vehicleDesc,
+                        blockType: "VEHICLE",
+                        vehicleId: block.vehicleId || null,
                         quantity: parseFloat(qty.toFixed(2)),
                         days: days,
                         unitPrice: parseFloat(unitPrice.toFixed(2)),
@@ -463,6 +492,8 @@ export async function POST(request) {
 
                         items.push({
                             description: opDesc,
+                            blockType: "OPERATOR",
+                            vehicleId: block.vehicleId || null,
                             quantity: parseFloat(opQty.toFixed(2)),
                             days: days,
                             unitPrice: parseFloat(opRate.toFixed(2)),
@@ -486,6 +517,7 @@ export async function POST(request) {
 
                     items.push({
                         description: opDesc,
+                        blockType: "OPERATOR",
                         quantity: parseFloat(opQty.toFixed(2)),
                         days: days,
                         unitPrice: parseFloat(opRate.toFixed(2)),
@@ -504,6 +536,7 @@ export async function POST(request) {
                     const total = qty * days * unitPrice;
                     items.push({
                         description: cleanDescription(`Material: ${block.materialName || "N/A"}`),
+                        blockType: "MATERIAL",
                         quantity: qty,
                         days: days,
                         unitPrice: parseFloat(unitPrice.toFixed(2)),
@@ -522,6 +555,7 @@ export async function POST(request) {
                     const total = qty * days * unitPrice;
                     items.push({
                         description: cleanDescription(`Labour: ${block.labourTypeName || "N/A"}`),
+                        blockType: "LABOUR",
                         quantity: qty,
                         days: days,
                         unitPrice: parseFloat(unitPrice.toFixed(2)),

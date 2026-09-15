@@ -164,17 +164,21 @@ export async function PATCH(request, props) {
     if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
     try {
-        await ensureTimesheetColumns();
         const id = parseInt(params.id);
         const body = await request.json();
         const { status, action, approvalNote, approvedAt, notes, viewMode, includeVehicleDetailsInPdf, includeOperatorInPdf, includeShiftTimeInPdf, includeBilledHoursInPdf, isSignedTimesheet, signatureDate, attachmentPath, attachmentName } = body;
 
+        // permissionAction depends on `action` from the body, so the body must be parsed first —
+        // but the lazy column migration below doesn't, and runs unconditionally regardless of
+        // whether this request is even authorized, so it's deferred until after this check.
         let permissionAction = "Edit";
         if (action === "approve" || action === "unapprove") {
             permissionAction = "Approve";
         }
         const canPerform = await verifySessionPermission(session, "Timesheet", permissionAction);
         if (!canPerform) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+        await ensureTimesheetColumns();
 
         const [rows] = await dbTenant("SELECT status, approvedAt, attachmentPath FROM `timesheets` WHERE id = ?", [id]);
         if (!rows?.[0]) return NextResponse.json({ error: "Timesheet not found" }, { status: 404 });
