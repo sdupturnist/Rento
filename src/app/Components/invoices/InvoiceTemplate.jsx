@@ -78,8 +78,8 @@ export function InvoiceTemplate({ invoice, settings, companySettings, branding }
                 <p className="text-sm text-gray-600">
                     Period: {format(new Date(invoice.periodStart), "dd MMM yyyy")} - {format(new Date(invoice.periodEnd), "dd MMM yyyy")}
                 </p>
-                {settings.showTimesheetReference && invoice.timesheet && (<p className="text-sm text-gray-600 mt-1">
-                    Timesheet: {invoice.timesheet.timesheetCode}
+                {settings.showTimesheetReference && (invoice.timesheets?.length > 0 || invoice.timesheet) && (<p className="text-sm text-gray-600 mt-1">
+                    Timesheet{(invoice.timesheets?.length || 0) > 1 ? "s" : ""}: {(invoice.timesheets?.length > 0 ? invoice.timesheets : [invoice.timesheet]).map(t => t.timesheetCode).join(", ")}
                 </p>)}
             </div>
         </div>

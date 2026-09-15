@@ -3,7 +3,7 @@ import { dbTenant } from "@/app/lib/db";
 import { z } from "zod";
 import { verifySession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
-import { differenceInDays, max, min, format } from "date-fns";
+import { differenceInDays, max, min } from "date-fns";
 import { ensureTimesheetLineColumns } from "@/app/lib/timesheet-line-columns";
 
 function cleanDescription(desc) {
@@ -25,17 +25,24 @@ export async function GET(request) {
 
     try {
         const { searchParams } = new URL(request.url);
-        const timesheetId = searchParams.get("timesheetId");
-        if (!timesheetId) {
-            return NextResponse.json({ error: "timesheetId is required" }, { status: 400 });
+        // Accepts either `timesheetIds` (comma-separated, multi-timesheet invoice) or the
+        // legacy singular `timesheetId` — both funnel into the same `ids` array below.
+        const timesheetIdsParam = searchParams.get("timesheetIds");
+        const timesheetIdParam = searchParams.get("timesheetId");
+        const ids = timesheetIdsParam
+            ? [...new Set(timesheetIdsParam.split(",").map((s) => Number(s.trim())).filter((n) => !Number.isNaN(n)))]
+            : (timesheetIdParam ? [Number(timesheetIdParam)] : []);
+        if (ids.length === 0) {
+            return NextResponse.json({ error: "At least one timesheetId is required" }, { status: 400 });
         }
 
         await ensureTimesheetLineColumns();
 
-        // Fetch Timesheet
+        // Fetch every selected timesheet
+        const placeholders = ids.map(() => "?").join(",");
         const [timesheetRows] = await dbTenant(`
-            SELECT t.*, 
-                   c.companyName as customer_companyName, 
+            SELECT t.*,
+                   c.companyName as customer_companyName,
                    c.email as customer_email,
                    c.address as customer_address,
                    c.phone as customer_phone,
@@ -49,33 +56,15 @@ export async function GET(request) {
             FROM \`timesheets\` t
             LEFT JOIN \`customers\` c ON t.customerId = c.id
             LEFT JOIN \`projects\` p ON p.id = t.projectId
-            WHERE t.id = ?
-        `, [timesheetId]);
-        const timesheet = timesheetRows[0];
+            WHERE t.id IN (${placeholders})
+        `, ids);
 
-        if (!timesheet) {
-            return NextResponse.json({ error: "Timesheet not found" }, { status: 404 });
+        if (timesheetRows.length !== ids.length) {
+            return NextResponse.json({ error: "One or more timesheets were not found" }, { status: 404 });
         }
-
-        // Fetch Timesheet Lines
-        const [lines] = await dbTenant(`
-            SELECT l.*,
-                   v.vehicleCode, vt.name as vehicleTypeName, v.baseRentType, v.baseRentAmount as vehicleBaseRent,
-                   o.name as operatorName, o.operatorCode, o.hourlyRate as operatorHourlyRate,
-                   mat.name as materialName,
-                   lab.labourType as labourTypeName,
-                   ab.bundleBilling, ab.bundlePrice, dst.name as detourTemplateName, dst.bundleCostPerDay
-            FROM \`timesheet_lines\` l
-            LEFT JOIN \`vehicles\` v ON l.vehicleId = v.id
-            LEFT JOIN \`vehicle_types\` vt ON v.typeId = vt.id
-            LEFT JOIN \`operators\` o ON l.operatorId = o.id
-            LEFT JOIN \`materials\` mat ON mat.id = l.materialId
-            LEFT JOIN \`labours\` lab ON lab.id = l.labourTypeId
-            LEFT JOIN \`assignment_blocks\` ab ON ab.id = l.detourBlockId
-            LEFT JOIN \`detour_service_templates\` dst ON dst.id = ab.detourTemplateId
-            WHERE l.timesheetId = ?
-            ORDER BY l.date ASC
-        `, [timesheetId]);
+        const byId = new Map(timesheetRows.map((t) => [t.id, t]));
+        const timesheets = ids.map((id) => byId.get(id));
+        const timesheet = timesheets[0]; // primary — LPO/multiplier settings carry over from this one
 
         // Fetch Company Settings
         const [settingsRows] = await dbTenant("SELECT enableVat, vatPercentage, fullDayHours FROM `company_settings` LIMIT 1");
@@ -84,215 +73,11 @@ export async function GET(request) {
         if (timesheet.project_fullDayHours !== null && timesheet.project_fullDayHours !== undefined) {
             fullDayHours = Number(timesheet.project_fullDayHours);
         }
-
-        const items = [];
-        let totalInvoiceAmount = 0;
-        const groups = {};
         const overtimeMultiplier = Number(timesheet.overtimeMultiplier || 1.5);
         const holidayMultiplier = Number(timesheet.holidayMultiplier || 2.0);
 
-        for (const line of lines) {
-            const bt = line.blockType || "VEHICLE";
-            const isBundled = line.detourBlockId && line.bundleBilling;
-
-            // A group's unitPrice/baseRentType are only ever taken from the FIRST line seen for
-            // that key (below) — folding rateSnapshot into VEHICLE/OPERATOR keys means a
-            // mid-period rate change starts a new group instead of silently averaging a blended
-            // `total` (already correct, per-day-summed) against a stale unitPrice.
-            const rateKey = line.rateSnapshot != null ? Number(line.rateSnapshot) : "null";
-            let key, description;
-            if (isBundled) {
-                key = `BUNDLE-${line.detourBlockId}`;
-                description = line.detourTemplateName || "Detour Service";
-            } else if (bt === "VEHICLE" || !line.blockType) {
-                const vc = line.vehicleCode || line.resourceNameSnapshot || "N/A";
-                key = `V-${line.vehicleId || vc}-${rateKey}`;
-                description = `${line.vehicleTypeName || "Vehicle"} - ${vc}`;
-            } else if (bt === "OPERATOR") {
-                key = `OP-${line.operatorId}-${rateKey}`;
-                description = `Operator: ${line.operatorName || line.resourceNameSnapshot || "N/A"}`;
-            } else if (bt === "MATERIAL") {
-                key = `MAT-${line.materialId}`;
-                description = `Material: ${line.materialName || line.resourceNameSnapshot || "N/A"}`;
-            } else if (bt === "LABOUR") {
-                key = `LAB-${line.labourTypeId}`;
-                description = `Labour: ${line.labourTypeName || line.resourceNameSnapshot || "N/A"}`;
-            } else {
-                key = `OTHER-${line.id}`;
-                description = line.resourceNameSnapshot || "Unknown";
-            }
-
-            if (!groups[key]) {
-                groups[key] = {
-                    description,
-                    blockType: isBundled ? "BUNDLE" : bt,
-                    vehicleId: (bt === "VEHICLE" || bt === "OPERATOR") ? (line.vehicleId || null) : null,
-                    detourBlockId: (!isBundled && line.detourBlockId) ? line.detourBlockId : null,
-                    // baseRentType only means anything for VEHICLE dry-rent billing. An
-                    // OPERATOR line's join still carries the paired vehicle's baseRentType
-                    // (they share vehicleId) — don't let that leak in, or the "bill at
-                    // least a full day" DAILY-rate protection below ends up inflating the
-                    // operator's regular hours too.
-                    baseRentType: bt === "VEHICLE" ? (line.baseRentType || null) : null,
-                    // Preserve a genuinely-NULL rateSnapshot as null (not 0) — the fallbackRate
-                    // lookup below only fires on `g.rateSnapshot != null ? ... : fallbackRate`,
-                    // and `0 != null` is true, so coercing NULL to 0 here would make that
-                    // fallback unreachable and silently zero the whole line's unitPrice.
-                    rateSnapshot: line.rateSnapshot != null ? Number(line.rateSnapshot) : null,
-                    vehicleBaseRent: Number(line.vehicleBaseRent || 0),
-                    operatorHourlyRate: Number(line.operatorHourlyRate || 0),
-                    bundlePrice: line.bundlePrice != null ? Number(line.bundlePrice) : null,
-                    bundleCostPerDay: Number(line.bundleCostPerDay || 0),
-                    regularHours: 0, overtimeHours: 0, holidayHours: 0, billedHours: 0,
-                    quantity: 0,
-                    totalAmount: 0,
-                    dates: new Set(),
-                };
-            } else {
-                if (bt === "VEHICLE" && line.baseRentType === "DAILY") {
-                    groups[key].baseRentType = "DAILY";
-                }
-            }
-
-            const g = groups[key];
-            g.regularHours += Number(line.regularHours || 0);
-            g.overtimeHours += Number(line.overtimeHours || 0);
-            g.holidayHours += Number(line.holidayHours || 0);
-            // VEHICLE-only: the day-rate-floored hours actually billed for, alongside the
-            // real actual-hours sums above. Falls back to this line's actual regularHours for
-            // pre-migration legacy rows where billedHours is null/undefined, rather than
-            // silently contributing 0.
-            if (bt === "VEHICLE" || !line.blockType) {
-                // Fallback covers pre-v2.12.0 legacy rows (billedHours never computed for
-                // them): regularHours alone drops a VEHICLE holiday line's hours entirely,
-                // since aggregateLogsIntoLines puts a holiday day's worked hours into
-                // holidayHours and zeroes regularHours — sum all three actual-hours columns
-                // instead so a legacy holiday day isn't billed as 0.
-                g.billedHours += (line.billedHours != null
-                    ? Number(line.billedHours)
-                    : Number(line.regularHours || 0) + Number(line.overtimeHours || 0) + Number(line.holidayHours || 0));
-            }
-            g.quantity += Number(line.quantity || 0);
-            g.totalAmount += Number(line.calculatedAmount || 0);
-
-            const dVal = new Date(line.date);
-            const dateStr = !isNaN(dVal.getTime())
-                ? `${dVal.getFullYear()}-${String(dVal.getMonth() + 1).padStart(2, '0')}-${String(dVal.getDate()).padStart(2, '0')}`
-                : "";
-            if (dateStr) {
-                g.dates.add(dateStr);
-            }
-        }
-
-        for (const key in groups) {
-            const g = groups[key];
-            const bt = g.blockType;
-            const daysCount = g.dates.size;
-
-            const fallbackRate = bt === "VEHICLE" ? g.vehicleBaseRent : (bt === "OPERATOR" ? g.operatorHourlyRate : 0);
-            const basePrice = g.rateSnapshot != null ? Number(g.rateSnapshot) : fallbackRate;
-            const desc = cleanDescription(g.description);
-
-            if (bt === "BUNDLE") {
-                const days = daysCount > 0 ? daysCount : 1;
-                const price = g.bundlePrice !== null ? g.bundlePrice : g.bundleCostPerDay;
-                const total = days * price;
-                items.push({
-                    description: desc,
-                    blockType: bt, vehicleId: g.vehicleId, detourBlockId: g.detourBlockId,
-                    quantity: 1,
-                    days: days,
-                    unitPrice: parseFloat(price.toFixed(4)),
-                    total: parseFloat(total.toFixed(4)),
-                    regularHours: 0,
-                    overtimeHours: 0,
-                    holidayHours: 0,
-                });
-                totalInvoiceAmount += total;
-            } else if (bt === "MATERIAL" || bt === "LABOUR") {
-                const days = daysCount > 0 ? daysCount : 1;
-                const qty = days > 0 ? g.quantity / days : g.quantity || 1;
-                const price = basePrice;
-                const total = qty * days * price;
-                items.push({
-                    description: desc,
-                    blockType: bt, vehicleId: g.vehicleId, detourBlockId: g.detourBlockId,
-                    quantity: parseFloat(qty.toFixed(4)),
-                    days: days,
-                    unitPrice: parseFloat(price.toFixed(4)),
-                    total: parseFloat(total.toFixed(4)),
-                    regularHours: 0,
-                    overtimeHours: 0,
-                    holidayHours: 0,
-                });
-                totalInvoiceAmount += total;
-            } else if (bt === "VEHICLE") {
-                const days = daysCount > 0 ? daysCount : 1;
-                const unitPrice = g.baseRentType === "DAILY" ? basePrice / fullDayHours
-                               : (g.baseRentType === "MONTHLY" ? basePrice / 30 / fullDayHours : basePrice);
-                const qty = g.regularHours + g.overtimeHours + g.holidayHours;
-                // Use g.totalAmount (sum of each day's own calculatedAmount, already computed
-                // per-day by aggregateLogsIntoLines) rather than a whole-group regularHours
-                // floor, which silently drops overage on uneven-hours days. See invoices/route.js
-                // for the matching fix and full explanation.
-                const total = g.totalAmount;
-
-                items.push({
-                    description: desc,
-                    blockType: bt, vehicleId: g.vehicleId, detourBlockId: g.detourBlockId,
-                    quantity: parseFloat(qty.toFixed(4)),
-                    days: days,
-                    unitPrice: parseFloat(unitPrice.toFixed(4)),
-                    total: parseFloat(total.toFixed(4)),
-                    regularHours: g.regularHours,
-                    overtimeHours: g.overtimeHours,
-                    holidayHours: g.holidayHours,
-                    billedHours: parseFloat(g.billedHours.toFixed(4)),
-                });
-                totalInvoiceAmount += total;
-            } else if (bt === "OPERATOR") {
-                const days = daysCount > 0 ? daysCount : 1;
-                const unitPrice = basePrice;
-                const regularHours = g.baseRentType === "DAILY" ? Math.max(g.regularHours, days * fullDayHours) : g.regularHours;
-                const qty = regularHours + g.overtimeHours + g.holidayHours;
-
-                const regTotal = regularHours * unitPrice;
-                const otPrice = unitPrice * overtimeMultiplier;
-                const otTotal = g.overtimeHours * otPrice;
-                const holPrice = unitPrice * holidayMultiplier;
-                const holTotal = g.holidayHours * holPrice;
-                const total = regTotal + otTotal + holTotal;
-
-                items.push({
-                    description: desc,
-                    blockType: bt, vehicleId: g.vehicleId, detourBlockId: g.detourBlockId,
-                    quantity: parseFloat(qty.toFixed(4)),
-                    days: days,
-                    unitPrice: parseFloat(unitPrice.toFixed(4)),
-                    total: parseFloat(total.toFixed(4)),
-                    regularHours: regularHours,
-                    overtimeHours: g.overtimeHours,
-                    holidayHours: g.holidayHours,
-                });
-                totalInvoiceAmount += total;
-            } else {
-                // Fallback
-                const qty = g.quantity || 1;
-                const days = daysCount > 0 ? daysCount : 1;
-                items.push({
-                    description: desc,
-                    blockType: bt, vehicleId: g.vehicleId, detourBlockId: g.detourBlockId,
-                    quantity: parseFloat(qty.toFixed(4)),
-                    days: days,
-                    unitPrice: parseFloat((g.totalAmount / qty).toFixed(4)),
-                    total: g.totalAmount,
-                    regularHours: g.regularHours,
-                    overtimeHours: g.overtimeHours,
-                    holidayHours: g.holidayHours,
-                });
-                totalInvoiceAmount += g.totalAmount;
-            }
-        }
+        const { fetchAndAggregateTimesheetLines } = await import("@/app/lib/invoice-helpers");
+        const { invoiceItemsData: items, totalInvoiceAmount } = await fetchAndAggregateTimesheetLines(ids, { fullDayHours, overtimeMultiplier, holidayMultiplier });
 
         const useVat = !!companySettings?.enableVat;
         const vatPercentage = useVat ? (Number(companySettings?.vatPercentage) || 0) : 0;
@@ -315,12 +100,18 @@ export async function GET(request) {
             lpoNumber,
             lpoAttachmentPath,
             lpoAttachmentName,
+            // Every selected timesheet's own code+period, for InvoiceForm.jsx to show and for
+            // the PDF to list — plus the combined period across all of them.
+            timesheets: timesheets.map((t) => ({ id: t.id, timesheetCode: t.timesheetCode, periodStart: t.periodStart, periodEnd: t.periodEnd })),
+            periodStart: timesheets.reduce((min, t) => (new Date(t.periodStart) < new Date(min) ? t.periodStart : min), timesheet.periodStart),
+            periodEnd: timesheets.reduce((max, t) => (new Date(t.periodEnd) > new Date(max) ? t.periodEnd : max), timesheet.periodEnd),
         });
     } catch (error) {
         console.error("Failed to generate preview from timesheet:", error);
         return NextResponse.json({ error: "Failed to generate preview from timesheet" }, { status: 500 });
     }
 }
+
 
 const previewSchema = z.object({
     customerId: z.coerce.number(),

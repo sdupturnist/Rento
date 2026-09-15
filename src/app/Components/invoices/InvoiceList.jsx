@@ -151,12 +151,17 @@ export function InvoiceList() {
                                             <span className="font-medium text-slate-800 dark:text-slate-200">{invoice.project.name}</span>
                                         </div>
                                     )}
-                                    {invoice.timesheet && (
+                                    {(invoice.timesheets?.length > 0 || invoice.timesheet) && (
                                         <div>
-                                            <span className="text-muted-foreground">Timesheet:</span>{" "}
-                                            <button type="button" onClick={() => setQuickViewTimesheetId(invoice.timesheet.id)} className="text-blue-600 hover:underline font-medium">
-                                                {invoice.timesheet.timesheetCode}
-                                            </button>
+                                            <span className="text-muted-foreground">Timesheet{(invoice.timesheets?.length || 0) > 1 ? "s" : ""}:</span>{" "}
+                                            {(invoice.timesheets?.length > 0 ? invoice.timesheets : [invoice.timesheet]).map((ts, i, arr) => (
+                                                <span key={ts.id}>
+                                                    <button type="button" onClick={() => setQuickViewTimesheetId(ts.id)} className="text-blue-600 hover:underline font-medium">
+                                                        {ts.timesheetCode}
+                                                    </button>
+                                                    {i < arr.length - 1 ? ", " : ""}
+                                                </span>
+                                            ))}
                                         </div>
                                     )}
                                     <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1">
@@ -251,10 +256,17 @@ export function InvoiceList() {
                                         <TableCell>{format(new Date(invoice.date), "MMM d, yyyy")}</TableCell>
                                         <TableCell title={invoice.customer?.companyName}>{truncateString(invoice.customer?.companyName, 20) || "—"}</TableCell>
                                         <TableCell title={invoice.project?.name}>{truncateString(invoice.project?.name, 20) || "-"}</TableCell>
-                                        <TableCell>
-                                            {invoice.timesheet ? (<button type="button" onClick={() => setQuickViewTimesheetId(invoice.timesheet.id)} className="text-blue-600 hover:underline">
-                                                    {invoice.timesheet.timesheetCode}
-                                                </button>) : "-"}
+                                        <TableCell title={(invoice.timesheets?.length > 0 ? invoice.timesheets : [invoice.timesheet].filter(Boolean)).map(t => t.timesheetCode).join(", ")}>
+                                            {(invoice.timesheets?.length > 0 || invoice.timesheet) ? (
+                                                (invoice.timesheets?.length > 0 ? invoice.timesheets : [invoice.timesheet]).map((ts, i, arr) => (
+                                                    <span key={ts.id}>
+                                                        <button type="button" onClick={() => setQuickViewTimesheetId(ts.id)} className="text-blue-600 hover:underline">
+                                                            {ts.timesheetCode}
+                                                        </button>
+                                                        {i < arr.length - 1 ? ", " : ""}
+                                                    </span>
+                                                ))
+                                            ) : "-"}
                                         </TableCell>
                                         <TableCell>
                                             {invoice.dueDate ? format(new Date(invoice.dueDate), "MMM d, yyyy") : "-"}

@@ -2,7 +2,7 @@
 import { useRef, useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { format, addDays } from "date-fns";
-import { FileText, Upload, Paperclip, X, FileCheck, ExternalLink, Loader2 } from "lucide-react";
+import { FileText, Upload, Paperclip, X, FileCheck, ExternalLink, Loader2, ChevronDown } from "lucide-react";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDescription } from "@/app/Components/ui/form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/Components/ui/select";
 import { Input } from "@/app/Components/ui/input";
@@ -10,6 +10,7 @@ import { Button } from "@/app/Components/ui/button";
 import { Textarea } from "@/app/Components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/app/Components/ui/card";
 import { Checkbox } from "@/app/Components/ui/checkbox";
+import { Popover, PopoverTrigger, PopoverContent } from "@/app/Components/ui/popover";
 import { Label } from "@/app/Components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/app/Components/ui/table";
 import { useForm } from "react-hook-form";
@@ -26,7 +27,7 @@ import { useSettings } from "@/app/Components/providers/SettingsProvider";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 
 const invoiceSchema = z.object({
-    timesheetId: z.string().min(1, "Timesheet is required"),
+    timesheetIds: z.array(z.string()).min(1, "Select at least one timesheet"),
     date: z.date({ message: "Invoice date is required" }),
     dueDate: z.date().optional().nullable(),
     notes: z.string().optional(),
@@ -75,7 +76,8 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
     const form = useForm({
         resolver: zodResolver(invoiceSchema),
         defaultValues: mode === "edit" && initialData ? {
-            timesheetId: String(initialData.timesheetId || ""),
+            timesheetIds: (initialData.timesheets?.length ? initialData.timesheets : (initialData.timesheetId ? [{ id: initialData.timesheetId }] : []))
+                .map((t) => String(t.id)),
             date: initialData.date ? new Date(initialData.date) : new Date(),
             dueDate: initialData.dueDate ? new Date(initialData.dueDate) : null,
             notes: initialData.notes || "",
@@ -84,7 +86,7 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
             adjustmentNote: initialData.adjustmentNote || "",
             terms: initialData.terms || "",
         } : {
-            timesheetId: "",
+            timesheetIds: [],
             date: new Date(),
             dueDate: null,
             notes: "",
@@ -142,22 +144,25 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
         ).values()
     ).sort((a, b) => a.name.localeCompare(b.name));
 
-    // Filter timesheets by customer and project
+    // Filter timesheets by customer AND project — a project must be explicitly selected (not
+    // just "not yet chosen" or the literal "all" placeholder) before any timesheet can match, or
+    // picking a customer alone would surface every one of that customer's timesheets across
+    // every project, mixed together, before the Project field has narrowed anything.
     const filteredTimesheets = timesheets.filter(t => {
         const matchCustomer = t.customerId?.toString() === customerId;
-        const matchProject = !projectId || projectId === "all" || t.projectId?.toString() === projectId;
+        const matchProject = !!projectId && projectId !== "all" && t.projectId?.toString() === projectId;
         return matchCustomer && matchProject;
     });
 
     const handleCustomerChange = (val) => {
         setCustomerId(val);
         setProjectId("");
-        form.setValue("timesheetId", "");
+        form.setValue("timesheetIds", []);
     };
 
     const handleProjectChange = (val) => {
         setProjectId(val);
-        form.setValue("timesheetId", "");
+        form.setValue("timesheetIds", []);
     };
 
     // Side effect to set default due date when settings load
@@ -167,16 +172,25 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
         }
     }, [invoiceSettings, form, mode]);
 
-    const selectedTimesheetId = form.watch("timesheetId");
-    const selectedTimesheet = mode === "edit" && initialData?.timesheet 
-        ? initialData.timesheet
-        : timesheets.find(t => t.id.toString() === selectedTimesheetId);
+    const selectedTimesheetIds = form.watch("timesheetIds") || [];
+    const selectedTimesheets = mode === "edit"
+        ? (initialData?.timesheets?.length ? initialData.timesheets : (initialData?.timesheet ? [initialData.timesheet] : []))
+        : timesheets.filter(t => selectedTimesheetIds.includes(t.id.toString()));
+    // Kept for the few spots (dialog copy, etc.) that only ever want "a" representative
+    // timesheet — the first selected one.
+    const selectedTimesheet = selectedTimesheets[0] || null;
 
-    // Fetch timesheet preview items (Create Mode)
+    // Stable dependency for the preview-fetch effect below — a plain array literal is a new
+    // reference every render, which would refetch on every keystroke elsewhere in the form.
+    const selectedTimesheetIdsKey = selectedTimesheetIds.join(",");
+
+    // Fetch timesheet preview items (Create Mode) — combines ALL selected timesheets into one
+    // preview/invoice; the aggregation naturally merges same-vehicle/operator usage across
+    // periods (see fetchAndAggregateTimesheetLines's own doc comment).
     useEffect(() => {
-        if (selectedTimesheetId && mode === "create") {
+        if (selectedTimesheetIdsKey && mode === "create") {
             setIsLoadingPreview(true);
-            fetch(`/api/invoices/preview?timesheetId=${selectedTimesheetId}`)
+            fetch(`/api/invoices/preview?timesheetIds=${selectedTimesheetIdsKey}`)
                 .then(res => res.json())
                 .then(data => {
                     setItems(data.items || []);
@@ -199,16 +213,17 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
         } else if (mode === "create") {
             setItems([]);
         }
-    }, [selectedTimesheetId, mode, form]);
+    }, [selectedTimesheetIdsKey, mode, form]);
 
-    // Auto-select timesheet if defaultTimesheetId prop is provided (Create Mode)
+    // Auto-select timesheet if defaultTimesheetId prop is provided (Create Mode) — e.g. arriving
+    // from the Dashboard's "Create Invoice" link for one specific timesheet.
     useEffect(() => {
         if (mode === "create" && defaultTimesheetId && timesheets.length > 0) {
             const found = timesheets.find(t => t.id.toString() === defaultTimesheetId.toString());
             if (found) {
                 setCustomerId(String(found.customerId || ""));
                 setProjectId(String(found.projectId || ""));
-                form.setValue("timesheetId", String(found.id));
+                form.setValue("timesheetIds", [String(found.id)]);
             }
         }
     }, [defaultTimesheetId, timesheets, mode, form]);
@@ -235,8 +250,8 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
         ? [initialData.project]
         : filteredProjects;
 
-    const displayTimesheets = mode === "edit" && initialData?.timesheet
-        ? [initialData.timesheet]
+    const displayTimesheets = mode === "edit"
+        ? (initialData?.timesheets?.length ? initialData.timesheets : (initialData?.timesheet ? [initialData.timesheet] : []))
         : filteredTimesheets;
 
     const formatPeriod = (start, end) => {
@@ -306,7 +321,7 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
             }
 
             const bodyPayload = {
-                timesheetId: parseInt(values.timesheetId),
+                timesheetIds: values.timesheetIds.map(Number),
                 date: values.date,
                 dueDate: values.dueDate,
                 notes: values.notes,
@@ -417,7 +432,7 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
     const dialogTitle = mode === "edit" ? "Save Invoice Changes?" : "Create Invoice?";
     const dialogDescription = mode === "edit"
         ? "This will update the invoice details, unit prices, adjustments, and attachments. Are you sure you want to continue?"
-        : "This will CREATE an invoice and LOCK the selected timesheet. The timesheet items will be frozen and cannot be edited. Are you sure you want to continue?";
+        : `This will CREATE an invoice and LOCK the selected timesheet${selectedTimesheets.length > 1 ? "s" : ""}. The timesheet items will be frozen and cannot be edited. Are you sure you want to continue?`;
 
     return (
         <Form {...form}>
@@ -466,35 +481,72 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
                                 </Select>
                             </div>
 
-                            <FormField control={form.control} name="timesheetId" render={({ field }) => (
-                                <FormItem>
-                                    <FormLabel>Timesheet <span className="text-red-500">*</span></FormLabel>
-                                    <Select onValueChange={field.onChange} value={field.value || ""} disabled={mode === "edit" || !customerId}>
-                                        <FormControl>
-                                            <SelectTrigger>
-                                                <SelectValue placeholder={!customerId ? "Select Customer First" : "Select Timesheet"}/>
-                                            </SelectTrigger>
-                                        </FormControl>
-                                        <SelectContent>
-                                            {displayTimesheets.length === 0 ? (
-                                                <SelectItem value="none" disabled>No pending timesheets found</SelectItem>
-                                            ) : (
-                                                displayTimesheets.map((ts) => (
-                                                    <SelectItem key={ts.id} value={ts.id.toString()}>
-                                                        {ts.timesheetCode} {ts.periodStart ? formatPeriod(ts.periodStart, ts.periodEnd) : ""}
-                                                    </SelectItem>
-                                                ))
-                                            )}
-                                        </SelectContent>
-                                    </Select>
-                                    {mode === "create" && (
-                                        <FormDescription>
-                                            Only approved timesheets that are not yet invoiced are shown.
-                                        </FormDescription>
-                                    )}
-                                    <FormMessage />
-                                </FormItem>
-                            )}/>
+                            <FormField control={form.control} name="timesheetIds" render={({ field }) => {
+                                const hasProject = !!projectId && projectId !== "all";
+                                const triggerDisabled = mode === "edit" || !customerId || !hasProject;
+                                const selectedCount = (field.value || []).length;
+                                let triggerLabel;
+                                if (!customerId) triggerLabel = "Select Customer First";
+                                else if (!hasProject) triggerLabel = "Select Project First";
+                                else if (selectedCount === 0) triggerLabel = "Select Timesheet(s)";
+                                else {
+                                    const codes = displayTimesheets
+                                        .filter((ts) => (field.value || []).includes(ts.id.toString()))
+                                        .map((ts) => ts.timesheetCode);
+                                    triggerLabel = selectedCount > 2 ? `${selectedCount} timesheets selected` : codes.join(", ");
+                                }
+                                return (
+                                    <FormItem>
+                                        <FormLabel>Timesheet(s) <span className="text-red-500">*</span></FormLabel>
+                                        <Popover>
+                                            <PopoverTrigger asChild>
+                                                <FormControl>
+                                                    <button
+                                                        type="button"
+                                                        disabled={triggerDisabled}
+                                                        className="flex h-9 w-full items-center justify-between rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs disabled:cursor-not-allowed disabled:opacity-50"
+                                                    >
+                                                        <span className={selectedCount === 0 ? "text-muted-foreground" : ""}>{triggerLabel}</span>
+                                                        <ChevronDown className="h-4 w-4 opacity-50 shrink-0" />
+                                                    </button>
+                                                </FormControl>
+                                            </PopoverTrigger>
+                                            <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
+                                                <div className="max-h-48 overflow-y-auto divide-y">
+                                                    {displayTimesheets.length === 0 ? (
+                                                        <div className="px-3 py-4 text-sm text-muted-foreground text-center">No pending timesheets found</div>
+                                                    ) : (
+                                                        displayTimesheets.map((ts) => {
+                                                            const idStr = ts.id.toString();
+                                                            const checked = (field.value || []).includes(idStr);
+                                                            return (
+                                                                <label key={ts.id} className={`flex items-center gap-2 px-3 py-2 text-sm ${mode === "edit" ? "" : "cursor-pointer hover:bg-muted/40"}`}>
+                                                                    <Checkbox
+                                                                        checked={checked}
+                                                                        disabled={mode === "edit"}
+                                                                        onCheckedChange={(isChecked) => {
+                                                                            const current = field.value || [];
+                                                                            field.onChange(isChecked ? [...current, idStr] : current.filter((v) => v !== idStr));
+                                                                        }}
+                                                                    />
+                                                                    <span>{ts.timesheetCode} {ts.periodStart ? formatPeriod(ts.periodStart, ts.periodEnd) : ""}</span>
+                                                                </label>
+                                                            );
+                                                        })
+                                                    )}
+                                                </div>
+                                            </PopoverContent>
+                                        </Popover>
+                                        {mode === "create" && (
+                                            <FormDescription>
+                                                Only approved timesheets that are not yet invoiced are shown. Select one or more from the
+                                                same project to combine them into a single invoice.
+                                            </FormDescription>
+                                        )}
+                                        <FormMessage />
+                                    </FormItem>
+                                );
+                            }}/>
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 <FormField control={form.control} name="date" render={({ field }) => (
@@ -562,11 +614,26 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
                                             </div>
 
                                             <div className="space-y-1 col-span-2">
-                                                <span className="text-muted-foreground block text-xs uppercase tracking-wider">Timesheet Period</span>
+                                                <span className="text-muted-foreground block text-xs uppercase tracking-wider">
+                                                    {selectedTimesheets.length > 1 ? "Combined Period" : "Timesheet Period"}
+                                                </span>
                                                 <span className="font-semibold block">
-                                                    {selectedTimesheet.periodStart ? `${format(new Date(selectedTimesheet.periodStart), "MMM d, yyyy")} - ${format(new Date(selectedTimesheet.periodEnd), "MMM d, yyyy")}` : "N/A"}
+                                                    {selectedTimesheet.periodStart ? (() => {
+                                                        const starts = selectedTimesheets.map(t => new Date(t.periodStart).getTime());
+                                                        const ends = selectedTimesheets.map(t => new Date(t.periodEnd).getTime());
+                                                        return `${format(new Date(Math.min(...starts)), "MMM d, yyyy")} - ${format(new Date(Math.max(...ends)), "MMM d, yyyy")}`;
+                                                    })() : "N/A"}
                                                 </span>
                                             </div>
+
+                                            {selectedTimesheets.length > 1 && (
+                                                <div className="space-y-1 col-span-2">
+                                                    <span className="text-muted-foreground block text-xs uppercase tracking-wider">Timesheets ({selectedTimesheets.length})</span>
+                                                    <span className="font-semibold block">
+                                                        {selectedTimesheets.map(t => t.timesheetCode).join(", ")}
+                                                    </span>
+                                                </div>
+                                            )}
                                         </div>
                                     )}
 
@@ -689,8 +756,8 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
                                                 Important
                                             </p>
                                             <ul className="list-disc list-inside mt-2 space-y-1 text-amber-700/80 dark:text-amber-300/80 ml-1">
-                                                <li>Creating this invoice will <strong>LOCK</strong> the timesheet ({selectedTimesheet?.timesheetCode || "selected"}).</li>
-                                                <li>To edit the timesheet later, you must delete this invoice.</li>
+                                                <li>Creating this invoice will <strong>LOCK</strong> the timesheet{selectedTimesheets.length > 1 ? "s" : ""} ({selectedTimesheets.map(t => t.timesheetCode).join(", ") || "selected"}).</li>
+                                                <li>To edit {selectedTimesheets.length > 1 ? "these timesheets" : "the timesheet"} later, you must delete this invoice.</li>
                                             </ul>
                                         </div>
                                     )}

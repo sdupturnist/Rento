@@ -1,7 +1,7 @@
 import { verifySession } from "@/app/lib/auth";
 import { dbTenant, dbQuery } from "@/app/lib/db";
 import { fetchInvoiceItems } from "@/app/lib/invoice-helpers";
-import { ensureInvoiceColumns } from "@/app/lib/invoice-schema";
+import { ensureInvoiceColumns, ensureInvoiceTimesheetsTable } from "@/app/lib/invoice-schema";
 import { notFound, redirect } from "next/navigation";
 import { InvoiceDetailClient } from "@/app/Components/invoices/InvoiceDetailClient";
 import { InvoiceReadOnlyDetails } from "@/app/Components/invoices/InvoiceReadOnlyDetails";
@@ -27,6 +27,7 @@ export default async function InvoiceViewPage({ params }) {
     if (isNaN(id))
         notFound();
     await ensureInvoiceColumns();
+    await ensureInvoiceTimesheetsTable();
     const [invRows] = await dbTenant(`
         SELECT i.*,
                c.companyName as customer_companyName, c.id as customer_id, c.email as customer_email,
@@ -44,15 +45,34 @@ export default async function InvoiceViewPage({ params }) {
         notFound();
     const iRow = invRows[0];
     const items = await fetchInvoiceItems(id);
-    const [detourCheck] = await dbTenant("SELECT COUNT(*) as count FROM `timesheet_lines` WHERE timesheetId = ? AND detourBlockId IS NOT NULL", [iRow.timesheetId]);
-    const hasDetourBlocks = detourCheck?.[0]?.count > 0;
-    
+
+    // Every linked timesheet — falls back to the single legacy one above for an invoice
+    // created before invoice_timesheets existed.
+    const [linkedTsRows] = await dbTenant(`
+        SELECT t.id, t.timesheetCode, t.periodStart, t.periodEnd
+        FROM \`invoice_timesheets\` it
+        JOIN \`timesheets\` t ON t.id = it.timesheetId
+        WHERE it.invoiceId = ?
+        ORDER BY t.periodStart ASC
+    `, [id]);
+    const timesheets = linkedTsRows.length > 0
+        ? linkedTsRows
+        : (iRow.timesheetId ? [{ id: iRow.timesheetId, timesheetCode: iRow.timesheetCode, periodStart: iRow.periodStart, periodEnd: iRow.periodEnd }] : []);
+    const timesheetIds = timesheets.map((t) => t.id);
+
+    let hasDetourBlocks = false;
+    if (timesheetIds.length > 0) {
+        const tsPlaceholders = timesheetIds.map(() => "?").join(",");
+        const [detourCheck] = await dbTenant(`SELECT COUNT(*) as count FROM \`timesheet_lines\` WHERE timesheetId IN (${tsPlaceholders}) AND detourBlockId IS NOT NULL`, timesheetIds);
+        hasDetourBlocks = detourCheck?.[0]?.count > 0;
+    }
+
     const invoice = {
         ...iRow,
         hasDetourBlocks,
-        customer: { 
-            id: iRow.customer_id, 
-            companyName: iRow.customer_companyName, 
+        customer: {
+            id: iRow.customer_id,
+            companyName: iRow.customer_companyName,
             email: iRow.customer_email,
             address: iRow.customer_address || null,
             phone: iRow.customer_phone || null,
@@ -60,7 +80,11 @@ export default async function InvoiceViewPage({ params }) {
             trn: iRow.customer_trn || null
         },
         project: iRow.projectId ? { id: iRow.projectId, name: iRow.project_name } : null,
+        // Kept for every existing reader of the singular shape (always the primary/first
+        // linked timesheet).
         timesheet: iRow.timesheetId ? { id: iRow.timesheetId, timesheetCode: iRow.timesheetCode } : null,
+        // Full set (1 or more).
+        timesheets,
         items: items || [],
     };
     const settings = (await dbTenant("SELECT * FROM `invoice_settings` LIMIT 1"))[0][0] || {};

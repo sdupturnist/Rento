@@ -38,11 +38,31 @@ export async function POST(request, { params }) {
         return NextResponse.json({ message: "Customer has no email" }, { status: 400 });
 
     const items = await fetchInvoiceItems(id);
-    const [detourCheck] = await dbTenant("SELECT COUNT(*) as count FROM `timesheet_lines` WHERE timesheetId = ? AND detourBlockId IS NOT NULL", [invoice.timesheetId]);
-    const hasDetourBlocks = detourCheck?.[0]?.count > 0;
+
+    // Every linked timesheet (invoice_timesheets), falling back to the single legacy
+    // i.timesheetId for an invoice created before this table existed.
+    const [linkedTsRows] = await dbTenant(
+        "SELECT timesheetId FROM `invoice_timesheets` WHERE invoiceId = ? ORDER BY id ASC",
+        [id]
+    );
+    const timesheetIds = linkedTsRows.length > 0
+        ? linkedTsRows.map((r) => r.timesheetId)
+        : (invoice.timesheetId ? [invoice.timesheetId] : []);
+
+    let hasDetourBlocks = false;
+    let timesheetsForPdf = [];
+    if (timesheetIds.length > 0) {
+        const tsPlaceholders = timesheetIds.map(() => "?").join(",");
+        const [detourCheck] = await dbTenant(`SELECT COUNT(*) as count FROM \`timesheet_lines\` WHERE timesheetId IN (${tsPlaceholders}) AND detourBlockId IS NOT NULL`, timesheetIds);
+        hasDetourBlocks = detourCheck?.[0]?.count > 0;
+        const [tsRowsForPdf] = await dbTenant(`SELECT id, timesheetCode, periodStart, periodEnd FROM \`timesheets\` WHERE id IN (${tsPlaceholders}) ORDER BY periodStart ASC`, timesheetIds);
+        timesheetsForPdf = tsRowsForPdf || [];
+    }
 
     invoice.items = items || [];
     invoice.hasDetourBlocks = hasDetourBlocks;
+    // Every linked timesheet's code+period, for the PDF header to list.
+    invoice.timesheets = timesheetsForPdf;
     invoice.customer = { 
         companyName: invoice.customer_companyName, 
         email: invoice.customer_email,
@@ -77,62 +97,63 @@ export async function POST(request, { params }) {
         console.error("Failed to generate PDF for manual invoice email:", e);
     }
 
-    let timesheetBuffer = null;
-    let timesheetCode = "Timesheet";
-    if (notif.attachTimesheetWithInvoice && invoice.timesheetId) {
-        try {
-            const [tsRows] = await dbTenant(`
-                SELECT t.*, c.companyName as customer_companyName, p.name as project_name
-                FROM \`timesheets\` t
-                LEFT JOIN \`customers\` c ON c.id = t.customerId
-                LEFT JOIN \`projects\` p ON p.id = t.projectId
-                WHERE t.id = ? LIMIT 1
-            `, [invoice.timesheetId]);
+    const timesheetBuffers = []; // one per linked timesheet
+    if (notif.attachTimesheetWithInvoice && timesheetIds.length > 0) {
+        for (const tsId of timesheetIds) {
+            try {
+                const [tsRows] = await dbTenant(`
+                    SELECT t.*, c.companyName as customer_companyName, p.name as project_name
+                    FROM \`timesheets\` t
+                    LEFT JOIN \`customers\` c ON c.id = t.customerId
+                    LEFT JOIN \`projects\` p ON p.id = t.projectId
+                    WHERE t.id = ? LIMIT 1
+                `, [tsId]);
 
-            if (tsRows && tsRows.length > 0) {
-                const fullTimesheet = tsRows[0];
-                const [lines] = await dbTenant(`
-                    SELECT tl.*, v.regNo as vehicle_regNo, vm.name as vehicle_model_name, o.name as operator_name
-                    FROM \`timesheet_lines\` tl
-                    LEFT JOIN \`vehicles\` v ON v.id = tl.vehicleId
-                    LEFT JOIN \`vehicle_models\` vm ON vm.id = v.modelId
-                    LEFT JOIN \`operators\` o ON o.id = tl.operatorId
-                    WHERE tl.timesheetId = ?
-                `, [invoice.timesheetId]);
+                if (tsRows && tsRows.length > 0) {
+                    const fullTimesheet = tsRows[0];
+                    const [lines] = await dbTenant(`
+                        SELECT tl.*, v.regNo as vehicle_regNo, vm.name as vehicle_model_name, o.name as operator_name
+                        FROM \`timesheet_lines\` tl
+                        LEFT JOIN \`vehicles\` v ON v.id = tl.vehicleId
+                        LEFT JOIN \`vehicle_models\` vm ON vm.id = v.modelId
+                        LEFT JOIN \`operators\` o ON o.id = tl.operatorId
+                        WHERE tl.timesheetId = ?
+                    `, [tsId]);
 
-                timesheetCode = fullTimesheet.timesheetCode;
-                const formattedLines = (lines || []).map(l => ({
-                    ...l,
-                    vehicle: { regNo: l.vehicle_regNo, model: { name: l.vehicle_model_name } },
-                    operator: l.operatorId ? { name: l.operator_name } : null
-                }));
+                    const formattedLines = (lines || []).map(l => ({
+                        ...l,
+                        vehicle: { regNo: l.vehicle_regNo, model: { name: l.vehicle_model_name } },
+                        operator: l.operatorId ? { name: l.operator_name } : null
+                    }));
 
-                // A VEHICLE line and its paired OPERATOR line (same date + vehicleId)
-                // represent the same physical hours worked that day — count it once via
-                // the OPERATOR line and skip the paired VEHICLE line to avoid double counting.
-                const pairedVehicleDays = new Set(
-                    formattedLines
-                        .filter((l) => l.blockType === "OPERATOR" && l.vehicleId)
-                        .map((l) => `${new Date(l.date).getTime()}-${l.vehicleId}`)
-                );
-                const { generateTimesheetPDFBuffer } = await import("@/app/lib/timesheet-pdf");
-                timesheetBuffer = await generateTimesheetPDFBuffer({
-                    ...fullTimesheet,
-                    customer: { companyName: fullTimesheet.customer_companyName },
-                    project: { name: fullTimesheet.project_name },
-                    lines: formattedLines,
-                    totalHours: formattedLines.reduce((sum, l) => {
-                        if (l.blockType === "VEHICLE" && pairedVehicleDays.has(`${new Date(l.date).getTime()}-${l.vehicleId}`)) return sum;
-                        return sum + Number(l.totalHours || 0);
-                    }, 0),
-                    totalVehicles: new Set(formattedLines.map((l) => l.vehicleId).filter(Boolean)).size,
-                    totalOperators: new Set(formattedLines.map((l) => l.operatorId).filter(Boolean)).size,
-                    companySettings,
-                    branding,
-                });
+                    // A VEHICLE line and its paired OPERATOR line (same date + vehicleId)
+                    // represent the same physical hours worked that day — count it once via
+                    // the OPERATOR line and skip the paired VEHICLE line to avoid double counting.
+                    const pairedVehicleDays = new Set(
+                        formattedLines
+                            .filter((l) => l.blockType === "OPERATOR" && l.vehicleId)
+                            .map((l) => `${new Date(l.date).getTime()}-${l.vehicleId}`)
+                    );
+                    const { generateTimesheetPDFBuffer } = await import("@/app/lib/timesheet-pdf");
+                    const tsBuffer = await generateTimesheetPDFBuffer({
+                        ...fullTimesheet,
+                        customer: { companyName: fullTimesheet.customer_companyName },
+                        project: { name: fullTimesheet.project_name },
+                        lines: formattedLines,
+                        totalHours: formattedLines.reduce((sum, l) => {
+                            if (l.blockType === "VEHICLE" && pairedVehicleDays.has(`${new Date(l.date).getTime()}-${l.vehicleId}`)) return sum;
+                            return sum + Number(l.totalHours || 0);
+                        }, 0),
+                        totalVehicles: new Set(formattedLines.map((l) => l.vehicleId).filter(Boolean)).size,
+                        totalOperators: new Set(formattedLines.map((l) => l.operatorId).filter(Boolean)).size,
+                        companySettings,
+                        branding,
+                    });
+                    timesheetBuffers.push({ code: fullTimesheet.timesheetCode, buffer: tsBuffer });
+                }
+            } catch (e) {
+                console.error("Failed to append timesheet PDF to manual invoice email:", e);
             }
-        } catch (e) {
-            console.error("Failed to append timesheet PDF to manual invoice email:", e);
         }
     }
 
@@ -140,8 +161,8 @@ export async function POST(request, { params }) {
     if (invoiceBuffer) {
         attachments.push({ filename: `${invoice.invoiceNumber}.pdf`, content: invoiceBuffer });
     }
-    if (timesheetBuffer) {
-        attachments.push({ filename: `${timesheetCode}.pdf`, content: timesheetBuffer });
+    for (const { code, buffer } of timesheetBuffers) {
+        attachments.push({ filename: `${code}.pdf`, content: buffer });
     }
 
     const appInitials = appName.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase();

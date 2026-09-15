@@ -288,9 +288,22 @@ function buildInvoicePDF(doc, invoice, companySettings, branding, logoData, opti
         doc.text(`Period: ${formatPDFDate(invoice.periodStart, "dd MMM yyyy")} - ${formatPDFDate(invoice.periodEnd, "dd MMM yyyy")}`, 196, rightY, { align: "right" });
         rightY += 4;
     }
-    if (invoice.timesheet?.timesheetCode) {
-        doc.text(`Timesheet: ${invoice.timesheet.timesheetCode}`, 196, rightY, { align: "right" });
+    // A combined invoice covers 1+ timesheets — list each one's own code AND period (not just
+    // the combined Period line above) so the customer can trace every included timesheet.
+    const invoiceTimesheets = invoice.timesheets?.length > 0 ? invoice.timesheets : (invoice.timesheet ? [invoice.timesheet] : []);
+    if (invoiceTimesheets.length === 1) {
+        doc.text(`Timesheet: ${invoiceTimesheets[0].timesheetCode}`, 196, rightY, { align: "right" });
         rightY += 4;
+    } else if (invoiceTimesheets.length > 1) {
+        doc.text("Timesheets:", 196, rightY, { align: "right" });
+        rightY += 4;
+        for (const ts of invoiceTimesheets) {
+            const periodStr = (ts.periodStart && ts.periodEnd)
+                ? ` (${formatPDFDate(ts.periodStart, "dd MMM yyyy")} - ${formatPDFDate(ts.periodEnd, "dd MMM yyyy")})`
+                : "";
+            doc.text(`${ts.timesheetCode}${periodStr}`, 196, rightY, { align: "right" });
+            rightY += 4;
+        }
     }
 
     y = Math.max(leftY, rightY) + 4;

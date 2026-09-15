@@ -4,7 +4,7 @@ import { verifySession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { Forbidden } from "@/app/Components/common/Forbidden";
 import { dbTenant } from "@/app/lib/db";
-import { ensureInvoiceColumns } from "@/app/lib/invoice-schema";
+import { ensureInvoiceColumns, ensureInvoiceTimesheetsTable } from "@/app/lib/invoice-schema";
 import { notFound, redirect } from "next/navigation";
 
 export default async function InvoiceEditPage({ params }) {
@@ -21,6 +21,7 @@ export default async function InvoiceEditPage({ params }) {
     if (isNaN(id)) notFound();
 
     await ensureInvoiceColumns();
+    await ensureInvoiceTimesheetsTable();
 
     // Fetch Invoice
     const [invRows] = await dbTenant(`
@@ -41,18 +42,40 @@ export default async function InvoiceEditPage({ params }) {
     // Fetch Invoice items
     const [items] = await dbTenant(`SELECT * FROM \`invoice_items\` WHERE invoiceId = ? ORDER BY id ASC`, [id]);
 
+    // Every linked timesheet — falls back to the single legacy one above for an invoice created
+    // before invoice_timesheets existed. Each carries the same customer/project shape the
+    // singular `timesheet` below always has, since InvoiceForm.jsx's summary card reads it off
+    // whichever entry it's showing.
+    const [linkedTsRows] = await dbTenant(`
+        SELECT t.id, t.timesheetCode, t.periodStart, t.periodEnd
+        FROM \`invoice_timesheets\` it
+        JOIN \`timesheets\` t ON t.id = it.timesheetId
+        WHERE it.invoiceId = ?
+        ORDER BY t.periodStart ASC
+    `, [id]);
+    const customerForDisplay = { id: iRow.customer_id, companyName: iRow.customer_companyName };
+    const projectForDisplay = iRow.projectId ? { id: iRow.projectId, name: iRow.project_name } : null;
+    const timesheets = (linkedTsRows.length > 0
+        ? linkedTsRows
+        : (iRow.timesheetId ? [{ id: iRow.timesheetId, timesheetCode: iRow.timesheetCode, periodStart: iRow.periodStart, periodEnd: iRow.periodEnd }] : [])
+    ).map((t) => ({ ...t, customer: customerForDisplay, project: projectForDisplay }));
+
     const invoice = {
         ...iRow,
         customer: { id: iRow.customer_id, companyName: iRow.customer_companyName, email: iRow.customer_email },
-        project: iRow.projectId ? { id: iRow.projectId, name: iRow.project_name } : null,
-        timesheet: iRow.timesheetId ? { 
-            id: iRow.timesheetId, 
+        project: projectForDisplay,
+        // Kept for every existing reader of the singular shape (always the primary/first
+        // linked timesheet).
+        timesheet: iRow.timesheetId ? {
+            id: iRow.timesheetId,
             timesheetCode: iRow.timesheetCode,
             periodStart: iRow.periodStart,
             periodEnd: iRow.periodEnd,
-            customer: { id: iRow.customer_id, companyName: iRow.customer_companyName },
-            project: iRow.projectId ? { id: iRow.projectId, name: iRow.project_name } : null
+            customer: customerForDisplay,
+            project: projectForDisplay
         } : null,
+        // Full set (1 or more).
+        timesheets,
         items: items || [],
     };
 

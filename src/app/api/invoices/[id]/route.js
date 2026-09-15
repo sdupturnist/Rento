@@ -4,7 +4,7 @@ import { verifySession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 
-import { ensureInvoiceColumns } from "@/app/lib/invoice-schema";
+import { ensureInvoiceColumns, ensureInvoiceTimesheetsTable } from "@/app/lib/invoice-schema";
 import { fetchInvoiceItems } from "@/app/lib/invoice-helpers";
 import { deleteFilesByUrl } from "@/app/lib/storage";
 
@@ -21,8 +21,9 @@ export async function GET(request, { params }) {
     }
     try {
         await ensureInvoiceColumns(request);
+        await ensureInvoiceTimesheetsTable();
         const [rows] = await dbTenant(`
-            SELECT i.*, 
+            SELECT i.*,
                    c.companyName as customer_companyName, c.email as customer_email,
                    c.address as customer_address, c.phone as customer_phone, c.phoneCountryCode as customer_phoneCountryCode,
                    c.trn as customer_trn,
@@ -41,9 +42,28 @@ export async function GET(request, { params }) {
 
         const invoice = rows[0];
         const items = await fetchInvoiceItems(invoiceId);
-        const [detourCheck] = await dbTenant("SELECT COUNT(*) as count FROM `timesheet_lines` WHERE timesheetId = ? AND detourBlockId IS NOT NULL", [invoice.timesheetId]);
-        const hasDetourBlocks = detourCheck?.[0]?.count > 0;
-        
+
+        // Every linked timesheet — falls back to the single legacy timesheet above for an
+        // invoice created before invoice_timesheets existed.
+        const [linkedTsRows] = await dbTenant(`
+            SELECT t.id, t.timesheetCode, t.periodStart, t.periodEnd
+            FROM \`invoice_timesheets\` it
+            JOIN \`timesheets\` t ON t.id = it.timesheetId
+            WHERE it.invoiceId = ?
+            ORDER BY t.periodStart ASC
+        `, [invoiceId]);
+        const timesheets = linkedTsRows.length > 0
+            ? linkedTsRows
+            : (invoice.timesheetId ? [{ id: invoice.timesheetId, timesheetCode: invoice.timesheet_timesheetCode, periodStart: invoice.periodStart, periodEnd: invoice.periodEnd }] : []);
+        const timesheetIds = timesheets.map((t) => t.id);
+
+        let hasDetourBlocks = false;
+        if (timesheetIds.length > 0) {
+            const tsPlaceholders = timesheetIds.map(() => "?").join(",");
+            const [detourCheck] = await dbTenant(`SELECT COUNT(*) as count FROM \`timesheet_lines\` WHERE timesheetId IN (${tsPlaceholders}) AND detourBlockId IS NOT NULL`, timesheetIds);
+            hasDetourBlocks = detourCheck?.[0]?.count > 0;
+        }
+
         return NextResponse.json({
             ...invoice,
             hasDetourBlocks,
@@ -57,7 +77,11 @@ export async function GET(request, { params }) {
                 trn: invoice.customer_trn
             } : null,
             project: invoice.projectId ? { id: invoice.projectId, name: invoice.project_name } : null,
+            // Kept for every existing reader of the singular shape (always the primary/first
+            // linked timesheet).
             timesheet: invoice.timesheetId ? { id: invoice.timesheetId, timesheetCode: invoice.timesheet_timesheetCode } : null,
+            // Full set (1 or more).
+            timesheets,
             items: items || []
         });
     }
@@ -91,14 +115,30 @@ export async function DELETE(request, { params }) {
         }
         const invoice = rows[0];
 
+        // Every linked timesheet needs unlocking, not just the primary one on
+        // invoice.timesheetId — falls back to the single legacy id for an invoice created
+        // before invoice_timesheets existed.
+        const [linkedTsRows] = await dbTenant(
+            "SELECT timesheetId, (SELECT timesheetCode FROM `timesheets` WHERE id = it.timesheetId) as timesheetCode FROM `invoice_timesheets` it WHERE invoiceId = ?",
+            [id]
+        );
+        const timesheetIds = linkedTsRows.length > 0
+            ? linkedTsRows.map((r) => r.timesheetId)
+            : (invoice.timesheetId ? [invoice.timesheetId] : []);
+        const timesheetCodes = linkedTsRows.length > 0
+            ? linkedTsRows.map((r) => r.timesheetCode).join(", ")
+            : (invoice.timesheetCode || "");
+
         await withTenantTransaction(async (tx) => {
             await tx.execute(`DELETE FROM \`invoice_items\` WHERE invoiceId = ?`, [id]);
+            // invoice_timesheets rows are removed automatically (ON DELETE CASCADE on invoiceId).
             await tx.execute(`DELETE FROM \`invoices\` WHERE id = ?`, [id]);
 
-            if (invoice.timesheetId) {
+            if (timesheetIds.length > 0) {
+                const tsPlaceholders = timesheetIds.map(() => "?").join(",");
                 await tx.execute(
-                    `UPDATE \`timesheets\` SET status = 'EXPORTED' WHERE id = ?`,
-                    [invoice.timesheetId]
+                    `UPDATE \`timesheets\` SET status = 'EXPORTED' WHERE id IN (${tsPlaceholders})`,
+                    timesheetIds
                 );
             }
         });
@@ -108,9 +148,9 @@ export async function DELETE(request, { params }) {
             await deleteFilesByUrl(invoiceFileUrls);
         }
 
-        await logActivity("INVOICE", id, "DELETE", `Invoice ${invoice.invoiceNumber} deleted. Timesheet ${invoice.timesheetCode} unlocked.`);
-        if (invoice.timesheetId) {
-            await logActivity("TIMESHEET", invoice.timesheetId, "UNLOCKED", `Timesheet ${invoice.timesheetCode} unlocked after invoice deletion.`);
+        await logActivity("INVOICE", id, "DELETE", `Invoice ${invoice.invoiceNumber} deleted. Timesheet${timesheetIds.length > 1 ? "s" : ""} ${timesheetCodes} unlocked.`);
+        for (const tsId of timesheetIds) {
+            await logActivity("TIMESHEET", tsId, "UNLOCKED", `Timesheet unlocked after invoice ${invoice.invoiceNumber} deletion.`);
         }
         return NextResponse.json({ success: true });
     }
