@@ -1,6 +1,6 @@
 "use client";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/app/Components/ui/card";
-import { FileText, Calendar, Clock, FileSpreadsheet, Receipt, Truck, TruckIcon, Users, Wrench, Banknote, Lock, Package, HardHat, Construction, BarChart3, FolderOpen } from "lucide-react";
+import { FileText, Calendar, Clock, FileSpreadsheet, Receipt, Truck, Users, Wrench, Banknote, Lock, Package, HardHat, Construction, BarChart3, FolderOpen, Car } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/app/lib/utils";
 
@@ -66,10 +66,10 @@ const reports = [
         category: "assets",
     },
     {
-        title: "Vehicle Availability Report",
-        description: "Idle and available vehicles",
-        icon: TruckIcon,
-        href: "/reports/vehicle-availability",
+        title: "Vehicle Report",
+        description: "Vehicle hours breakdown by project and customer for a period",
+        icon: Car,
+        href: "/reports/vehicle-report",
         category: "assets",
     },
     // People
