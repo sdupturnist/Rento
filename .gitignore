@@ -42,3 +42,11 @@ ASSIGNMENT_BLOCK_SHIFT_CHANGES.md
 QUOTE_MODULE_CHANGES.md
 CHANGES.md
 CHANGES_SINCE_LAST_COMMIT.patch
+newchanges14sept.md
+newchanges15sept.md
+changesincode15sept.md
+sql_changes.sql
+sql_changes15sept.sql
+newchanges*.md
+changesincode*.md
+sql_changes*.sql
