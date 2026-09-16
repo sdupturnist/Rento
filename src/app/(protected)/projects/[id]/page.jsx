@@ -83,7 +83,6 @@ export default async function ViewProjectPage(props) {
                                             {project.customer.companyName}
                                         </Link>}/>
                                 <InfoField label="Project Code" value={project.projectCode || "-"}/>
-                                <InfoField label="Status" value={<StatusBadge status={project.status} />}/>
                                 <InfoField label="Created" value={new Date(project.createdAt).toLocaleDateString()}/>
                             </InfoGrid>
                             {project.description && (

@@ -74,7 +74,6 @@ export default async function MaterialDetailsPage(props) {
                                 <InfoField label="Code" value={material.materialCode || "-"} />
                                 <InfoField label="Name" value={material.name} />
                                 <InfoField label="Total Quantity" value={material.totalQuantity?.toString() ?? "-"} />
-                                <InfoField label="Status" value={<StatusBadge status={material.status} />} />
                             </InfoGrid>
                         </OverviewSection>
 

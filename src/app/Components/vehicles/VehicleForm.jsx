@@ -680,7 +680,7 @@ export function VehicleForm({ initialData }) {
                 <FormCard title="Documents (Optional)" description="Upload vehicle specific documents." icon={FileText}>
                     <div className="space-y-4">
                         {fields.map((field, index) => (
-                            <div key={field.id} className="border p-4 rounded-lg bg-slate-50/50 dark:bg-slate-900/30 space-y-4">
+                            <div key={field.id} className="border border-border p-4 rounded-lg bg-muted/30 space-y-4">
                                 {/* Row 1: Document type + delete button */}
                                 <div className="flex items-start gap-3">
                                     <div className="flex-1 min-w-0">
@@ -713,7 +713,7 @@ export function VehicleForm({ initialData }) {
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                     <div>
                                         <FormLabel className="text-xs">Upload File</FormLabel>
-                                        <Input type="file" onChange={(e) => handleFileUpload(e, index, field.id)} disabled={uploading} className="text-xs h-9 cursor-pointer file:cursor-pointer file:border-0 file:bg-slate-100 dark:file:bg-slate-800 file:text-xs file:font-semibold file:h-full file:mr-3 file:px-4 file:text-slate-700 dark:file:text-slate-300 hover:file:bg-slate-200 dark:hover:file:bg-slate-700 file:transition-colors p-0 overflow-hidden" />
+                                        <Input type="file" onChange={(e) => handleFileUpload(e, index, field.id)} disabled={uploading} className="text-xs h-9 cursor-pointer file:cursor-pointer file:border-0 file:bg-muted file:text-xs file:font-semibold file:h-full file:mr-3 file:px-4 file:text-foreground hover:file:bg-accent file:transition-colors p-0 overflow-hidden" />
                                         {form.watch(`documents.${index}.url`) === PENDING_UPLOAD && (
                                             <p className="text-[10px] text-amber-600 mt-1 truncate">Selected — will upload when you save</p>
                                         )}

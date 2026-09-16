@@ -1,7 +1,6 @@
 import { dbTenant, dbQuery } from "@/app/lib/db";
 import { notFound } from "next/navigation";
 import { format } from "date-fns";
-import { Badge } from "@/app/Components/ui/badge";
 import { Button } from "@/app/Components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/app/Components/ui/tabs";
 import { ArrowLeft, Edit, Car } from "lucide-react";
@@ -10,6 +9,7 @@ import { MaintenanceStatusActions } from "@/app/Components/maintenance/Maintenan
 import { DeleteButton } from "@/app/Components/common/DeleteButton";
 import { ActivityLogList } from "@/app/Components/common/ActivityLogList";
 import { OverviewPage, OverviewSection, InfoGrid, InfoField } from "@/app/Components/common/Overview";
+import { StatusBadge } from "@/app/Components/common/StatusBadge";
 import { CurrencySymbol } from "@/app/Components/ui/CurrencySymbol";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
@@ -63,14 +63,6 @@ export default async function MaintenanceDetailsPage({ params, }) {
     };
     const settings = (await dbTenant("SELECT * FROM `company_settings` LIMIT 1"))[0][0];
     const currencySymbol = settings?.currencySymbol || "AED";
-    const getStatusColor = (status) => {
-        switch (status) {
-            case "SCHEDULED": return "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300";
-            case "IN_PROGRESS": return "bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-300";
-            case "COMPLETED": return "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300";
-            default: return "bg-slate-100 text-slate-800";
-        }
-    };
     return (<OverviewPage title={<div className="flex items-center gap-3">
                     <Button variant="outline" size="icon" asChild>
                         <Link href="/maintenance">
@@ -78,9 +70,7 @@ export default async function MaintenanceDetailsPage({ params, }) {
                         </Link>
                     </Button>
                     <span>{maintenanceView.maintenanceCode}</span>
-                    <Badge className={getStatusColor(maintenanceView.status)} variant="outline">
-                        {maintenanceView.status.replace("_", " ")}
-                    </Badge>
+                    <StatusBadge status={maintenanceView.status} />
                 </div>} description={<div className="flex items-center gap-1 text-sm">
                     <Car className="h-3 w-3"/>
                     <Link href={`/vehicles/${maintenanceView.vehicleId}`} className="hover:underline flex items-center gap-1">

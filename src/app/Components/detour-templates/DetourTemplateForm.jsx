@@ -159,7 +159,7 @@ export function DetourTemplateForm({ open, onOpenChange, template, currencySymbo
                             )} />
                         </div>
 
-                        <div className="space-y-3 rounded-xl border border-slate-200 dark:border-slate-800 p-4">
+                        <div className="space-y-3 rounded-xl border border-border p-4">
                             <FormField control={form.control} name="bundleCostEnabled" render={({ field }) => (
                                 <FormItem className="flex items-center justify-between">
                                     <FormLabel className="text-sm font-medium">Bundle Billing</FormLabel>
@@ -211,7 +211,7 @@ export function DetourTemplateForm({ open, onOpenChange, template, currencySymbo
                             </div>
 
                             {fields.length === 0 && (
-                                <p className="text-xs text-muted-foreground text-center py-3 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
+                                <p className="text-xs text-muted-foreground text-center py-3 border border-dashed border-border rounded-xl">
                                     No material or labour requirements defined.
                                 </p>
                             )}
@@ -220,7 +220,7 @@ export function DetourTemplateForm({ open, onOpenChange, template, currencySymbo
                                 const resourceType = form.watch(`requirements.${index}.resourceType`);
                                 const options = getResourceOptions(resourceType);
                                 return (
-                                    <div key={field.id} className="grid grid-cols-1 sm:grid-cols-[1fr_2fr_80px_36px] gap-3 sm:gap-2 items-end border sm:border-0 p-3 sm:p-0 rounded-lg bg-slate-50/50 sm:bg-transparent dark:bg-slate-900/30 dark:sm:bg-transparent">
+                                    <div key={field.id} className="grid grid-cols-1 sm:grid-cols-[1fr_2fr_80px_36px] gap-3 sm:gap-2 items-end border sm:border-0 border-border p-3 sm:p-0 rounded-lg bg-muted/30 sm:bg-transparent">
                                         <FormField control={form.control} name={`requirements.${index}.resourceType`} render={({ field }) => (
                                             <FormItem>
                                                 <FormLabel className="text-xs sm:hidden">Type</FormLabel>

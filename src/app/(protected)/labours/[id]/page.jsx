@@ -74,7 +74,6 @@ export default async function LabourDetailsPage(props) {
                                 <InfoField label="Code" value={labour.labourCode || "-"} />
                                 <InfoField label="Labour Type" value={labour.labourType} />
                                 <InfoField label="Total Quantity" value={labour.totalQuantity?.toString() ?? "-"} />
-                                <InfoField label="Status" value={<StatusBadge status={labour.status} />} />
                             </InfoGrid>
                         </OverviewSection>
 

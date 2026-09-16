@@ -1,13 +1,14 @@
 import { Badge } from "@/app/Components/ui/badge";
+import { cn } from "@/app/lib/utils";
 
 const STATUS_STYLES = {
-    DRAFT: "border-slate-300 text-slate-600 dark:border-slate-700 dark:text-muted-foreground",
-    EXPORTED: "border-violet-500 text-violet-700 dark:text-violet-400",
-    SENT: "border-blue-500 text-blue-700 dark:text-blue-400",
-    ACCEPTED: "border-green-600 text-green-700 dark:text-green-400",
-    REJECTED: "border-red-500 text-red-600 dark:text-red-400",
-    SUPERSEDED: "border-slate-300 text-muted-foreground dark:border-slate-700 dark:text-muted-foreground",
-    EXPIRED: "border-amber-500 text-amber-700 dark:text-amber-400",
+    DRAFT: "bg-muted text-muted-foreground border-border [&>span]:bg-muted-foreground/60",
+    EXPORTED: "bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-500/15 dark:text-violet-400 dark:border-violet-500/25 [&>span]:bg-violet-500",
+    SENT: "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-500/15 dark:text-blue-400 dark:border-blue-500/25 [&>span]:bg-blue-500",
+    ACCEPTED: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/25 [&>span]:bg-emerald-500",
+    REJECTED: "bg-red-50 text-red-700 border-red-200 dark:bg-red-500/15 dark:text-red-400 dark:border-red-500/25 [&>span]:bg-red-500",
+    SUPERSEDED: "bg-muted text-muted-foreground border-border [&>span]:bg-muted-foreground/60",
+    EXPIRED: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-400 dark:border-amber-500/25 [&>span]:bg-amber-500",
 };
 
 /**
@@ -19,7 +20,8 @@ const STATUS_STYLES = {
 export function QuoteStatusBadge({ status }) {
     const className = STATUS_STYLES[status] || STATUS_STYLES.DRAFT;
     return (
-        <Badge variant="outline" className={className}>
+        <Badge variant="outline" className={cn("font-medium gap-1.5", className)}>
+            <span className="size-1.5 rounded-full" />
             {status === "SUPERSEDED" ? "Superseded" : status?.charAt(0) + status?.slice(1).toLowerCase()}
         </Badge>
     );

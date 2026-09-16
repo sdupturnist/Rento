@@ -6,7 +6,7 @@ import Link from "next/link";
 import { format } from "date-fns";
 import { Edit, Trash2, ArrowLeft, Receipt, ExternalLink, CheckCircle, Undo, Paperclip } from "lucide-react";
 import { Button } from "@/app/Components/ui/button";
-import { Badge } from "@/app/Components/ui/badge";
+import { StatusBadge } from "@/app/Components/common/StatusBadge";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { usePermissions } from "@/app/Components/auth/PermissionsProvider";
@@ -105,14 +105,6 @@ export default function ExpenseDetailPage() {
     }
 };
 
-    const getStatusColor = (status) => {
-        switch (status) {
-            case "DRAFT": return "bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-300";
-            case "CONFIRMED": return "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300";
-            default: return "bg-slate-100 text-slate-800";
-        }
-    };
-
     return (
         <>
             <OverviewPage
@@ -124,9 +116,7 @@ export default function ExpenseDetailPage() {
                             </Link>
                         </Button>
                         <span>Expense {expense.expenseCode}</span>
-                        <Badge className={getStatusColor(expense.status)} variant="outline">
-                            {expense.status}
-                        </Badge>
+                        <StatusBadge status={expense.status} />
                     </div>
                 }
                 description={`Recorded on ${format(new Date(expense.createdAt), 'PPp')}`}

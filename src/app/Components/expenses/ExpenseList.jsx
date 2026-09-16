@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle, } from "@/ap
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, } from "@/app/Components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, } from "@/app/Components/ui/select";
 import { toast } from "sonner";
-import { Badge } from "@/app/Components/ui/badge";
+import { StatusBadge } from "@/app/Components/common/StatusBadge";
 import { usePermissions } from "@/app/Components/auth/PermissionsProvider";
 import { PaginationControls } from "@/app/Components/common/PaginationControls";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, } from "@/app/Components/ui/alert-dialog";
@@ -104,14 +104,6 @@ export function ExpenseList() {
         deleteExpenseMutation(recordToDelete);
     };
 
-    const getStatusColor = (status) => {
-        switch (status) {
-            case "DRAFT": return "bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-300";
-            case "CONFIRMED": return "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300";
-            default: return "bg-slate-100 text-slate-800";
-        }
-    };
-
     if (permsLoading) {
         return <Card className="border-border"><CardHeader><CardTitle>Loading permissions...</CardTitle></CardHeader></Card>;
     }
@@ -186,9 +178,7 @@ export function ExpenseList() {
                                             {record.expenseCode}
                                         </div>
                                     </div>
-                                    <Badge className={getStatusColor(record.status)} variant="outline">
-                                        {record.status}
-                                    </Badge>
+                                    <StatusBadge status={record.status} />
                                 </div>
 
                                 {/* Details */}
@@ -307,9 +297,7 @@ export function ExpenseList() {
                                             ) : "-"}
                                         </TableCell>
                                         <TableCell>
-                                            <Badge className={getStatusColor(record.status)} variant="outline">
-                                                {record.status}
-                                            </Badge>
+                                            <StatusBadge status={record.status} />
                                         </TableCell>
                                         <TableCell className="text-right">
                                             <div className="flex justify-end gap-2">

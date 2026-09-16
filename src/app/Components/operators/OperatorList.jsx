@@ -156,7 +156,7 @@ export function OperatorList({ currencySymbol = "$" }) {
                                     Lic: {truncateString(op.licenseType.name, 15)}
                                 </span>
                             )}
-                            <span className="font-medium text-slate-950 dark:text-slate-100">
+                            <span className="font-medium text-foreground">
                                 <CurrencySymbol symbol={currencySymbol} /> {Number(op.hourlyRate).toFixed(2)}/hr
                             </span>
                         </div>
@@ -193,7 +193,7 @@ export function OperatorList({ currencySymbol = "$" }) {
             </div>
 
             {/* ── Desktop table (≥ md) ── */}
-            <div className="hidden md:block rounded-2xl border border-border overflow-hidden">
+            <div className="hidden md:block rounded-xl border border-border overflow-hidden">
                 <Table>
                     <TableHeader className="bg-muted/40 hover:bg-muted/60">
                         <TableRow className="hover:bg-transparent border-border">

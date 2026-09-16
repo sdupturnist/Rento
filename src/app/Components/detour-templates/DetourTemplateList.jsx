@@ -140,7 +140,7 @@ export function DetourTemplateList({ currencySymbol = "AED" }) {
                                     </div>
 
                                     {/* Config details */}
-                                    <div className="grid grid-cols-2 gap-2 text-xs bg-slate-50 dark:bg-slate-850 p-2.5 rounded-lg">
+                                    <div className="grid grid-cols-2 gap-2 text-xs bg-muted/40 p-2.5 rounded-lg">
                                         <div>
                                             <span className="text-muted-foreground">Vehicles:</span> <span className="font-medium text-foreground">{t.vehicleCount}</span>
                                         </div>
@@ -166,7 +166,7 @@ export function DetourTemplateList({ currencySymbol = "AED" }) {
                                             <div className="flex flex-wrap gap-1.5">
                                                 {t.requirements.map((r, i) => (
                                                     <span key={i} className="inline-flex items-center gap-1 rounded bg-muted border border-input px-2 py-0.5 text-[11px]">
-                                                        <Badge variant="outline" className="text-[10px] py-0 px-1 border-slate-300 dark:border-slate-600">{r.resourceType}</Badge>
+                                                        <Badge variant="outline" className="text-[10px] py-0 px-1 border-input">{r.resourceType}</Badge>
                                                         {r.resourceName || `ID:${r.resourceId}`}
                                                         <span className="text-muted-foreground">× {Number(r.quantity).toFixed(0)}</span>
                                                     </span>
@@ -206,7 +206,7 @@ export function DetourTemplateList({ currencySymbol = "AED" }) {
                     </div>
 
                     {/* ── Desktop table (≥ md) ── */}
-                    <div className="hidden md:block rounded-2xl border border-border overflow-hidden">
+                    <div className="hidden md:block rounded-xl border border-border overflow-hidden">
                         <Table>
                             <TableHeader className="bg-muted/40">
                                 <TableRow className="hover:bg-transparent border-border">
@@ -276,7 +276,7 @@ export function DetourTemplateList({ currencySymbol = "AED" }) {
                                             </TableCell>
                                         </TableRow>
                                         {expandedRow === t.id && t.requirements?.length > 0 && (
-                                            <TableRow key={`${t.id}-reqs`} className="bg-slate-50/30 dark:bg-slate-900/30">
+                                            <TableRow key={`${t.id}-reqs`} className="bg-muted/20">
                                                 <TableCell colSpan={9} className="py-3 px-6">
                                                     <div className="text-xs font-medium text-muted-foreground mb-2">Resource Requirements</div>
                                                     <div className="flex flex-wrap gap-2">

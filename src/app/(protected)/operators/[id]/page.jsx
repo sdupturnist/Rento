@@ -117,7 +117,6 @@ export default async function OperatorDetailsPage(props) {
 
                     <OverviewSection title="Employment Details">
                         <InfoGrid>
-                            <InfoField label="Status" value={<StatusBadge status={operator.status} />} />
                             <InfoField label="Joined" value={format(operator.createdAt, "dd/MM/yyyy")} />
                         </InfoGrid>
                     </OverviewSection>

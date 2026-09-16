@@ -220,7 +220,6 @@ export default async function AssignmentViewPage({ params }) {
 
                     <OverviewSection title="Assignment Details">
                         <InfoGrid>
-                            <InfoField label="Status" value={<StatusBadge status={assignment.status} />} />
                             <InfoField label="Created At" value={format(new Date(assignment.createdAt), "dd MMM yyyy")} />
                         </InfoGrid>
                     </OverviewSection>

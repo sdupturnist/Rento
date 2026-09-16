@@ -143,7 +143,7 @@ export function MaterialList({ currencySymbol = "AED" }) {
                                 </div>
 
                                 {/* Quantities block */}
-                                <div className="grid grid-cols-3 gap-2 py-1 px-2.5 bg-slate-50 dark:bg-slate-850 rounded-lg text-center text-xs">
+                                <div className="grid grid-cols-3 gap-2 py-1 px-2.5 bg-muted/40 rounded-lg text-center text-xs">
                                     <div>
                                         <div className="text-muted-foreground mb-0.5">Total</div>
                                         <div className="font-semibold text-foreground">{Number(m.totalQuantity).toFixed(0)}</div>
@@ -191,7 +191,7 @@ export function MaterialList({ currencySymbol = "AED" }) {
                     </div>
 
                     {/* ── Desktop table (≥ md) ── */}
-                    <div className="hidden md:block rounded-2xl border border-border overflow-hidden">
+                    <div className="hidden md:block rounded-xl border border-border overflow-hidden">
                         <Table>
                             <TableHeader className="bg-muted/40">
                                 <TableRow className="hover:bg-transparent border-border">

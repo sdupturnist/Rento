@@ -181,7 +181,7 @@ export function VehicleList({ onEdit }) {
                 </div>
 
                 {/* ── Desktop table (≥ md) ── */}
-                <div className="hidden md:block rounded-2xl border border-border overflow-hidden">
+                <div className="hidden md:block rounded-xl border border-border overflow-hidden">
                     <Table>
                         <TableHeader className="bg-muted/40 hover:bg-muted/60">
                             <TableRow className="hover:bg-transparent border-border">

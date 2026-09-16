@@ -88,7 +88,6 @@ export default async function DetourServiceDetailsPage(props) {
                                 <InfoField label="Name" value={template.name} />
                                 <InfoField label="Vehicle Slots" value={template.vehicleCount?.toString() ?? "0"} />
                                 <InfoField label="Operator Slots" value={template.operatorCount?.toString() ?? "0"} />
-                                <InfoField label="Status" value={<StatusBadge status={template.status} />} />
                             </InfoGrid>
                         </OverviewSection>
 
