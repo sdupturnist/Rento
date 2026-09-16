@@ -583,7 +583,7 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
                     </FormCard>
 
                     {/* Invoice Preview & Items */}
-                    <Card className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm rounded-2xl">
+                    <Card className="border border-border bg-card shadow-xs rounded-xl">
                         <CardHeader className="pb-3 border-b">
                             <CardTitle className="text-base flex items-center gap-2">
                                 <FileText className="h-4 w-4" />
@@ -653,7 +653,7 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
                                             </TableHeader>
                                             <TableBody>
                                                 {items.map((item, idx) => (
-                                                    <TableRow key={idx} className="hover:bg-slate-50/50 dark:hover:bg-slate-900/50">
+                                                    <TableRow key={idx} className="hover:bg-muted/40">
                                                         <TableCell className="font-medium text-xs break-words max-w-[200px] leading-relaxed">
                                                             {item.description}
                                                         </TableCell>
@@ -686,7 +686,7 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
                                                                     step="0.01"
                                                                     value={item.unitPrice}
                                                                     onChange={(e) => handleUnitPriceChange(idx, e.target.value)}
-                                                                    className="h-8 w-20 text-right text-xs px-1.5 border-slate-200 focus-visible:ring-amber-500 rounded-md"
+                                                                    className="h-8 w-20 text-right text-xs px-1.5 rounded-md"
                                                                 />
                                                             </div>
                                                         </TableCell>

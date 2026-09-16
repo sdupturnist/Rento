@@ -6,6 +6,7 @@ import Link from "next/link";
 import { format } from "date-fns";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/app/Components/ui/table";
 import { Badge } from "@/app/Components/ui/badge";
+import { StatusBadge } from "@/app/Components/common/StatusBadge";
 import { Button } from "@/app/Components/ui/button";
 import { Trash2, Eye } from "lucide-react";
 import { toast } from "sonner";
@@ -77,15 +78,6 @@ export function TimesheetTable({ data, total, page, pageSize, filterParams = {} 
         return <div className="p-4 text-center text-muted-foreground">You do not have permission to view timesheets.</div>;
     }
 
-    const getStatusBadge = (status) => {
-        switch (status) {
-            case "DRAFT": return <Badge variant="secondary">Draft</Badge>;
-            case "EXPORTED": return <Badge variant="default" className="bg-blue-600">Exported</Badge>;
-            case "INVOICED": return <Badge variant="default" className="bg-green-600">Invoiced</Badge>;
-            default: return <Badge variant="outline">{status}</Badge>;
-        }
-    };
-
     const goToPage = (nextPage, nextPageSize = pageSize) => {
         const params = new URLSearchParams();
         if (filterParams.q) params.set("q", filterParams.q);
@@ -124,19 +116,19 @@ export function TimesheetTable({ data, total, page, pageSize, filterParams = {} 
                             </div>
                             <div className="flex flex-col gap-1 items-end shrink-0">
                                 {item.status === "INVOICED" ? (
-                                    getStatusBadge("INVOICED")
+                                    <StatusBadge status="INVOICED" />
                                 ) : item.approvedAt ? (
                                     <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 font-medium text-[10px] py-0 px-1">
                                         Approved
                                     </Badge>
                                 ) : (
-                                    getStatusBadge(item.status)
+                                    <StatusBadge status={item.status} />
                                 )}
                             </div>
                         </div>
 
                         {/* Details */}
-                        <div className="space-y-1.5 text-xs text-slate-650 dark:text-muted-foreground">
+                        <div className="space-y-1.5 text-xs text-muted-foreground">
                             {item.project?.name && (
                                 <div>
                                     <span className="text-muted-foreground font-normal">Project:</span>{" "}
@@ -153,20 +145,20 @@ export function TimesheetTable({ data, total, page, pageSize, filterParams = {} 
                             )}
                             <div>
                                 <span className="text-muted-foreground font-normal">Period:</span>{" "}
-                                <span className="font-medium text-slate-850 dark:text-slate-150">
+                                <span className="font-medium text-foreground">
                                     {format(new Date(item.periodStart), "dd MMM yyyy")} - {format(new Date(item.periodEnd), "dd MMM yyyy")}
                                 </span>
                             </div>
                             <div className="grid grid-cols-3 gap-2 pt-1 border-t border-border">
-                                <div className="text-center bg-slate-50 dark:bg-slate-800/40 p-1.5 rounded">
+                                <div className="text-center bg-muted/40 p-1.5 rounded">
                                     <span className="text-[10px] text-muted-foreground block uppercase">Vehicles</span>
                                     <span className="font-bold text-foreground">{item.totalVehicles}</span>
                                 </div>
-                                <div className="text-center bg-slate-50 dark:bg-slate-800/40 p-1.5 rounded">
+                                <div className="text-center bg-muted/40 p-1.5 rounded">
                                     <span className="text-[10px] text-muted-foreground block uppercase">Operators</span>
                                     <span className="font-bold text-foreground">{item.totalOperators}</span>
                                 </div>
-                                <div className="text-center bg-slate-50 dark:bg-slate-800/40 p-1.5 rounded">
+                                <div className="text-center bg-muted/40 p-1.5 rounded">
                                     <span className="text-[10px] text-muted-foreground block uppercase font-medium">Hours</span>
                                     <span className="font-bold text-primary">{item.totalHours.toFixed(1)}</span>
                                 </div>
@@ -247,13 +239,13 @@ export function TimesheetTable({ data, total, page, pageSize, filterParams = {} 
                         <TableCell>
                             <div className="flex flex-col gap-1 items-start">
                                 {item.status === "INVOICED" ? (
-                                    getStatusBadge("INVOICED")
+                                    <StatusBadge status="INVOICED" />
                                 ) : item.approvedAt ? (
                                     <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 font-medium">
                                         Approved
                                     </Badge>
                                 ) : (
-                                    getStatusBadge(item.status)
+                                    <StatusBadge status={item.status} />
                                 )}
                             </div>
                         </TableCell>

@@ -8,6 +8,7 @@ import { Input } from "@/app/Components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, } from "@/app/Components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, } from "@/app/Components/ui/table";
 import { Badge } from "@/app/Components/ui/badge";
+import { StatusBadge } from "@/app/Components/common/StatusBadge";
 import Link from "next/link";
 import { toast } from "sonner";
 import { usePermissions } from "@/app/Components/auth/PermissionsProvider";
@@ -138,13 +139,11 @@ export function InvoiceList() {
                                             {invoice.invoiceNumber}
                                         </div>
                                     </div>
-                                    <Badge variant={invoice.status === 'CANCELLED' ? 'destructive' : 'secondary'}>
-                                        {invoice.status}
-                                    </Badge>
+                                    <StatusBadge status={invoice.status} />
                                 </div>
 
                                 {/* Details */}
-                                <div className="space-y-1.5 text-xs text-slate-650 dark:text-muted-foreground">
+                                <div className="space-y-1.5 text-xs text-muted-foreground">
                                     {invoice.project?.name && (
                                         <div>
                                             <span className="text-muted-foreground">Project:</span>{" "}
@@ -182,7 +181,7 @@ export function InvoiceList() {
                                     </div>
 
                                     {/* Amount row */}
-                                    <div className="flex items-center justify-between p-2 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-border/50">
+                                    <div className="flex items-center justify-between p-2 rounded-lg bg-muted/40 border border-border">
                                         <span className="text-xs text-muted-foreground">Total Amount:</span>
                                         <span className="text-sm font-bold text-foreground flex items-center gap-0.5">
                                             <CurrencySymbol symbol={currencySymbol} />
@@ -224,7 +223,7 @@ export function InvoiceList() {
                 </div>
 
                 {/* ── Desktop View (≥ md) ── */}
-                <div className="hidden md:block rounded-2xl border border-border overflow-hidden">
+                <div className="hidden md:block rounded-xl border border-border overflow-hidden">
                     <Table>
                         <TableHeader className="bg-muted/40 hover:bg-muted/60">
                             <TableRow className="hover:bg-transparent border-border">
@@ -278,9 +277,7 @@ export function InvoiceList() {
                                             </span>
                                         </TableCell>
                                         <TableCell>
-                                            <Badge variant={invoice.status === 'CANCELLED' ? 'destructive' : 'secondary'}>
-                                                {invoice.status}
-                                            </Badge>
+                                            <StatusBadge status={invoice.status} />
                                         </TableCell>
                                         <TableCell className="text-right">
                                             <div className="flex justify-end gap-1">

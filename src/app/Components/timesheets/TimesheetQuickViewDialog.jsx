@@ -103,7 +103,7 @@ export function TimesheetQuickViewDialog({ timesheetId, open, onOpenChange }) {
                             {timesheet.lines?.length > 0 && (
                                 <div>
                                     <div className="text-xs text-muted-foreground mb-1.5">Line Items ({timesheet.lines.length})</div>
-                                    <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-x-auto">
+                                    <div className="rounded-lg border border-border overflow-x-auto">
                                         <Table>
                                             <TableHeader>
                                                 <TableRow>

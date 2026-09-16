@@ -185,7 +185,7 @@ export function ExpenseList() {
                                 <div className="space-y-1 text-xs text-muted-foreground">
                                     <div>
                                         <span className="text-muted-foreground">Date:</span>{" "}
-                                        <span className="font-medium text-slate-850 dark:text-slate-150">
+                                        <span className="font-medium text-foreground">
                                             {format(new Date(record.date), "dd/MM/yyyy")}
                                         </span>
                                     </div>
@@ -203,7 +203,7 @@ export function ExpenseList() {
                                     )}
                                     
                                     {/* Amount box */}
-                                    <div className="flex items-center justify-between p-2 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-border/50 mt-2">
+                                    <div className="flex items-center justify-between p-2 rounded-lg bg-muted/40 border border-border mt-2">
                                         <span className="text-xs text-muted-foreground">Amount:</span>
                                         <span className="text-sm font-bold text-foreground flex items-center gap-0.5">
                                             <CurrencySymbol symbol={currencySymbol} />
@@ -259,7 +259,7 @@ export function ExpenseList() {
                 </div>
 
                 {/* ── Desktop View (≥ md) ── */}
-                <div className="hidden md:block rounded-2xl border border-border overflow-hidden">
+                <div className="hidden md:block rounded-xl border border-border overflow-hidden">
                     <Table>
                         <TableHeader className="bg-muted/40 hover:bg-muted/60">
                             <TableRow className="hover:bg-transparent border-border">

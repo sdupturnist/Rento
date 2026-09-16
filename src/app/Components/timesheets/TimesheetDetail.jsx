@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { Badge } from "@/app/Components/ui/badge";
+import { StatusBadge } from "@/app/Components/common/StatusBadge";
 import { Button } from "@/app/Components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/app/Components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/app/Components/ui/table";
@@ -438,14 +439,6 @@ export function TimesheetDetail({ timesheet }) {
         }
     };
 
-    const getStatusBadge = (status) => {
-        switch (status) {
-            case "DRAFT": return <Badge variant="secondary">Draft</Badge>;
-            case "EXPORTED": return <Badge variant="default" className="bg-blue-600">Exported</Badge>;
-            case "INVOICED": return <Badge variant="default" className="bg-green-600">Invoiced</Badge>;
-            default: return <Badge variant="outline">{status}</Badge>;
-        }
-    };
     const handleSendEmail = async () => {
         setSending(true);
         try {
@@ -501,14 +494,14 @@ export function TimesheetDetail({ timesheet }) {
                         )}
                         <span>•</span>
                         {timesheet.status === "INVOICED" ? (
-                            getStatusBadge("INVOICED")
+                            <StatusBadge status="INVOICED" />
                         ) : timesheet.approvedAt ? (
                             <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200">
                                 <CheckCircle className="mr-1 h-3 w-3" />
                                 Approved {format(new Date(timesheet.approvedAt), "MMM d")}
                             </Badge>
                         ) : (
-                            getStatusBadge(timesheet.status)
+                            <StatusBadge status={timesheet.status} />
                         )}
                     </div>
                 </div>
