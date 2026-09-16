@@ -124,7 +124,7 @@ export default function MonthlySummaryReportPage() {
             />
 
             <ReportFilterPanel onClear={clearFilters}>
-                <div>
+                <div className="space-y-2">
                     <Label>Year</Label>
                     <Select value={year} onValueChange={setYear}>
                         <SelectTrigger><SelectValue placeholder="Year" /></SelectTrigger>
@@ -133,7 +133,7 @@ export default function MonthlySummaryReportPage() {
                         </SelectContent>
                     </Select>
                 </div>
-                <div>
+                <div className="space-y-2">
                     <Label>Scope</Label>
                     <Select value={isInternal} onValueChange={setIsInternal}>
                         <SelectTrigger><SelectValue placeholder="All" /></SelectTrigger>
@@ -144,7 +144,7 @@ export default function MonthlySummaryReportPage() {
                         </SelectContent>
                     </Select>
                 </div>
-                <div>
+                <div className="space-y-2">
                     <Label>Customer</Label>
                     <Select value={customerId} onValueChange={(val) => { setCustomerId(val); setProjectId("all"); }}>
                         <SelectTrigger><SelectValue placeholder="All" /></SelectTrigger>
@@ -154,7 +154,7 @@ export default function MonthlySummaryReportPage() {
                         </SelectContent>
                     </Select>
                 </div>
-                <div>
+                <div className="space-y-2">
                     <Label>Project</Label>
                     <Select value={projectId} onValueChange={setProjectId}>
                         <SelectTrigger><SelectValue placeholder="All" /></SelectTrigger>
@@ -168,7 +168,7 @@ export default function MonthlySummaryReportPage() {
 
             <Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
                 <CardContent className="p-0">
-                    <div className="rounded-2xl border border-border overflow-hidden">
+                    <div className="rounded-xl border border-border overflow-hidden">
                         <Table>
                             <TableHeader className="bg-muted/40">
                                 <TableRow className="hover:bg-transparent border-border">
@@ -205,7 +205,7 @@ export default function MonthlySummaryReportPage() {
                                                 <TableCell className="text-center">{row.assignmentCount}</TableCell>
                                             </TableRow>
                                         ))}
-                                        <TableRow className="bg-slate-100/80 dark:bg-slate-800/80 font-semibold border-t-2">
+                                        <TableRow className="bg-muted/60 font-semibold border-t-2 border-border">
                                             <TableCell>Total</TableCell>
                                             <TableCell className="text-right">{totals.totalHours.toFixed(2)}</TableCell>
                                             <TableCell className="text-right text-muted-foreground">{totals.regularHours.toFixed(2)}</TableCell>

@@ -123,11 +123,11 @@ export default function VATSummaryReportPage() {
             <ReportHeader title="VAT Summary Report" description="Summary of VAT collected from invoices" onExportPDF={handleExportPDF} onExportExcel={handleExportExcel} backHref="/reports"/>
 
             <ReportFilterPanel onClear={clearFilters}>
-                <div>
+                <div className="space-y-2">
                     <Label>From Date</Label>
                     <FormattedDatePicker value={dateFrom} onChange={setDateFrom} placeholder="Select start date"/>
                 </div>
-                <div>
+                <div className="space-y-2">
                     <Label>Customer</Label>
                     <Select value={customerId} onValueChange={setCustomerId}>
                         <SelectTrigger>
@@ -139,7 +139,7 @@ export default function VATSummaryReportPage() {
                         </SelectContent>
                     </Select>
                 </div>
-                <div>
+                <div className="space-y-2">
                     <Label>To Date</Label>
                     <FormattedDatePicker value={dateTo} onChange={setDateTo} placeholder="Select end date"/>
                 </div>
@@ -147,7 +147,7 @@ export default function VATSummaryReportPage() {
 
             <Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
                 <CardContent className="p-0">
-                    <div className="rounded-2xl border border-border overflow-hidden">
+                    <div className="rounded-xl border border-border overflow-hidden">
                         <Table>
                             <TableHeader className="bg-muted/40">
                                 <TableRow className="hover:bg-transparent border-border">
@@ -177,7 +177,7 @@ export default function VATSummaryReportPage() {
                                                 <TableCell className="text-right font-medium"><CurrencySymbol symbol={currencySymbol} />{invoice.vatAmount.toFixed(2)}</TableCell>
                                                 <TableCell className="text-right font-bold"><CurrencySymbol symbol={currencySymbol} />{invoice.total.toFixed(2)}</TableCell>
                                             </TableRow>))}
-                                        <TableRow className="bg-slate-100/50 dark:bg-slate-800/50 font-bold">
+                                        <TableRow className="bg-muted/50 font-bold">
                                             <TableCell colSpan={6} className="text-right">Total VAT:</TableCell>
                                             <TableCell className="text-right"><CurrencySymbol symbol={currencySymbol} />{totalVAT.toFixed(2)}</TableCell>
                                             <TableCell></TableCell>

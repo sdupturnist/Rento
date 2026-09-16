@@ -249,7 +249,7 @@ export function BrandingSettings({ onDirtyStateChange }) {
 
                 {/* Theme Color Picker */}
                 <div className="space-y-3 border-t pt-4">
-                    <div>
+                    <div className="space-y-2">
                         <Label>Theme Color</Label>
                         <p className="text-xs text-muted-foreground mt-0.5">Sets the primary accent color across the entire app (sidebar, buttons, badges, and glows).</p>
                     </div>
@@ -307,7 +307,7 @@ export function BrandingSettings({ onDirtyStateChange }) {
 
                 {/* SEO Settings */}
                 <div className="space-y-4 border-t pt-4">
-                    <div>
+                    <div className="space-y-2">
                         <Label className="text-base">SEO Settings</Label>
                         <p className="text-xs text-muted-foreground mt-0.5">Controls the browser tab title and search engine description.</p>
                     </div>

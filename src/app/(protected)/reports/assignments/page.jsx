@@ -9,6 +9,7 @@ import { Label } from "@/app/Components/ui/label";
 import { Button } from "@/app/Components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/app/Components/ui/table";
 import { Badge } from "@/app/Components/ui/badge";
+import { StatusBadge } from "@/app/Components/common/StatusBadge";
 import { Card, CardContent } from "@/app/Components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/Components/ui/select";
 import { toast } from "sonner";
@@ -113,15 +114,15 @@ export default function AssignmentsReportPage() {
             <ReportHeader title="Assignment Report" description="Overview of all assignments with vehicle and operator counts" backHref="/reports" onExportPDF={handleExportPDF} onExportExcel={handleExportExcel}/>
 
             <ReportFilterPanel onClear={clearFilters}>
-                <div>
+                <div className="space-y-2">
                     <Label>From Date</Label>
                     <FormattedDatePicker value={dateFrom} onChange={setDateFrom} placeholder="Select start date"/>
                 </div>
-                <div>
+                <div className="space-y-2">
                     <Label>To Date</Label>
                     <FormattedDatePicker value={dateTo} onChange={setDateTo} placeholder="Select end date"/>
                 </div>
-                <div>
+                <div className="space-y-2">
                     <Label>Customer</Label>
                     <Select value={customerId} onValueChange={(val) => { setCustomerId(val); setProjectId("all"); }}>
                         <SelectTrigger>
@@ -133,7 +134,7 @@ export default function AssignmentsReportPage() {
                         </SelectContent>
                     </Select>
                 </div>
-                <div>
+                <div className="space-y-2">
                     <Label>Project</Label>
                     <Select value={projectId} onValueChange={setProjectId}>
                         <SelectTrigger>
@@ -145,7 +146,7 @@ export default function AssignmentsReportPage() {
                         </SelectContent>
                     </Select>
                 </div>
-                <div>
+                <div className="space-y-2">
                     <Label>Status</Label>
                     <Select value={status} onValueChange={setStatus}>
                         <SelectTrigger>
@@ -162,7 +163,7 @@ export default function AssignmentsReportPage() {
 
             <Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
                 <CardContent className="p-0">
-                    <div className="rounded-2xl border border-border overflow-hidden">
+                    <div className="rounded-xl border border-border overflow-hidden">
                         <Table>
                             <TableHeader className="bg-muted/40">
                                 <TableRow className="hover:bg-transparent border-border">
@@ -194,9 +195,7 @@ export default function AssignmentsReportPage() {
                                             <TableCell className="text-center font-medium">{assignment.totalVehicles}</TableCell>
                                             <TableCell className="text-center font-medium">{assignment.totalOperators}</TableCell>
                                             <TableCell className="text-center">
-                                                <Badge variant={assignment.status === "ACTIVE" ? "default" : "secondary"}>
-                                                    {assignment.status}
-                                                </Badge>
+                                                <StatusBadge status={assignment.status} />
                                             </TableCell>
                                         </TableRow>)))}
                             </TableBody>

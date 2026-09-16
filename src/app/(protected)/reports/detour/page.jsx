@@ -117,15 +117,15 @@ export default function DetourReportPage() {
             />
 
             <ReportFilterPanel onClear={clearFilters}>
-                <div>
+                <div className="space-y-2">
                     <Label>From Date</Label>
                     <FormattedDatePicker value={dateFrom} onChange={setDateFrom} placeholder="Select start date" />
                 </div>
-                <div>
+                <div className="space-y-2">
                     <Label>To Date</Label>
                     <FormattedDatePicker value={dateTo} onChange={setDateTo} placeholder="Select end date" />
                 </div>
-                <div>
+                <div className="space-y-2">
                     <Label>Customer</Label>
                     <Select value={customerId} onValueChange={(val) => { setCustomerId(val); setProjectId("all"); }}>
                         <SelectTrigger><SelectValue placeholder="All" /></SelectTrigger>
@@ -135,7 +135,7 @@ export default function DetourReportPage() {
                         </SelectContent>
                     </Select>
                 </div>
-                <div>
+                <div className="space-y-2">
                     <Label>Project</Label>
                     <Select value={projectId} onValueChange={setProjectId}>
                         <SelectTrigger><SelectValue placeholder="All" /></SelectTrigger>
@@ -149,7 +149,7 @@ export default function DetourReportPage() {
 
             <Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
                 <CardContent className="p-0">
-                    <div className="rounded-2xl border border-border overflow-hidden">
+                    <div className="rounded-xl border border-border overflow-hidden">
                         <Table>
                             <TableHeader className="bg-muted/40">
                                 <TableRow className="hover:bg-transparent border-border">

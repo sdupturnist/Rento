@@ -198,12 +198,12 @@ export const BulkTimeLogEntry = forwardRef(function BulkTimeLogEntry(
                     </div>
                     <div className="grid grid-cols-2 gap-3 max-w-md">
                         {commonTimedShift && (
-                            <div>
+                            <div className="space-y-2">
                                 <Label className="text-xs text-muted-foreground">Start Time</Label>
                                 <Input type="time" value={commonStartTime} onChange={e => setCommonStartTime(e.target.value)} />
                             </div>
                         )}
-                        <div>
+                        <div className="space-y-2">
                             <Label className="text-xs text-muted-foreground">Hours</Label>
                             <Input type="number" step="0.5" min="0" max="24" value={commonHours} onChange={e => setCommonHours(e.target.value)} />
                         </div>
@@ -310,7 +310,7 @@ export const BulkTimeLogEntry = forwardRef(function BulkTimeLogEntry(
             </div>
 
             {rows.length > 0 && (
-                <div>
+                <div className="space-y-2">
                     <Label className="text-xs text-muted-foreground">Remarks (applied to every entry created)</Label>
                     <Textarea value={remarks} onChange={e => setRemarks(e.target.value)} placeholder="Optional remarks..." />
                 </div>

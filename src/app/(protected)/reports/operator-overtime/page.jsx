@@ -196,7 +196,7 @@ export default function OperatorReportPage() {
             />
 
             <ReportFilterPanel onClear={clearFilters}>
-                <div>
+                <div className="space-y-2">
                     <Label>Report Type</Label>
                     <Select value={reportType} onValueChange={handleReportTypeChange}>
                         <SelectTrigger><SelectValue /></SelectTrigger>
@@ -206,15 +206,15 @@ export default function OperatorReportPage() {
                         </SelectContent>
                     </Select>
                 </div>
-                <div>
+                <div className="space-y-2">
                     <Label>From Date</Label>
                     <FormattedDatePicker value={dateFrom} onChange={setDateFrom} placeholder="Select start date" />
                 </div>
-                <div>
+                <div className="space-y-2">
                     <Label>To Date</Label>
                     <FormattedDatePicker value={dateTo} onChange={setDateTo} placeholder="Select end date" />
                 </div>
-                <div>
+                <div className="space-y-2">
                     <Label>Operator <span className="text-red-500">*</span></Label>
                     <Select value={operatorId} onValueChange={handleOperatorChange}>
                         <SelectTrigger><SelectValue placeholder="Select Operator" /></SelectTrigger>
@@ -224,7 +224,7 @@ export default function OperatorReportPage() {
                     </Select>
                 </div>
                 {isDaily && (
-                    <div>
+                    <div className="space-y-2">
                         <Label>Project</Label>
                         <Select value={projectFilter} onValueChange={handleProjectFilterChange} disabled={!reportData}>
                             <SelectTrigger><SelectValue placeholder="All" /></SelectTrigger>
@@ -235,7 +235,7 @@ export default function OperatorReportPage() {
                         </Select>
                     </div>
                 )}
-                <div>
+                <div className="space-y-2">
                     <Label>Assignment</Label>
                     <Select value={assignmentFilter} onValueChange={setAssignmentFilter} disabled={!reportData}>
                         <SelectTrigger><SelectValue placeholder="All" /></SelectTrigger>
@@ -248,7 +248,7 @@ export default function OperatorReportPage() {
             </ReportFilterPanel>
 
             {!operatorId && (
-                <div className="h-48 flex items-center justify-center text-muted-foreground border-2 border-dashed rounded-2xl">
+                <div className="h-48 flex items-center justify-center text-muted-foreground border-2 border-dashed border-border rounded-xl">
                     <p>Select a period and an operator to view the report</p>
                 </div>
             )}
@@ -260,7 +260,7 @@ export default function OperatorReportPage() {
             )}
 
             {operatorId && reportError && !isLoading && (
-                <div className="h-48 flex items-center justify-center rounded-2xl border-2 border-dashed border-red-200 dark:border-red-900">
+                <div className="h-48 flex items-center justify-center rounded-xl border-2 border-dashed border-red-200 dark:border-red-500/30">
                     <div className="text-center space-y-1">
                         <p className="text-red-500 font-medium">Failed to load report</p>
                         <p className="text-xs text-muted-foreground">{reportError?.message || "Unknown error"}</p>
@@ -271,7 +271,7 @@ export default function OperatorReportPage() {
             {reportData && (
                 <div className="space-y-6">
                     {/* Operator Overview */}
-                    <Card className="border-border bg-card shadow-sm rounded-2xl">
+                    <Card className="border-border bg-card shadow-xs rounded-xl">
                         <CardContent className="p-5">
                             <div className="grid grid-cols-2 md:grid-cols-3 gap-5">
                                 <div className="space-y-0.5">
@@ -320,7 +320,7 @@ export default function OperatorReportPage() {
                             { label: "OT / Holiday Hours", value: `${fmtHours(effectiveSummary.overtimeHours)} / ${fmtHours(effectiveSummary.holidayHours)} h`, icon: Clock, color: "text-orange-600 dark:text-orange-400" },
                             { label: "Estimated Cost", value: `${currencySymbol} ${effectiveSummary.estimatedCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, icon: Banknote, color: "text-emerald-600 dark:text-emerald-400" },
                         ].map(({ label, value, icon: Icon, color }) => (
-                            <Card key={label} className="border-border bg-card shadow-sm rounded-2xl">
+                            <Card key={label} className="border-border bg-card shadow-xs rounded-xl">
                                 <CardContent className="p-4 flex items-center gap-3">
                                     <div className={`p-2 rounded-lg bg-muted/50 ${color}`}>
                                         <Icon className="h-5 w-5" />
@@ -335,7 +335,7 @@ export default function OperatorReportPage() {
                     </div>
 
                     {/* Assignment Breakdown */}
-                    <Card className="border-border bg-card shadow-sm rounded-2xl overflow-hidden">
+                    <Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
                         <CardHeader className="pb-3 border-b border-border bg-muted/40">
                             <CardTitle className="text-sm font-semibold flex items-center gap-2">
                                 <Briefcase className="h-4 w-4 text-muted-foreground" />

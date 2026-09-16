@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Card, CardContent } from "@/app/Components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/app/Components/ui/table";
 import { Badge } from "@/app/Components/ui/badge";
+import { StatusBadge } from "@/app/Components/common/StatusBadge";
 import { Loader2 } from "lucide-react";
 import { generateReportPDF, generateReportExcel, formatDataForExport } from "@/app/lib/export-utils";
 export default function MaintenanceReportPage() {
@@ -68,14 +69,6 @@ export default function MaintenanceReportPage() {
         setTypeId("all");
         setVehicleId("all");
     };
-    const statusBadge = (val) => {
-        const variants = {
-            SCHEDULED: "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200",
-            IN_PROGRESS: "bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200",
-            COMPLETED: "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200",
-        };
-        return <Badge className={variants[val] || "bg-slate-100 text-slate-800"}>{val.replace("_", " ")}</Badge>;
-    };
     const handleExport = (formatType) => {
         try {
             const { headers, rows: dataRows } = formatDataForExport(rows, [
@@ -105,15 +98,15 @@ export default function MaintenanceReportPage() {
             <ReportHeader title="Maintenance Report" description="Overview of maintenance tasks, status, and costs." backHref="/reports" onExportPDF={() => handleExport("pdf")} onExportExcel={() => handleExport("excel")}/>
 
             <ReportFilterPanel onClear={clearFilters}>
-                <div>
+                <div className="space-y-2">
                     <Label>From Date</Label>
                     <FormattedDatePicker value={dateFrom} onChange={setDateFrom} placeholder="Select start date"/>
                 </div>
-                <div>
+                <div className="space-y-2">
                     <Label>To Date</Label>
                     <FormattedDatePicker value={dateTo} onChange={setDateTo} placeholder="Select end date"/>
                 </div>
-                <div>
+                <div className="space-y-2">
                     <Label>Status</Label>
                     <Select value={status} onValueChange={setStatus}>
                         <SelectTrigger><SelectValue placeholder="All"/></SelectTrigger>
@@ -125,7 +118,7 @@ export default function MaintenanceReportPage() {
                         </SelectContent>
                     </Select>
                 </div>
-                <div>
+                <div className="space-y-2">
                     <Label>Vehicle</Label>
                     <Select value={vehicleId} onValueChange={setVehicleId}>
                         <SelectTrigger><SelectValue placeholder="All"/></SelectTrigger>
@@ -135,7 +128,7 @@ export default function MaintenanceReportPage() {
                         </SelectContent>
                     </Select>
                 </div>
-                <div>
+                <div className="space-y-2">
                     <Label>Type</Label>
                     <Select value={typeId} onValueChange={setTypeId}>
                         <SelectTrigger><SelectValue placeholder="All"/></SelectTrigger>
@@ -149,7 +142,7 @@ export default function MaintenanceReportPage() {
 
             <Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
                 <CardContent className="p-0">
-                    <div className="rounded-2xl border border-border overflow-hidden">
+                    <div className="rounded-xl border border-border overflow-hidden">
                         <Table>
                             <TableHeader className="bg-muted/40">
                                 <TableRow className="hover:bg-transparent border-border">
@@ -178,7 +171,7 @@ export default function MaintenanceReportPage() {
                                             <TableCell>{m.maintenanceType?.name}</TableCell>
                                             <TableCell>{format(new Date(m.startDate), "dd MMM yyyy")}</TableCell>
                                             <TableCell>{m.endDate ? format(new Date(m.endDate), "dd MMM yyyy") : "-"}</TableCell>
-                                            <TableCell>{statusBadge(m.status)}</TableCell>
+                                            <TableCell><StatusBadge status={m.status} /></TableCell>
                                             <TableCell className="text-right">
                                                 {m.amount !== null && m.amount !== undefined ? m.amount.toLocaleString(undefined, { minimumFractionDigits: 2 }) : "-"}
                                             </TableCell>

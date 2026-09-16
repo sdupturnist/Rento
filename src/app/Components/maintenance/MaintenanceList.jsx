@@ -280,7 +280,7 @@ export function MaintenanceList() {
                                     </div>
 
                                     {/* Amount box */}
-                                    <div className="flex items-center justify-between p-2 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-border/50 mt-2">
+                                    <div className="flex items-center justify-between p-2 rounded-lg bg-muted/40 border border-border mt-2">
                                         <span className="text-xs text-muted-foreground">Cost:</span>
                                         <span className="text-sm font-bold text-foreground flex items-center gap-0.5">
                                             <CurrencySymbol symbol={currencySymbol} />
@@ -336,7 +336,7 @@ export function MaintenanceList() {
                 </div>
 
                 {/* ── Desktop View (≥ md) ── */}
-                <div className="hidden md:block rounded-2xl border border-border overflow-hidden">
+                <div className="hidden md:block rounded-xl border border-border overflow-hidden">
                     <Table>
                         <TableHeader className="bg-muted/40">
                             <TableRow>

@@ -137,7 +137,7 @@ export default function TimesheetsReportPage() {
             <ReportHeader title="Timesheet Report" description="Overview of all timesheets with summary metrics" backHref="/reports" onExportPDF={handleExportPDF} onExportExcel={handleExportExcel}/>
 
             <ReportFilterPanel onClear={clearFilters}>
-                <div>
+                <div className="space-y-2">
                     <Label>Customer</Label>
                     <Select value={customerId} onValueChange={(val) => { setCustomerId(val); setProjectId("all"); }}>
                         <SelectTrigger>
@@ -149,7 +149,7 @@ export default function TimesheetsReportPage() {
                         </SelectContent>
                     </Select>
                 </div>
-                <div>
+                <div className="space-y-2">
                     <Label>Project</Label>
                     <Select value={projectId} onValueChange={setProjectId}>
                         <SelectTrigger>
@@ -161,7 +161,7 @@ export default function TimesheetsReportPage() {
                         </SelectContent>
                     </Select>
                 </div>
-                <div>
+                <div className="space-y-2">
                     <Label>Status</Label>
                     <Select value={status} onValueChange={(val) => { setStatus(val); setPage(1); }}>
                         <SelectTrigger>
@@ -177,7 +177,7 @@ export default function TimesheetsReportPage() {
                         </SelectContent>
                     </Select>
                 </div>
-                <div>
+                <div className="space-y-2">
                     <Label>Month</Label>
                     <Select value={month} onValueChange={handleMonthChange}>
                         <SelectTrigger>
@@ -189,7 +189,7 @@ export default function TimesheetsReportPage() {
                         </SelectContent>
                     </Select>
                 </div>
-                <div>
+                <div className="space-y-2">
                     <Label>Year</Label>
                     <Select value={year} onValueChange={(val) => { setYear(val); if (val === "all") setMonth("all"); setPage(1); }}>
                         <SelectTrigger>
@@ -205,7 +205,7 @@ export default function TimesheetsReportPage() {
 
             <Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
                 <CardContent className="p-0">
-                    <div className="rounded-2xl border border-border overflow-hidden">
+                    <div className="rounded-xl border border-border overflow-hidden">
                         <Table>
                             <TableHeader className="bg-muted/40">
                                 <TableRow className="hover:bg-transparent border-border">

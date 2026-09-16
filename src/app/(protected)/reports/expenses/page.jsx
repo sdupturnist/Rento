@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Card, CardContent, CardHeader, CardTitle } from "@/app/Components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/app/Components/ui/table";
 import { Badge } from "@/app/Components/ui/badge";
+import { StatusBadge } from "@/app/Components/common/StatusBadge";
 import { Loader2 } from "lucide-react";
 import { generateReportPDF, generateReportExcel, formatDataForExport } from "@/app/lib/export-utils";
 import { useSettings } from "@/app/Components/providers/SettingsProvider";
@@ -77,14 +78,6 @@ export default function ExpenseReportPage() {
         setVehicleId("all");
     };
 
-    const statusBadge = (val) => {
-        const variants = {
-            DRAFT: "bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200",
-            CONFIRMED: "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200",
-        };
-        return <Badge className={variants[val] || "bg-slate-100 text-slate-800"}>{val}</Badge>;
-    };
-
     const handleExport = (formatType) => {
         try {
             const { headers, rows: dataRows } = formatDataForExport(rows, [
@@ -122,15 +115,15 @@ export default function ExpenseReportPage() {
             />
 
             <ReportFilterPanel onClear={clearFilters}>
-                <div>
+                <div className="space-y-2">
                     <Label>From Date</Label>
                     <FormattedDatePicker value={dateFrom} onChange={setDateFrom} placeholder="Select start date" />
                 </div>
-                <div>
+                <div className="space-y-2">
                     <Label>To Date</Label>
                     <FormattedDatePicker value={dateTo} onChange={setDateTo} placeholder="Select end date" />
                 </div>
-                <div>
+                <div className="space-y-2">
                     <Label>Status</Label>
                     <Select value={status} onValueChange={setStatus}>
                         <SelectTrigger><SelectValue placeholder="All" /></SelectTrigger>
@@ -141,7 +134,7 @@ export default function ExpenseReportPage() {
                         </SelectContent>
                     </Select>
                 </div>
-                <div>
+                <div className="space-y-2">
                     <Label>Vehicle</Label>
                     <Select value={vehicleId} onValueChange={setVehicleId}>
                         <SelectTrigger><SelectValue placeholder="All" /></SelectTrigger>
@@ -153,7 +146,7 @@ export default function ExpenseReportPage() {
                         </SelectContent>
                     </Select>
                 </div>
-                <div>
+                <div className="space-y-2">
                     <Label>Type</Label>
                     <Select value={typeId} onValueChange={setTypeId}>
                         <SelectTrigger><SelectValue placeholder="All" /></SelectTrigger>
@@ -199,7 +192,7 @@ export default function ExpenseReportPage() {
 
             <Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
                 <CardContent className="p-0">
-                    <div className="rounded-2xl border border-border overflow-hidden">
+                    <div className="rounded-xl border border-border overflow-hidden">
                         <Table>
                             <TableHeader className="bg-muted/40">
                                 <TableRow className="hover:bg-transparent border-border">
@@ -234,7 +227,7 @@ export default function ExpenseReportPage() {
                                             <TableCell>{m.expenseType?.name || "-"}</TableCell>
                                             <TableCell>{m.vehicle?.vehicleCode || "-"}</TableCell>
                                             <TableCell>{m.project?.name || "-"}</TableCell>
-                                            <TableCell>{statusBadge(m.status)}</TableCell>
+                                            <TableCell><StatusBadge status={m.status} /></TableCell>
                                             <TableCell className="text-right font-medium">
                                                 {m.amount !== null && m.amount !== undefined
                                                     ? <span className="inline-flex items-center gap-1"><CurrencySymbol symbol={currencySymbol} /> {m.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>

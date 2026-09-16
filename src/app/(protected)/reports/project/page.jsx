@@ -170,7 +170,7 @@ function buildExportSections({ projects, grandSummary, combined, currencySymbol 
 
 function SectionCard({ title, icon: Icon, count, children }) {
     return (
-        <Card className="border-border bg-card shadow-sm rounded-2xl overflow-hidden">
+        <Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
             <CardHeader className="pb-3 border-b border-border bg-muted/40">
                 <CardTitle className="text-sm font-semibold flex items-center gap-2">
                     <Icon className="h-4 w-4 text-muted-foreground" />
@@ -244,7 +244,7 @@ function AssignmentRow({ assignment, currencySymbol, showProject }) {
                 </TableCell>
             </TableRow>
             {expanded && (
-                <TableRow className="bg-slate-50/30 dark:bg-slate-900/30">
+                <TableRow className="bg-muted/20">
                     <TableCell colSpan={colSpan} className="p-0">
                         <div className="px-8 py-3 space-y-3">
                             {resources.vehicles.length > 0 && (
@@ -372,7 +372,7 @@ function AssignmentRow({ assignment, currencySymbol, showProject }) {
 
 function ProjectOverviewCard({ project }) {
     return (
-        <Card className="border-border bg-card shadow-sm rounded-2xl">
+        <Card className="border-border bg-card shadow-xs rounded-xl">
             <CardContent className="p-5">
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-5">
                     <div className="space-y-0.5">
@@ -412,7 +412,7 @@ function ProjectOverviewCard({ project }) {
 function ProjectsIncludedCard({ projects }) {
     const customerNames = [...new Set(projects.map(p => p.customer?.companyName).filter(Boolean))];
     return (
-        <Card className="border-border bg-card shadow-sm rounded-2xl">
+        <Card className="border-border bg-card shadow-xs rounded-xl">
             <CardContent className="p-5 space-y-3">
                 <div className="flex items-center justify-between flex-wrap gap-2">
                     <p className="text-xs text-muted-foreground uppercase tracking-wider flex items-center gap-1">
@@ -454,7 +454,7 @@ function ReportBody({ assignments, timesheets, invoices, expenses, summary, curr
             {/* Summary Totals */}
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
                 {tiles.map(({ label, value, icon: Icon, color }) => (
-                    <Card key={label} className="border-border bg-card shadow-sm rounded-2xl">
+                    <Card key={label} className="border-border bg-card shadow-xs rounded-xl">
                         <CardContent className="p-4 flex items-center gap-3">
                             <div className={`p-2 rounded-lg bg-muted/50 ${color}`}>
                                 <Icon className="h-5 w-5" />
@@ -607,7 +607,7 @@ function ReportBody({ assignments, timesheets, invoices, expenses, summary, curr
                                     </TableCell>
                                 </TableRow>
                             ))}
-                            <TableRow className="bg-slate-50/80 dark:bg-slate-900/80 font-semibold">
+                            <TableRow className="bg-muted/60 font-semibold">
                                 <TableCell colSpan={expenseTotalColSpan} className="text-right text-sm">Total Expenses:</TableCell>
                                 <TableCell className="text-right text-sm text-amber-600 dark:text-amber-400">
                                     <CurrencySymbol symbol={currencySymbol} />{summary.totalExpenses.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -724,7 +724,7 @@ export default function ProjectReportPage() {
             />
 
             <ReportFilterPanel onClear={clearFilters}>
-                <div>
+                <div className="space-y-2">
                     <Label>Customer</Label>
                     <Select value={customerId} onValueChange={(val) => { setCustomerId(val); setProjectId(""); }}>
                         <SelectTrigger><SelectValue placeholder="All Customers" /></SelectTrigger>
@@ -734,7 +734,7 @@ export default function ProjectReportPage() {
                         </SelectContent>
                     </Select>
                 </div>
-                <div>
+                <div className="space-y-2">
                     <Label>Project <span className="text-red-500">*</span></Label>
                     <Select value={projectId} onValueChange={setProjectId}>
                         <SelectTrigger><SelectValue placeholder="Select Project" /></SelectTrigger>
@@ -744,18 +744,18 @@ export default function ProjectReportPage() {
                         </SelectContent>
                     </Select>
                 </div>
-                <div>
+                <div className="space-y-2">
                     <Label>From Date</Label>
                     <FormattedDatePicker value={startDate} onChange={setStartDate} placeholder="Select start date" />
                 </div>
-                <div>
+                <div className="space-y-2">
                     <Label>To Date</Label>
                     <FormattedDatePicker value={endDate} onChange={setEndDate} placeholder="Select end date" />
                 </div>
             </ReportFilterPanel>
 
             {!projectId && (
-                <div className="h-48 flex items-center justify-center text-muted-foreground border-2 border-dashed rounded-2xl">
+                <div className="h-48 flex items-center justify-center text-muted-foreground border-2 border-dashed border-border rounded-xl">
                     <p>Select a project (or "All Projects") to view its report</p>
                 </div>
             )}
@@ -767,7 +767,7 @@ export default function ProjectReportPage() {
             )}
 
             {projectId && reportError && !isLoading && (
-                <div className="h-48 flex items-center justify-center rounded-2xl border-2 border-dashed border-red-200 dark:border-red-900">
+                <div className="h-48 flex items-center justify-center rounded-xl border-2 border-dashed border-red-200 dark:border-red-500/30">
                     <div className="text-center space-y-1">
                         <p className="text-red-500 font-medium">Failed to load report</p>
                         <p className="text-xs text-muted-foreground">{reportError?.message || "Unknown error"}</p>
@@ -776,7 +776,7 @@ export default function ProjectReportPage() {
             )}
 
             {reportData && projects.length === 0 && (
-                <div className="h-48 flex items-center justify-center text-muted-foreground border-2 border-dashed rounded-2xl">
+                <div className="h-48 flex items-center justify-center text-muted-foreground border-2 border-dashed border-border rounded-xl">
                     <p>No projects found for the selected customer.</p>
                 </div>
             )}
