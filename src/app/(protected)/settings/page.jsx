@@ -100,6 +100,8 @@ function SettingsContent() {
     const router = useRouter();
     const pathname = usePathname();
     const currentTab = searchParams.get("tab") || "company";
+    const currentSub = searchParams.get("sub") || "vehicle";
+    const currentSubtab = searchParams.get("subtab") || undefined;
     const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
     const [alertOpen, setAlertOpen] = useState(false);
     const [pendingTab, setPendingTab] = useState(null);
@@ -131,9 +133,13 @@ function SettingsContent() {
         updateTab(value);
     };
 
-    const updateTab = (value) => {
+    const updateTab = (value, extra = {}) => {
         const params = new URLSearchParams(searchParams);
         params.set("tab", value);
+        for (const [key, val] of Object.entries(extra)) {
+            if (val === null || val === undefined) params.delete(key);
+            else params.set(key, val);
+        }
         router.push(`${pathname}?${params.toString()}`, { scroll: false });
         setIsMobileMenuOpen(false); // Proactively close mobile menu on tab switch
     };
@@ -277,7 +283,7 @@ function SettingsContent() {
 
                     {activeTab === "master" && (
                         <div className="space-y-4">
-                            <Tabs defaultValue="vehicle" className="w-full">
+                            <Tabs value={currentSub} onValueChange={(v) => updateTab("master", { sub: v, subtab: null })} className="w-full">
                                 <TabsList className="grid grid-cols-4 w-full">
                                     <TabsTrigger value="vehicle">Vehicle</TabsTrigger>
                                     <TabsTrigger value="operator">Operator</TabsTrigger>
@@ -292,7 +298,7 @@ function SettingsContent() {
                                             Manage master data for vehicles including types, brands, models, registration authorities, and document types.
                                         </p>
                                     </div>
-                                    <Tabs defaultValue="types" className="w-full">
+                                    <Tabs value={currentSub === "vehicle" ? (currentSubtab || "types") : "types"} onValueChange={(v) => updateTab("master", { sub: "vehicle", subtab: v })} className="w-full">
                                         <TabsList className="grid grid-cols-5 w-full mb-4">
                                             <TabsTrigger value="types">Vehicle Types</TabsTrigger>
                                             <TabsTrigger value="brands">Brands</TabsTrigger>
@@ -354,7 +360,10 @@ function SettingsContent() {
                                 </TabsContent>
 
                                 <TabsContent value="operator" className="mt-4">
-                                    <OperatorMasterConfig />
+                                    <OperatorMasterConfig
+                                        initialTab={currentSub === "operator" ? currentSubtab : undefined}
+                                        onTabChange={(v) => updateTab("master", { sub: "operator", subtab: v })}
+                                    />
                                 </TabsContent>
 
                                 <TabsContent value="maintenance" className="mt-4">

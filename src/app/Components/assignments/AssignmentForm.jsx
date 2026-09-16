@@ -21,6 +21,7 @@ import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { usePermissions } from "@/app/Components/auth/PermissionsProvider";
 import { shiftInterval, intervalsOverlap, isValidShiftDuration, isValidShiftTimeString, computeShiftStartAt, formatShiftLabel } from "@/app/lib/shift-utils";
 import { useUploadCleanup } from "@/app/lib/hooks/useUploadCleanup";
+import { MasterConfigNotice } from "@/app/Components/common/MasterConfigNotice";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -195,7 +196,9 @@ export function AssignmentForm({ initialData, canSplit = false }) {
     const [labours, setLabours] = useState([]);
     const [workTypes, setWorkTypes] = useState([]);
 
-    const { data: detourTemplates = [] } = useQuery({
+    const [masterDataLoaded, setMasterDataLoaded] = useState(false);
+
+    const { data: detourTemplates = [], isLoading: detourTemplatesLoading } = useQuery({
         queryKey: ["detour-templates"],
         queryFn: async () => {
             const res = await fetch("/api/detour-templates", { cache: "no-store" });
@@ -344,6 +347,8 @@ export function AssignmentForm({ initialData, canSplit = false }) {
             } catch (error) {
                 console.error("Error loading form data:", error);
                 toast.error("Failed to load form data");
+            } finally {
+                setMasterDataLoaded(true);
             }
         };
         fetchData();
@@ -891,6 +896,8 @@ export function AssignmentForm({ initialData, canSplit = false }) {
                                     labours={labours}
                                     detourTemplates={detourTemplates}
                                     workTypes={workTypes}
+                                    masterDataLoaded={masterDataLoaded}
+                                    detourTemplatesLoading={detourTemplatesLoading}
                                     watchStartDate={watchStartDate}
                                     watchEndDate={watchEndDate}
                                     watchBillingCycle={watchBillingCycle}
@@ -1125,7 +1132,7 @@ function OperatorBlockFields({ blockIndex, form, operators, workTypes, watchStar
 
 // ─── MATERIAL block fields ────────────────────────────────────────────────────
 
-function MaterialBlockFields({ blockIndex, form, materials, watchStartDate: propStart, watchEndDate: propEnd }) {
+function MaterialBlockFields({ blockIndex, form, materials, watchStartDate: propStart, watchEndDate: propEnd, masterDataLoaded }) {
     const watchStart = form.watch("startDate") || propStart;
     const watchEnd = form.watch("endDate") || propEnd;
     const blockStart = form.watch(`blocks.${blockIndex}.startDate`);
@@ -1133,6 +1140,16 @@ function MaterialBlockFields({ blockIndex, form, materials, watchStartDate: prop
     const materialId = form.watch(`blocks.${blockIndex}.materialId`);
 
     const selectedMaterial = materials.find(m => m.id === materialId);
+
+    if (masterDataLoaded && materials.length === 0) {
+        return (
+            <MasterConfigNotice
+                message="No materials have been added yet. Please add one in the Materials module before creating a material block."
+                href="/materials"
+                actionLabel="Go to Materials"
+            />
+        );
+    }
 
     return (
         <div className="space-y-4">
@@ -1190,13 +1207,23 @@ function MaterialBlockFields({ blockIndex, form, materials, watchStartDate: prop
 
 // ─── LABOUR block fields ────────────────────────────────────────────────────
 
-function LabourBlockFields({ blockIndex, form, labours, watchStartDate: propStart, watchEndDate: propEnd }) {
+function LabourBlockFields({ blockIndex, form, labours, watchStartDate: propStart, watchEndDate: propEnd, masterDataLoaded }) {
     const watchStart = form.watch("startDate") || propStart;
     const watchEnd = form.watch("endDate") || propEnd;
     const blockStart = form.watch(`blocks.${blockIndex}.startDate`);
     const labourTypeId = form.watch(`blocks.${blockIndex}.labourTypeId`);
 
     const selectedLabour = labours.find(l => l.id === labourTypeId);
+
+    if (masterDataLoaded && labours.length === 0) {
+        return (
+            <MasterConfigNotice
+                message="Labour Types have not been configured yet. Please add one in the Labours module before creating a labour block."
+                href="/labours"
+                actionLabel="Go to Labours"
+            />
+        );
+    }
 
     return (
         <div className="space-y-4">
@@ -1254,7 +1281,7 @@ function LabourBlockFields({ blockIndex, form, labours, watchStartDate: propStar
 
 // ─── DETOUR block fields ─────────────────────────────────────────────────────
 
-function DetourBlockFields({ blockIndex, form, detourTemplates, vehicles, operators, materials, labours, workTypes, watchStartDate: propStart, watchEndDate: propEnd, watchBillingCycle, settings, busyVehicleIds, busyOperatorIds }) {
+function DetourBlockFields({ blockIndex, form, detourTemplates, vehicles, operators, materials, labours, workTypes, watchStartDate: propStart, watchEndDate: propEnd, watchBillingCycle, settings, busyVehicleIds, busyOperatorIds, detourTemplatesLoading }) {
     const watchStart = form.watch("startDate") || propStart;
     const watchEnd = form.watch("endDate") || propEnd;
     const templateId = form.watch(`blocks.${blockIndex}.detourTemplateId`);
@@ -1340,6 +1367,16 @@ function DetourBlockFields({ blockIndex, form, detourTemplates, vehicles, operat
         replaceChildren(newChildren);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [templateId, withOperator]);
+
+    if (!detourTemplatesLoading && detourTemplates.length === 0) {
+        return (
+            <MasterConfigNotice
+                message="No detour service templates have been added yet. Please add one in Detour Services before creating a detour block."
+                href="/detour-services"
+                actionLabel="Go to Detour Services"
+            />
+        );
+    }
 
     return (
         <div className="space-y-4">

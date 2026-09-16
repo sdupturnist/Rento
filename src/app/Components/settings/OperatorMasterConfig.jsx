@@ -6,7 +6,7 @@ import { NationalitiesManager } from "./NationalitiesManager";
 import { OperatorDocumentTypesManager } from "./OperatorDocumentTypesManager";
 import { OperatorWorkTypesManager } from "./OperatorWorkTypesManager";
 
-export function OperatorMasterConfig() {
+export function OperatorMasterConfig({ initialTab, onTabChange }) {
     return (
         <div className="space-y-6">
             <div>
@@ -16,7 +16,7 @@ export function OperatorMasterConfig() {
                 </p>
             </div>
 
-            <Tabs defaultValue="work-types" className="w-full">
+            <Tabs value={initialTab || "work-types"} onValueChange={onTabChange} className="w-full">
                 <TabsList className="grid grid-cols-4 w-full mb-4">
                     <TabsTrigger value="work-types">Work Types</TabsTrigger>
                     <TabsTrigger value="licenses">License Types</TabsTrigger>

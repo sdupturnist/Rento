@@ -17,6 +17,7 @@ import { FormattedDatePicker } from "@/app/Components/ui/formatted-date-picker";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { DIAL_CODES, COUNTRY_TO_DIAL } from "@/app/lib/phone-codes";
 import { useUploadCleanup } from "@/app/lib/hooks/useUploadCleanup";
+import { MasterConfigNotice } from "@/app/Components/common/MasterConfigNotice";
 
 const operatorSchema = z.object({
     // Identification
@@ -78,7 +79,7 @@ export function OperatorForm({ initialData }) {
         staleTime: 5 * 60 * 1000,
     });
 
-    const { data: licenseTypes = [] } = useQuery({
+    const { data: licenseTypes = [], isLoading: licenseTypesLoading } = useQuery({
         queryKey: ["config", "license-types"],
         queryFn: () => fetch("/api/config/license-types").then(res => res.json()),
         staleTime: 5 * 60 * 1000,
@@ -268,11 +269,20 @@ export function OperatorForm({ initialData }) {
             setUploading(false);
         }
     };
+    const showLicenseTypeNotice = !initialData && !licenseTypesLoading && licenseTypes.length === 0;
+
     return (<Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit, (errors) => {
             console.error("Form Validation Errors:", errors);
             toast.error("Please check the form for errors.");
         })} className="space-y-8 pb-24">
+
+                {showLicenseTypeNotice && (
+                    <MasterConfigNotice
+                        message="License Types have not been configured yet. Please add one in Master Settings before adding an operator."
+                        href="/settings?tab=master&sub=operator&subtab=licenses"
+                    />
+                )}
 
                 {/* Identification */}
                 <FormCard title="Operator Details" description="Personal information." icon={User}>

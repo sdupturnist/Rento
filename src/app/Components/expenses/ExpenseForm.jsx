@@ -14,6 +14,7 @@ import { FormattedDatePicker } from "@/app/Components/ui/formatted-date-picker";
 import { toast } from "sonner";
 import { FormCard } from "@/app/Components/ui/form-card";
 import { StickyFooter } from "@/app/Components/ui/sticky-footer";
+import { MasterConfigNotice } from "@/app/Components/common/MasterConfigNotice";
 
 const expenseSchema = z.object({
     expenseTypeId: z.string().min(1, "Expense type is required"),
@@ -61,7 +62,7 @@ export function ExpenseForm({ initialData, isEdit = false }) {
     const selectedProjectId = form.watch("projectId");
 
     // Queries
-    const { data: expenseTypes = [] } = useQuery({
+    const { data: expenseTypes = [], isLoading: expenseTypesLoading } = useQuery({
         queryKey: ["config", "expense-types"],
         queryFn: () => fetch('/api/settings/master/expense').then(res => res.json()),
         staleTime: 5 * 60 * 1000,
@@ -174,6 +175,12 @@ export function ExpenseForm({ initialData, isEdit = false }) {
     return (
         <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8 pb-24">
+                {!isEdit && !expenseTypesLoading && expenseTypes.length === 0 && (
+                    <MasterConfigNotice
+                        message="Expense Types have not been configured yet. Please add one in Master Settings before adding an expense."
+                        href="/settings?tab=master&sub=expense"
+                    />
+                )}
                 <div className="grid gap-6 md:grid-cols-2">
 
                     {/* Section 1: Basic Details */}

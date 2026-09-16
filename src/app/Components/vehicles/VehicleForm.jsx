@@ -16,6 +16,7 @@ import { useRouter } from "next/navigation";
 import { FormattedDatePicker } from "@/app/Components/ui/formatted-date-picker";
 import { useQueryClient } from "@tanstack/react-query";
 import { useUploadCleanup } from "@/app/lib/hooks/useUploadCleanup";
+import { MasterConfigNotice } from "@/app/Components/common/MasterConfigNotice";
 const vehicleSchema = z.object({
     // Identification
     prefixRuleId: z.coerce.number().min(1, "Please select a vehicle ID prefix").optional(),
@@ -68,6 +69,7 @@ export function VehicleForm({ initialData }) {
     const [authorities, setAuthorities] = useState([]);
     const [prefixRules, setPrefixRules] = useState([]);
     const [docTypes, setDocTypes] = useState([]);
+    const [masterDataLoaded, setMasterDataLoaded] = useState(false);
     const [uploading, setUploading] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const [pendingDocFiles, setPendingDocFiles] = useState({});
@@ -173,6 +175,9 @@ export function VehicleForm({ initialData }) {
             catch (error) {
                 console.error("Error loading master data:", error);
                 toast.error("Failed to load some configuration data.");
+            }
+            finally {
+                setMasterDataLoaded(true);
             }
         };
         fetchData();
@@ -341,11 +346,26 @@ export function VehicleForm({ initialData }) {
             setUploading(false);
         }
     };
+    const masterConfigChecks = !initialData && masterDataLoaded ? [
+        { list: types, message: "Vehicle Types have not been configured yet. Please add one in Master Settings before adding a vehicle.", href: "/settings?tab=master&sub=vehicle&subtab=types" },
+        { list: brands, message: "Vehicle Brands have not been configured yet. Please add one in Master Settings before adding a vehicle.", href: "/settings?tab=master&sub=vehicle&subtab=brands" },
+        { list: authorities, message: "Registration Authorities have not been configured yet. Please add one in Master Settings before adding a vehicle.", href: "/settings?tab=master&sub=vehicle&subtab=registration" },
+        { list: prefixRules, message: "Vehicle ID Prefixes have not been configured yet. Please add one in Settings before adding a vehicle.", href: "/settings?tab=vehicle" },
+    ].filter(c => c.list.length === 0) : [];
+
     return (<Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit, (errors) => {
             console.error("Form Validation Errors:", errors);
             toast.error("Please check the form for errors. " + Object.keys(errors).join(", "));
         })} className="space-y-8 pb-24">
+
+                {masterConfigChecks.length > 0 && (
+                    <div className="space-y-3">
+                        {masterConfigChecks.map((c) => (
+                            <MasterConfigNotice key={c.href} message={c.message} href={c.href} />
+                        ))}
+                    </div>
+                )}
 
                 {/* Vehicle Identification */}
                 <FormCard title="Vehicle Identification" description="Core vehicle details." icon={Car}>

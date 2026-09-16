@@ -14,6 +14,7 @@ import { FormattedDatePicker } from "@/app/Components/ui/formatted-date-picker";
 import { toast } from "sonner";
 import { FormCard } from "@/app/Components/ui/form-card";
 import { StickyFooter } from "@/app/Components/ui/sticky-footer";
+import { MasterConfigNotice } from "@/app/Components/common/MasterConfigNotice";
 
 const maintenanceSchema = z.object({
     vehicleId: z.string().min(1, "Vehicle is required"),
@@ -116,6 +117,12 @@ export function MaintenanceForm({ initialData, vehicles, maintenanceTypes, prefi
 
     return (<Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8 pb-24">
+                {!initialData && (!maintenanceTypes || maintenanceTypes.length === 0) && (
+                    <MasterConfigNotice
+                        message="Maintenance Types have not been configured yet. Please add one in Master Settings before scheduling maintenance."
+                        href="/settings?tab=master&sub=maintenance"
+                    />
+                )}
                 <div className="grid gap-6 md:grid-cols-2">
                     <FormCard title="Vehicle & Type" description="Select vehicle and maintenance type" icon={Car}>
                         <div className="grid gap-6">
