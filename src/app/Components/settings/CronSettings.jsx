@@ -248,7 +248,7 @@ export default function CronSettings() {
                     </p>
                 </div>
                 <div className="flex items-center gap-2">
-                    <div className="px-3 py-1.5 rounded-lg border bg-slate-50 text-xs text-slate-600 flex items-center gap-2">
+                    <div className="px-3 py-1.5 rounded-lg border border-border bg-muted/40 text-xs text-muted-foreground flex items-center gap-2">
                         <Server className="w-3.5 h-3.5" />
                         {isEnabled ? "Running" : "Paused"}
                     </div>
@@ -283,7 +283,7 @@ export default function CronSettings() {
                             </div>
                         </div>
 
-                        <div className="flex flex-col gap-4 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-muted/40">
+                        <div className="flex flex-col gap-4 p-4 rounded-xl border border-border bg-muted/40">
                             <div className="flex items-center justify-between">
                                 <div className="space-y-0.5">
                                     <Label htmlFor="cron-switch" className="text-base font-semibold">Scheduler Toggle</Label>
@@ -295,7 +295,6 @@ export default function CronSettings() {
                                     id="cron-switch"
                                     checked={isEnabled}
                                     onCheckedChange={v => { setIsEnabled(v); markDirty(); }}
-                                    className={isEnabled ? "bg-green-600" : "bg-slate-300 dark:bg-slate-700"}
                                 />
                             </div>
                         </div>
@@ -458,7 +457,7 @@ export default function CronSettings() {
                                             </div>
                                         </div>
 
-                                        <div className="pt-2 border-t border-slate-100 space-y-3">
+                                        <div className="pt-2 border-t border-border space-y-3">
                                             <div className="flex items-center gap-3">
                                                 <Switch
                                                     id={`catchup-${job.jobKey}`}
@@ -496,7 +495,7 @@ export default function CronSettings() {
                         </Button>
                     </div>
                     <div className="rounded-xl border overflow-hidden">
-                        <div className="grid grid-cols-12 gap-2 px-3 py-2 bg-slate-50 text-xs font-semibold text-slate-600">
+                        <div className="grid grid-cols-12 gap-2 px-3 py-2 bg-muted/40 text-xs font-semibold text-muted-foreground">
                             <div className="col-span-3">Started</div>
                             <div className="col-span-2">Status</div>
                             <div className="col-span-2">Source</div>
@@ -515,7 +514,7 @@ export default function CronSettings() {
                                     {(run.jobRuns || []).length === 0 ? (
                                         <div className="text-muted-foreground">No due job windows</div>
                                     ) : run.jobRuns.map(jr => (
-                                        <div key={jr.id} className="text-xs text-slate-600">
+                                        <div key={jr.id} className="text-xs text-muted-foreground">
                                             {jr.jobKey}: {jr.status} (ok: {jr.successCount}, fail: {jr.failedCount})
                                         </div>
                                     ))}

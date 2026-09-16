@@ -198,7 +198,7 @@ function SettingsContent() {
                                                 className={`relative text-left pl-5 pr-3 py-2.5 rounded-xl text-xs font-semibold transition-all truncate border ${
                                                     activeTab === item.value
                                                         ? "bg-muted text-foreground border-input shadow-sm"
-                                                        : "text-muted-foreground hover:bg-muted/50 hover:text-slate-900 dark:hover:text-slate-100 border-transparent"
+                                                        : "text-muted-foreground hover:bg-muted/50 hover:text-foreground border-transparent"
                                                 }`}
                                             >
                                                 {activeTab === item.value && (
@@ -231,8 +231,8 @@ function SettingsContent() {
                                             onClick={() => handleNavClick(item.value)}
                                             className={`relative w-full text-left pl-4 pr-3 py-2 rounded-xl text-sm font-medium transition-all ${
                                                 activeTab === item.value
-                                                    ? "bg-slate-100/80 dark:bg-slate-800/80 text-foreground font-semibold shadow-sm"
-                                                    : "text-muted-foreground hover:bg-muted/40 hover:text-slate-900 dark:hover:text-slate-100"
+                                                    ? "bg-muted text-foreground font-semibold shadow-xs"
+                                                    : "text-muted-foreground hover:bg-muted/40 hover:text-foreground"
                                             }`}
                                         >
                                             {activeTab === item.value && (

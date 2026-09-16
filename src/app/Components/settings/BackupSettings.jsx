@@ -108,7 +108,7 @@ export function BackupSettings() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
 
                 {/* Backup Card */}
-                <div className="p-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-muted/30 flex flex-col items-center justify-center text-center gap-4">
+                <div className="p-6 rounded-xl border border-border bg-muted/30 flex flex-col items-center justify-center text-center gap-4">
                     <div className="w-16 h-16 rounded-full bg-blue-100 dark:bg-blue-900/40 flex items-center justify-center mb-2">
                         <Download className="w-8 h-8 text-blue-600 dark:text-blue-400" />
                     </div>
@@ -162,7 +162,7 @@ export function BackupSettings() {
                     </DialogHeader>
 
                     <div className="my-4 space-y-4">
-                        <div className="p-4 border rounded-md bg-slate-50 dark:bg-slate-900">
+                        <div className="p-4 border border-border rounded-md bg-muted/40">
                             <Label htmlFor="restoreFile" className="text-sm font-semibold mb-2 block">1. Select .zip Archive</Label>
                             <input
                                 id="restoreFile"
@@ -173,7 +173,7 @@ export function BackupSettings() {
                             />
                         </div>
 
-                        <div className="p-4 border rounded-md bg-slate-50 dark:bg-slate-900">
+                        <div className="p-4 border border-border rounded-md bg-muted/40">
                             <Label className="text-sm font-semibold mb-3 block">2. Select Components to Restore</Label>
                             <div className="space-y-3">
                                 <div className="flex items-center space-x-2">

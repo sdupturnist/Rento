@@ -154,7 +154,7 @@ export function AutomationSettings({ onDirtyStateChange }) {
                             <p className="text-sm text-muted-foreground">Automatically send periodic emails summarizing upcoming expiries.</p>
                         </div>
                         <FormField control={form.control} name="enableExpiryEmailReminders" render={({ field }) => (
-                            <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4 shadow-sm bg-slate-50/50 dark:bg-slate-900/10">
+                            <FormItem className="flex flex-row items-center justify-between rounded-lg border border-border p-4 shadow-xs bg-muted/20">
                                 <div className="space-y-0.5">
                                     <FormLabel className="text-base">Enable Expiry Email Reminders</FormLabel>
                                     <FormDescription>Automatically email the configured recipients about upcoming and expired items.</FormDescription>
@@ -166,7 +166,7 @@ export function AutomationSettings({ onDirtyStateChange }) {
                         )} />
 
                         {enableExpiryEmailReminders && (
-                            <div className="grid gap-6 p-6 border rounded-lg bg-slate-50/30 dark:bg-slate-900/30 transition-all">
+                            <div className="grid gap-6 p-6 border border-border rounded-lg bg-muted/20 transition-all">
                                 <FormField control={form.control} name="expiryReminderRecipients" render={({ field }) => (
                                     <FormItem>
                                         <FormLabel>Recipients (Comma separated)</FormLabel>

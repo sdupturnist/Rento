@@ -149,7 +149,7 @@ export default function DeveloperSettingsPage() {
                 </div>
             </div>
 
-            <Card className="border-slate-200 dark:border-slate-800 shadow-sm">
+            <Card className="border-border shadow-xs">
                 <CardHeader>
                     <CardTitle>Create Scoped API Key</CardTitle>
                     <CardDescription>
@@ -179,7 +179,7 @@ export default function DeveloperSettingsPage() {
                         </div>
                         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                             {Object.entries(groupedScopes).map(([module, scopes]) => (
-                                <div key={module} className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+                                <div key={module} className="rounded-xl border border-border p-4 space-y-3">
                                     <div className="font-medium text-sm">{module}</div>
                                     <div className="space-y-2">
                                         {scopes.map((scope) => (
@@ -212,7 +212,7 @@ export default function DeveloperSettingsPage() {
                         </CardDescription>
                     </CardHeader>
                     <CardContent>
-                        <div className="flex items-center gap-3 p-3 bg-white dark:bg-slate-900 rounded-lg border border-green-200 dark:border-green-800">
+                        <div className="flex items-center gap-3 p-3 bg-card rounded-lg border border-emerald-200 dark:border-emerald-500/30">
                             <Key className="h-5 w-5 text-green-600" />
                             <code className="flex-1 font-mono text-lg text-foreground">
                                 {newKey}
@@ -227,7 +227,7 @@ export default function DeveloperSettingsPage() {
 
             <div className="grid gap-6 md:grid-cols-3">
                 {/* Active Keys Section */}
-                <Card className="md:col-span-2 border-slate-200 dark:border-slate-800 shadow-sm">
+                <Card className="md:col-span-2 border-border shadow-xs">
                     <CardHeader>
                         <CardTitle className="flex items-center gap-2">
                             <ShieldCheck className="h-5 w-5 text-primary" />
@@ -238,9 +238,9 @@ export default function DeveloperSettingsPage() {
                         </CardDescription>
                     </CardHeader>
                     <CardContent>
-                        <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
+                        <div className="rounded-lg border border-border overflow-hidden">
                             <Table>
-                                <TableHeader className="bg-slate-50 dark:bg-slate-900/50">
+                                <TableHeader className="bg-muted/40">
                                     <TableRow>
                                         <TableHead>Name</TableHead>
                                         <TableHead>Key Prefix</TableHead>
@@ -298,7 +298,7 @@ export default function DeveloperSettingsPage() {
 
 
                 {/* Resources Quick Link */}
-                <Card className="border-slate-200 dark:border-slate-800 shadow-sm h-fit">
+                <Card className="border-border shadow-xs h-fit">
                     <CardHeader className="pb-3">
                         <CardTitle className="text-lg">Quick Reference</CardTitle>
                         <CardDescription>Key endpoints for integration.</CardDescription>
@@ -306,7 +306,7 @@ export default function DeveloperSettingsPage() {
                     <CardContent className="space-y-4">
                         <div className="space-y-2">
                             <h4 className="font-medium text-sm text-foreground">Auth Header</h4>
-                            <div className="p-2 bg-slate-100 dark:bg-slate-900 rounded border border-slate-200 dark:border-slate-800 text-xs font-mono">
+                            <div className="p-2 bg-muted rounded border border-border text-xs font-mono">
                                 x-api-key: your_key_here
                             </div>
                         </div>

@@ -96,7 +96,7 @@ export function RoleList({ onEdit }) {
                         </div>
 
                         {/* Details */}
-                        <div className="space-y-1.5 text-xs text-slate-650 dark:text-muted-foreground flex items-center justify-between pt-1 border-t border-border mt-2">
+                        <div className="space-y-1.5 text-xs text-muted-foreground flex items-center justify-between pt-1 border-t border-border mt-2">
                             <div className="flex items-center gap-1">
                                 <Users className="h-3.5 w-3.5 text-muted-foreground" />
                                 <span className="font-medium text-foreground">{role.userCount} users</span>

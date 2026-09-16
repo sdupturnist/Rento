@@ -209,7 +209,7 @@ export function BrandingSettings({ onDirtyStateChange }) {
                     <div className="space-y-2">
                         <Label>Logo</Label>
                         <div className="flex items-center gap-4">
-                            <div className="h-16 w-16 rounded border bg-slate-50 flex items-center justify-center overflow-hidden relative group">
+                            <div className="h-16 w-16 rounded border border-border bg-muted/40 flex items-center justify-center overflow-hidden relative group">
                                 {logoPreview ? (<>
                                     <img src={logoPreview} alt="Logo" className="h-full w-full object-contain" />
                                     <button type="button" onClick={() => handleRemove("logo")} className="absolute top-0.5 right-0.5 bg-destructive/90 text-destructive-foreground rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity shadow-sm hover:bg-destructive" disabled={isSubmitting}>
@@ -229,7 +229,7 @@ export function BrandingSettings({ onDirtyStateChange }) {
                     <div className="space-y-2">
                         <Label>Favicon</Label>
                         <div className="flex items-center gap-4">
-                            <div className="h-16 w-16 rounded border bg-slate-50 flex items-center justify-center overflow-hidden relative group">
+                            <div className="h-16 w-16 rounded border border-border bg-muted/40 flex items-center justify-center overflow-hidden relative group">
                                 {faviconPreview ? (<>
                                     <img src={faviconPreview} alt="Favicon" className="h-full w-full object-contain" />
                                     <button type="button" onClick={() => handleRemove("favicon")} className="absolute top-0.5 right-0.5 bg-destructive/90 text-destructive-foreground rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity shadow-sm hover:bg-destructive" disabled={isSubmitting}>
@@ -260,11 +260,11 @@ export function BrandingSettings({ onDirtyStateChange }) {
                                 <input
                                     type="color"
                                     {...register("primaryColor")}
-                                    className="h-10 w-16 cursor-pointer rounded-lg border border-input p-0.5 bg-white dark:bg-slate-900"
+                                    className="h-10 w-16 cursor-pointer rounded-lg border border-input p-0.5 bg-background"
                                     title="Pick a custom color"
                                 />
                             ) : (
-                                <label className="flex items-center gap-2 px-3 h-10 rounded-lg border border-dashed border-slate-300 dark:border-slate-600 cursor-pointer text-xs text-muted-foreground hover:bg-muted">
+                                <label className="flex items-center gap-2 px-3 h-10 rounded-lg border border-dashed border-input cursor-pointer text-xs text-muted-foreground hover:bg-muted">
                                     <input
                                         type="color"
                                         {...register("primaryColor")}

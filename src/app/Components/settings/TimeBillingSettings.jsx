@@ -209,7 +209,7 @@ export function TimeBillingSettings({ onDirtyStateChange }) {
                                             {filteredAssignments.map(a => a.id.toString()).every(id => selectedAssignmentIds.includes(id)) ? "Deselect All" : "Select All"}
                                         </button>
                                     </div>
-                                    <div className="border border-slate-200 dark:border-slate-800 rounded-lg p-2.5 max-h-[220px] overflow-y-auto space-y-1 bg-card">
+                                    <div className="border border-border rounded-lg p-2.5 max-h-[220px] overflow-y-auto space-y-1 bg-card">
                                         {filteredAssignments.length === 0 && (
                                             <p className="text-xs text-muted-foreground text-center py-4">No active or completed assignments found.</p>
                                         )}

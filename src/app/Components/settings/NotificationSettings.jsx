@@ -131,7 +131,7 @@ export function NotificationSettings({ onDirtyStateChange }) {
                             <p className="text-sm text-muted-foreground">Control dashboard alerts for upcoming document and validity expirations.</p>
                         </div>
                         <FormField control={form.control} name="enableExpiryNotifications" render={({ field }) => (
-                            <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4 shadow-sm bg-slate-50/50 dark:bg-slate-900/10">
+                            <FormItem className="flex flex-row items-center justify-between rounded-lg border border-border p-4 shadow-xs bg-muted/20">
                                 <div className="space-y-0.5">
                                     <FormLabel className="text-base">Enable Smart Expiry Notifications</FormLabel>
                                     <FormDescription>Display a smart notification bell tracking upcoming expiries for Vehicles, Operators, and Documents.</FormDescription>
@@ -143,7 +143,7 @@ export function NotificationSettings({ onDirtyStateChange }) {
                         )} />
 
                         {(!isExpiryTrackingLocked && enableExpiryNotifications) && (
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 p-6 border rounded-lg bg-slate-50/30 dark:bg-slate-900/30 transition-all">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 p-6 border border-border rounded-lg bg-muted/20 transition-all">
                                 <FormField control={form.control} name="vehicleExpiryThresholds" render={() => (
                                     <FormItem>
                                         <div className="mb-4">
@@ -225,7 +225,7 @@ export function NotificationSettings({ onDirtyStateChange }) {
                             <p className="text-sm text-muted-foreground">Control dashboard/bell alerts for vehicles due for a routine maintenance type (configured in Master Config → Maintenance Types).</p>
                         </div>
                         <FormField control={form.control} name="enableMaintenanceReminders" render={({ field }) => (
-                            <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4 shadow-sm bg-slate-50/50 dark:bg-slate-900/10">
+                            <FormItem className="flex flex-row items-center justify-between rounded-lg border border-border p-4 shadow-xs bg-muted/20">
                                 <div className="space-y-0.5">
                                     <FormLabel className="text-base">Enable Routine Maintenance Reminders</FormLabel>
                                     <FormDescription>Remind when a vehicle is due for a maintenance type marked "Routine".</FormDescription>
@@ -237,7 +237,7 @@ export function NotificationSettings({ onDirtyStateChange }) {
                         )} />
 
                         {enableMaintenanceReminders && (
-                            <div className="grid grid-cols-1 gap-6 p-6 border rounded-lg bg-slate-50/30 dark:bg-slate-900/30 transition-all">
+                            <div className="grid grid-cols-1 gap-6 p-6 border border-border rounded-lg bg-muted/20 transition-all">
                                 <FormField control={form.control} name="maintenanceReminderThresholds" render={() => (
                                     <FormItem>
                                         <div className="mb-4">

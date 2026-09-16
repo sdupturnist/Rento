@@ -145,7 +145,7 @@ export function UserList({ onEdit }) {
                         </div>
 
                         {/* Details */}
-                        <div className="space-y-1.5 text-xs text-slate-650 dark:text-muted-foreground">
+                        <div className="space-y-1.5 text-xs text-muted-foreground">
                             <div>
                                 <span className="text-muted-foreground">Phone:</span>{" "}
                                 <span className="font-medium text-foreground">{user.phone || "—"}</span>

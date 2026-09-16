@@ -90,13 +90,13 @@ export default function AuditLogsPage() {
                     <div className="flex items-center gap-2 w-full md:w-auto">
                         <div className="relative w-full md:w-64">
                             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                            <Input placeholder="Search logs..." className="pl-8 bg-card border-border focus:bg-white dark:focus:bg-slate-900 rounded-xl transition-all w-full" value={search} onChange={handleSearch} />
+                            <Input placeholder="Search logs..." className="pl-8 rounded-lg w-full" value={search} onChange={handleSearch} />
                         </div>
                     </div>
                 </div>
             </CardHeader>
             <CardContent>
-                <div className="rounded-2xl border border-border overflow-hidden">
+                <div className="rounded-xl border border-border overflow-hidden">
                     <Table>
                         <TableHeader className="bg-muted/40 hover:bg-muted/60">
                             <TableRow className="hover:bg-transparent border-border">
