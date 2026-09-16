@@ -177,15 +177,15 @@ export default async function AssignmentViewPage({ params }) {
             <TabsContent value="overview" className="space-y-6">
                 <div className="grid gap-4 md:grid-cols-2">
                     <OverviewSection title="Customer">
-                        <div className="max-w-lg">
+                        <div className="max-w-lg divide-y divide-border">
                             {assignment.customer ? (<>
-                            <div className="flex items-center justify-between rounded-lg border border-border bg-muted/30 px-3 py-2">
+                            <div className="flex items-center justify-between py-2 first:pt-0">
                                 <span className="text-sm text-muted-foreground">Company Name</span>
                                 <Link href={`/customers/${assignment.customer.id}`} className="text-primary text-sm font-medium hover:underline">
                                     {assignment.customer.companyName}
                                 </Link>
                             </div>
-                            {assignment.customer.contacts && assignment.customer.contacts.length > 0 && (<div className="mt-2 flex items-center justify-between rounded-lg border border-border bg-muted/30 px-3 py-2">
+                            {assignment.customer.contacts && assignment.customer.contacts.length > 0 && (<div className="flex items-center justify-between py-2 last:pb-0">
                                 <span className="text-sm text-muted-foreground">Contact Person</span>
                                 <span className="text-sm font-medium">
                                     {assignment.customer.contacts.find((c) => c.isPrimary)?.name ||
@@ -193,7 +193,7 @@ export default async function AssignmentViewPage({ params }) {
                                 </span>
                             </div>)}
                             </>) : (
-                            <div className="flex items-center justify-between rounded-lg border border-border bg-muted/30 px-3 py-2">
+                            <div className="flex items-center justify-between py-2 first:pt-0 last:pb-0">
                                 <span className="text-sm text-muted-foreground">Type</span>
                                 <span className="text-sm font-medium italic text-muted-foreground">Internal Assignment</span>
                             </div>

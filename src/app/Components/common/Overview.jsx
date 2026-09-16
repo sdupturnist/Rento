@@ -25,14 +25,14 @@ export function OverviewSection({ title, description, children, className, }) {
 }
 export function InfoGrid({ children, cols = 2 }) {
     const gridClass = cols === 3 ? "md:grid-cols-2 lg:grid-cols-3" : cols === 2 ? "md:grid-cols-2" : "";
-    return <div className={cn("grid gap-3 items-start", gridClass)}>{children}</div>;
+    return <div className={cn("grid gap-x-6 gap-y-4 items-start", gridClass)}>{children}</div>;
 }
 export function InfoField({ label, value, muted, }) {
     if (value === undefined || value === null || value === "")
         return null;
-    return (<div className="rounded-lg border border-border bg-muted/30 px-3 py-2.5">
+    return (<div className="min-w-0">
       <div className="text-xs font-medium text-muted-foreground">{label}</div>
-      <div className={cn("text-sm font-semibold text-foreground mt-0.5 break-words", muted && "text-muted-foreground font-medium")}>{value}</div>
+      <div className={cn("text-sm font-medium text-foreground mt-1 break-words", muted && "text-muted-foreground")}>{value}</div>
     </div>);
 }
 export function SectionGrid({ children }) {
