@@ -35,7 +35,18 @@ export async function GET(request) {
         [rows] = await dbTenant("SELECT * FROM `assignment_settings` LIMIT 1");
         settings = rows?.[0];
     }
-    return NextResponse.json(settings);
+    return NextResponse.json(coerceSettingsBooleans(settings));
+}
+
+function coerceSettingsBooleans(settings) {
+    if (!settings) return settings;
+    return {
+        ...settings,
+        enforceStrictAvailabilityLock: !!settings.enforceStrictAvailabilityLock,
+        defaultEnableAutoTimeLogs: !!settings.defaultEnableAutoTimeLogs,
+        includeWeekendsForAutoLogs: !!settings.includeWeekendsForAutoLogs,
+        defaultWithOperator: !!settings.defaultWithOperator,
+    };
 }
 
 export async function PUT(request) {
@@ -79,7 +90,7 @@ export async function PUT(request) {
 
         [rows] = await dbTenant("SELECT * FROM `assignment_settings` LIMIT 1");
         await logActivity("SETTINGS", 0, "UPDATE", "Assignment settings updated");
-        return NextResponse.json(rows?.[0]);
+        return NextResponse.json(coerceSettingsBooleans(rows?.[0]));
     } catch (error) {
         if (error instanceof z.ZodError) {
             return NextResponse.json({ message: "Validation error", errors: error.issues }, { status: 400 });

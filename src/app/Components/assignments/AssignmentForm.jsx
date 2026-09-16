@@ -165,16 +165,16 @@ function defaultBlockForType(type, settings, watchStartDate) {
         blockType: type,
         startDate: watchStartDate || undefined,
         endDate: watchStartDate || undefined,
-        enableAutoTimeLogs: settings?.defaultEnableAutoTimeLogs ?? true,
+        enableAutoTimeLogs: Boolean(settings?.defaultEnableAutoTimeLogs ?? true),
         plannedOvertimeHours: 0,
-        includeWeekendsForAutoLogs: settings?.includeWeekendsForAutoLogs ?? false,
+        includeWeekendsForAutoLogs: Boolean(settings?.includeWeekendsForAutoLogs ?? false),
         hasTimeLogs: false,
         detourChildren: [],
         isTimedShift: false,
         shiftStartTime: null,
         shiftDurationHours: null,
     };
-    if (type === "VEHICLE") return { ...base, withOperator: settings?.defaultWithOperator ?? false, billingCycle: null };
+    if (type === "VEHICLE") return { ...base, withOperator: Boolean(settings?.defaultWithOperator ?? false), billingCycle: null };
     if (type === "OPERATOR") return { ...base, billingCycle: null };
     if (type === "MATERIAL") return { ...base, quantity: 1, enableAutoTimeLogs: true };
     if (type === "LABOUR") return { ...base, quantity: 1, enableAutoTimeLogs: true };
@@ -1304,24 +1304,24 @@ function DetourBlockFields({ blockIndex, form, detourTemplates, vehicles, operat
 
             // Combined vehicle + operator slots
             for (let i = 0; i < combinedCount; i++) {
-                newChildren.push({ blockType: "VEHICLE", withOperator: true, enableAutoTimeLogs: true, plannedOvertimeHours: 0, includeWeekendsForAutoLogs: settings?.includeWeekendsForAutoLogs ?? false });
+                newChildren.push({ blockType: "VEHICLE", withOperator: true, enableAutoTimeLogs: true, plannedOvertimeHours: 0, includeWeekendsForAutoLogs: Boolean(settings?.includeWeekendsForAutoLogs ?? false) });
             }
             // Remaining dry vehicles
             for (let i = 0; i < dryVehicleCount; i++) {
-                newChildren.push({ blockType: "VEHICLE", withOperator: false, enableAutoTimeLogs: true, plannedOvertimeHours: 0, includeWeekendsForAutoLogs: settings?.includeWeekendsForAutoLogs ?? false });
+                newChildren.push({ blockType: "VEHICLE", withOperator: false, enableAutoTimeLogs: true, plannedOvertimeHours: 0, includeWeekendsForAutoLogs: Boolean(settings?.includeWeekendsForAutoLogs ?? false) });
             }
             // Remaining standalone operators
             for (let i = 0; i < standaloneOpCount; i++) {
-                newChildren.push({ blockType: "OPERATOR", enableAutoTimeLogs: true, plannedOvertimeHours: 0, includeWeekendsForAutoLogs: settings?.includeWeekendsForAutoLogs ?? false });
+                newChildren.push({ blockType: "OPERATOR", enableAutoTimeLogs: true, plannedOvertimeHours: 0, includeWeekendsForAutoLogs: Boolean(settings?.includeWeekendsForAutoLogs ?? false) });
             }
         } else {
             // Add vehicle slots (count from template)
             for (let i = 0; i < vCount; i++) {
-                newChildren.push({ blockType: "VEHICLE", withOperator: false, enableAutoTimeLogs: true, plannedOvertimeHours: 0, includeWeekendsForAutoLogs: settings?.includeWeekendsForAutoLogs ?? false });
+                newChildren.push({ blockType: "VEHICLE", withOperator: false, enableAutoTimeLogs: true, plannedOvertimeHours: 0, includeWeekendsForAutoLogs: Boolean(settings?.includeWeekendsForAutoLogs ?? false) });
             }
             // Add operator slots (count from template)
             for (let i = 0; i < oCount; i++) {
-                newChildren.push({ blockType: "OPERATOR", enableAutoTimeLogs: true, plannedOvertimeHours: 0, includeWeekendsForAutoLogs: settings?.includeWeekendsForAutoLogs ?? false });
+                newChildren.push({ blockType: "OPERATOR", enableAutoTimeLogs: true, plannedOvertimeHours: 0, includeWeekendsForAutoLogs: Boolean(settings?.includeWeekendsForAutoLogs ?? false) });
             }
         }
 
