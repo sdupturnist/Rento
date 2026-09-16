@@ -150,7 +150,7 @@ export default function ExpenseDetailPage() {
                 }
             >
                 <Tabs defaultValue="overview" className="space-y-4">
-                    <div className="bg-card backdrop-blur-sm border border-border rounded-2xl p-2 w-fit">
+                    <div className="bg-card border border-border rounded-xl p-2 w-fit">
                         <TabsList>
                             <TabsTrigger className="px-4 py-2.5 text-sm font-medium rounded-lg transition-colors duration-150 data-[state=active]:bg-card data-[state=active]:shadow-xs data-[state=active]:border data-[state=active]:border-border hover:bg-muted/50" value="overview">Overview</TabsTrigger>
                             <TabsTrigger className="px-4 py-2.5 text-sm font-medium rounded-lg transition-colors duration-150 data-[state=active]:bg-card data-[state=active]:shadow-xs data-[state=active]:border data-[state=active]:border-border hover:bg-muted/50" value="activity">Activity Log</TabsTrigger>

@@ -93,7 +93,7 @@ export function ExpiryOverview() {
                                 isActive ? clearSelection() : router.replace(`/?${new URLSearchParams({ ...Object.fromEntries(searchParams), expiryGroup: group.id }).toString()}`, { scroll: false });
                             }}
                             className={cn(
-                                "rounded-2xl border p-4 text-left transition-all duration-200 hover:shadow-md",
+                                "rounded-xl border p-4 text-left transition-all duration-200 hover:shadow-md",
                                 isActive ? "border-primary/40 bg-primary/5 dark:bg-primary/10 shadow-md" : "border-border bg-card hover:border-primary/30"
                             )}
                         >

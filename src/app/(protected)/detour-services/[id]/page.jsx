@@ -73,7 +73,7 @@ export default async function DetourServiceDetailsPage(props) {
             </>}
         >
             <Tabs defaultValue="overview" className="space-y-4">
-                <div className="bg-card backdrop-blur-sm border border-border rounded-2xl p-2 w-fit">
+                <div className="bg-card border border-border rounded-xl p-2 w-fit">
                     <TabsList>
                         <TabsTrigger className={TAB_CLASS} value="overview">Overview</TabsTrigger>
                         <TabsTrigger className={TAB_CLASS} value="activity">Activity Log</TabsTrigger>

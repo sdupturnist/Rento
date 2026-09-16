@@ -67,7 +67,7 @@ export default async function ViewProjectPage(props) {
                 </>}>
 
             <Tabs defaultValue="overview" className="space-y-6">
-                <div className="bg-card backdrop-blur-sm border border-border rounded-2xl p-2 overflow-x-auto">
+                <div className="bg-card border border-border rounded-xl p-2 overflow-x-auto">
                     <TabsList className="flex-nowrap">
                         <TabsTrigger className="px-3 py-2 sm:px-4 sm:py-2.5 text-sm font-medium rounded-lg transition-colors duration-150 data-[state=active]:bg-card data-[state=active]:shadow-xs data-[state=active]:border data-[state=active]:border-border hover:bg-muted/50 whitespace-nowrap" value="overview">Overview</TabsTrigger>
                         <TabsTrigger className="px-3 py-2 sm:px-4 sm:py-2.5 text-sm font-medium rounded-lg transition-colors duration-150 data-[state=active]:bg-card data-[state=active]:shadow-xs data-[state=active]:border data-[state=active]:border-border hover:bg-muted/50 whitespace-nowrap" value="lpo">LPO</TabsTrigger>

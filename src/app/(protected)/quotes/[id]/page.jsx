@@ -69,7 +69,7 @@ export default async function QuoteViewPage({ params }) {
 
             <div className="space-y-6 print:space-y-0">
                 <div className="w-full print:hidden space-y-4">
-                    <Card className="bg-card backdrop-blur-sm border border-border rounded-2xl">
+                    <Card className="bg-card border border-border rounded-xl">
                         <CardHeader>
                             <CardTitle className="text-sm font-medium">Activity Log</CardTitle>
                         </CardHeader>

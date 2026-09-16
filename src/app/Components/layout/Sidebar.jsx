@@ -55,7 +55,7 @@ export function SidebarNav({ onNavigate, mobile }) {
     });
     if (loading) {
         return (<nav className="space-y-2">
-            {[...Array(6)].map((_, idx) => (<div key={idx} className="h-9 rounded-2xl bg-slate-100 animate-pulse dark:bg-slate-800" />))}
+            {[...Array(6)].map((_, idx) => (<div key={idx} className="h-9 rounded-lg bg-muted animate-pulse" />))}
         </nav>);
     }
 

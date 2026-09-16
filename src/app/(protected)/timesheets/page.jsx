@@ -76,7 +76,7 @@ export default async function TimesheetsPage({ searchParams }) {
                     </form>
                 </div>
 
-                <div className="rounded-2xl border border-border overflow-hidden">
+                <div className="rounded-xl border border-border overflow-hidden">
                     <TimesheetTable
                         data={serializedTimesheets}
                         total={total}
