@@ -161,7 +161,7 @@ export function AssignmentList({ onEdit, canEdit = true, canDelete = true }) {
                             <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1">
                                 <div>
                                     <span className="text-muted-foreground">Period:</span>{" "}
-                                    <span className="font-medium text-slate-850 dark:text-slate-150">
+                                    <span className="font-medium text-foreground">
                                         {format(new Date(assignment.startDate), "dd MMM yyyy")} - {format(new Date(assignment.endDate), "dd MMM yyyy")}
                                     </span>
                                 </div>
@@ -204,7 +204,7 @@ export function AssignmentList({ onEdit, canEdit = true, canDelete = true }) {
             </div>
 
             {/* ── Desktop table (≥ md) ── */}
-            <div className="hidden md:block rounded-2xl border border-border overflow-hidden">
+            <div className="hidden md:block rounded-xl border border-border overflow-hidden">
                 <Table>
                     <TableHeader className="bg-muted/40 hover:bg-muted/60">
                         <TableRow className="hover:bg-transparent border-border">

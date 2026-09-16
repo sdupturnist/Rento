@@ -952,7 +952,7 @@ function BlockSection({ blockIndex, form, ...props }) {
 
     return (
         <div className="border rounded-lg overflow-hidden">
-            <div className={`flex items-center justify-between px-4 py-3 bg-slate-50 dark:bg-slate-900/50 border-b`}>
+            <div className={`flex items-center justify-between px-4 py-3 bg-muted/40 border-b border-border`}>
                 <div className="flex items-center gap-2">
                     <Icon className="h-4 w-4 text-muted-foreground" />
                     <span className="font-medium text-sm">{meta.label} #{blockIndex + 1}</span>
@@ -1459,7 +1459,7 @@ function DetourChildSlot({ blockIndex, childIndex, form, vehicles, operators, ma
     const childType = form.watch(`blocks.${blockIndex}.detourChildren.${childIndex}.blockType`);
 
     return (
-        <div className="border rounded p-3 bg-white dark:bg-slate-900 space-y-3">
+        <div className="border border-border rounded p-3 bg-card space-y-3">
             <div className="flex items-center justify-between">
                 <Badge variant="secondary" className="text-xs">{childType}</Badge>
                 {!templateLocked && (
@@ -1764,7 +1764,7 @@ function AttachmentRow({ index, fieldId, form, fieldPrefix, onRemove, onFileUplo
     const isPending = fileUrl === PENDING_UPLOAD;
 
     return (
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end border p-4 rounded-lg bg-slate-50/50">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end border border-border p-4 rounded-lg bg-muted/30">
             <div className="md:col-span-4">
                 <FormField control={form.control} name={`${fieldPrefix}.${index}.name`} render={({ field }) => (
                     <FormItem>
@@ -1785,7 +1785,7 @@ function AttachmentRow({ index, fieldId, form, fieldPrefix, onRemove, onFileUplo
                                 type="file" 
                                 onChange={handleFileChange} 
                                 disabled={uploading} 
-                                className="text-xs h-9 cursor-pointer file:cursor-pointer file:border-0 file:bg-slate-100 dark:file:bg-slate-800 file:text-xs file:font-semibold file:h-full file:mr-3 file:px-4 file:text-slate-700 dark:file:text-slate-300 hover:file:bg-slate-200 dark:hover:file:bg-slate-700 file:transition-colors p-0 overflow-hidden" 
+                                className="text-xs h-9 cursor-pointer file:cursor-pointer file:border-0 file:bg-muted file:text-xs file:font-semibold file:h-full file:mr-3 file:px-4 file:text-foreground hover:file:bg-accent file:transition-colors p-0 overflow-hidden" 
                             />
                         </FormControl>
                         {isPending && (

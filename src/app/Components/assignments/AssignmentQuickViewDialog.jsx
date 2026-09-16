@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Button } from "@/app/Components/ui/button";
 import { Badge } from "@/app/Components/ui/badge";
 import { FileList } from "@/app/Components/common/Overview";
+import { StatusBadge } from "@/app/Components/common/StatusBadge";
 
 const BLOCK_ICONS = { VEHICLE: Truck, OPERATOR: User, MATERIAL: Package, LABOUR: HardHat, DETOUR: Route };
 
@@ -64,14 +65,7 @@ export function AssignmentQuickViewDialog({ assignmentId, open, onOpenChange }) 
                     {assignment && !isLoading && (
                         <>
                             <div className="flex items-center justify-between">
-                                <Badge className={
-                                    assignment.status === "ACTIVE" ? "bg-green-600 hover:bg-green-700"
-                                        : assignment.status === "COMPLETED" ? "bg-blue-600 hover:bg-blue-700 text-white"
-                                            : assignment.status === "DRAFT" ? "bg-slate-400"
-                                                : "bg-gray-500"
-                                }>
-                                    {assignment.status}
-                                </Badge>
+                                <StatusBadge status={assignment.status} />
                                 <Badge variant="outline">{assignment.billingCycle}</Badge>
                             </div>
 
@@ -106,7 +100,7 @@ export function AssignmentQuickViewDialog({ assignmentId, open, onOpenChange }) 
                                             const Icon = BLOCK_ICONS[block.blockType] || Package;
                                             const isQtyBased = block.blockType === "MATERIAL" || block.blockType === "LABOUR";
                                             return (
-                                                <div key={block.id} className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 text-sm">
+                                                <div key={block.id} className="rounded-lg border border-border p-3 text-sm">
                                                     <div className="flex items-center justify-between mb-2">
                                                         <div className="flex items-center gap-2 font-medium">
                                                             <Icon className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
