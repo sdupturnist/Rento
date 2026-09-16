@@ -128,9 +128,7 @@ export default async function DailyTimeLogViewPage({ params }) {
 
                             <InfoField label="Customer" value={log.customer?.companyName || "Internal"} />
                             <InfoField label="Project" value={log.project?.name || "N/A"} />
-                            <InfoField label="Assignment" value={<Link href={`/assignments/${log.assignmentId}`} className="text-primary hover:underline">
-                                {log.assignment.assignmentCode}
-                            </Link>} />
+                            <InfoField label="Assignment" value={log.assignment.assignmentCode} />
                             <InfoField label="Status Flags" value={<div className="flex flex-wrap gap-2 justify-end">
                                 {log.isWeekend && <Badge variant="secondary">Weekend</Badge>}
                                 {log.isHoliday && <Badge variant="secondary">Holiday</Badge>}

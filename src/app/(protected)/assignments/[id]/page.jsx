@@ -181,9 +181,9 @@ export default async function AssignmentViewPage({ params }) {
                             {assignment.customer ? (<>
                             <div className="flex items-center justify-between py-2 first:pt-0">
                                 <span className="text-sm text-muted-foreground">Company Name</span>
-                                <Link href={`/customers/${assignment.customer.id}`} className="text-primary text-sm font-medium hover:underline">
+                                <span className="text-sm font-medium">
                                     {assignment.customer.companyName}
-                                </Link>
+                                </span>
                             </div>
                             {assignment.customer.contacts && assignment.customer.contacts.length > 0 && (<div className="flex items-center justify-between py-2 last:pb-0">
                                 <span className="text-sm text-muted-foreground">Contact Person</span>
@@ -203,9 +203,7 @@ export default async function AssignmentViewPage({ params }) {
 
                     <OverviewSection title="Project">
                         <InfoGrid>
-                            <InfoField label="Project Name" value={assignment.project ? (<Link href={`/projects/${assignment.project.id}`} className="text-primary hover:underline">
-                                {assignment.project.name}
-                            </Link>) : ("-")} />
+                            <InfoField label="Project Name" value={assignment.project ? assignment.project.name : ("-")} />
                             <InfoField label="Billing Cycle" value={<Badge variant="outline">{assignment.billingCycle}</Badge>} />
                         </InfoGrid>
                     </OverviewSection>
@@ -240,22 +238,18 @@ export default async function AssignmentViewPage({ params }) {
                             <InfoGrid>
                                 {(block.blockType === "VEHICLE" || !block.blockType) && (<>
                                     <InfoField label="Vehicle" value={block.vehicle ? (
-                                        <Link href={`/vehicles/${block.vehicle.id}`} className="text-primary hover:underline">
-                                            {block.vehicle.vehicleCode} ({block.vehicle.regNo}) — {block.vehicle.model?.name}
-                                        </Link>
+                                        `${block.vehicle.vehicleCode} (${block.vehicle.regNo}) — ${block.vehicle.model?.name}`
                                     ) : "No vehicle assigned"} />
                                     <InfoField label="Operator" value={block.withOperator && block.operator ? (
-                                        <Link href={`/operators/${block.operator.id}`} className="text-primary hover:underline flex items-center gap-2">
+                                        <span className="flex items-center gap-2">
                                             <User className="h-4 w-4" />
                                             {block.operator.name} ({block.operator.operatorCode})
-                                        </Link>
+                                        </span>
                                     ) : "Without operator"} />
                                 </>)}
                                 {block.blockType === "OPERATOR" && (
                                     <InfoField label="Operator" value={block.operator ? (
-                                        <Link href={`/operators/${block.operator.id}`} className="text-primary hover:underline">
-                                            {block.operator.name} ({block.operator.operatorCode})
-                                        </Link>
+                                        `${block.operator.name} (${block.operator.operatorCode})`
                                     ) : "No operator"} />
                                 )}
                                 {block.blockType === "MATERIAL" && (<>
