@@ -61,7 +61,7 @@ export function InvoiceTemplate({ invoice, settings, companySettings, branding }
         {/* Bill To */}
         <div className="flex justify-between mb-8 border-t border-b py-6 border-slate-200">
             <div className="w-1/2 space-y-1">
-                <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2">Bill To</h3>
+                <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Bill To</h3>
                 <p className="font-bold text-lg text-slate-900">{invoice.customer.companyName}</p>
                 {invoice.customer.address && <p className="text-sm text-gray-600 whitespace-pre-line">{invoice.customer.address}</p>}
                 {invoice.customer.phone && (
@@ -73,7 +73,7 @@ export function InvoiceTemplate({ invoice, settings, companySettings, branding }
                 {invoice.customer.trn && <p className="text-sm text-gray-600 font-medium">TRN: {invoice.customer.trn}</p>}
             </div>
             <div className="w-1/2 flex flex-col items-end text-right">
-                <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2">Project Details</h3>
+                <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Project Details</h3>
                 <p className="font-medium text-slate-900">{invoice.project?.name || "General Project"}</p>
                 <p className="text-sm text-gray-600">
                     Period: {format(new Date(invoice.periodStart), "dd MMM yyyy")} - {format(new Date(invoice.periodEnd), "dd MMM yyyy")}
@@ -158,7 +158,7 @@ export function InvoiceTemplate({ invoice, settings, companySettings, branding }
         </div>
 
         {invoice.hasDetourBlocks && (
-            <div className="text-xs text-muted-foreground italic mt-2 mb-6">
+            <div className="text-xs text-slate-500 italic mt-2 mb-6">
                 * Important: For Detour blocks with bundle billing disabled, vehicles & operators are billed at hourly rates, whereas materials & labours are billed at daily rates.
             </div>
         )}

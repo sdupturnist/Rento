@@ -129,7 +129,7 @@ export function QuoteList() {
                                     </div>
                                     <QuoteStatusBadge status={quote.effectiveStatus} />
                                 </div>
-                                <div className="space-y-1.5 text-xs text-slate-650 dark:text-muted-foreground">
+                                <div className="space-y-1.5 text-xs text-muted-foreground">
                                     {quote.project?.name && (
                                         <div><span className="text-muted-foreground">Project:</span> <span className="font-medium text-foreground">{quote.project.name}</span></div>
                                     )}
@@ -139,7 +139,7 @@ export function QuoteList() {
                                             <div><span className="text-muted-foreground">Valid Until:</span> <span className="font-medium text-foreground">{format(new Date(quote.validUntil), "MMM d, yyyy")}</span></div>
                                         )}
                                     </div>
-                                    <div className="flex items-center justify-between p-2 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-border/50">
+                                    <div className="flex items-center justify-between p-2 rounded-lg bg-muted/40 border border-border">
                                         <span className="text-xs text-muted-foreground">Total:</span>
                                         <span className="text-sm font-bold text-foreground flex items-center gap-0.5">
                                             <CurrencySymbol symbol={currencySymbol} />
@@ -170,7 +170,7 @@ export function QuoteList() {
                 </div>
 
                 {/* Desktop view */}
-                <div className="hidden md:block rounded-2xl border border-border overflow-hidden">
+                <div className="hidden md:block rounded-xl border border-border overflow-hidden">
                     <Table>
                         <TableHeader className="bg-muted/40 hover:bg-muted/60">
                             <TableRow className="hover:bg-transparent border-border">

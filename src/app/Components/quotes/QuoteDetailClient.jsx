@@ -144,7 +144,7 @@ function RevisionHistory({ revisions, currentId }) {
                     </span>
                 ) : (
                     <Link key={rev.id} href={`/quotes/${rev.id}`}
-                        className="text-xs px-2.5 py-1 rounded-full border border-slate-200 dark:border-slate-800 text-muted-foreground hover:bg-slate-50 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100 transition-colors">
+                        className="text-xs px-2.5 py-1 rounded-full border border-border text-muted-foreground hover:bg-muted hover:text-foreground transition-colors">
                         {label}{rev.status === "SUPERSEDED" ? " · Superseded" : ""}
                     </Link>
                 );

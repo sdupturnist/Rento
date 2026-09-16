@@ -105,7 +105,7 @@ export function ClientForm({ onSuccess, initialData }) {
                             </Button>
                         </div>
                         {fields.map((field, index) => (
-                            <div key={field.id} className="border p-4 rounded-lg bg-slate-50 dark:bg-slate-900/30 space-y-4">
+                            <div key={field.id} className="border border-border p-4 rounded-lg bg-muted/30 space-y-4">
                                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                                     <div>
                                         <FormLabel className="text-xs">Name</FormLabel>

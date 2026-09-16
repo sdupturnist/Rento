@@ -375,7 +375,7 @@ export function QuoteForm({ mode = "create", initialData = null }) {
                         </div>
                     </FormCard>
 
-                    <Card className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm rounded-2xl">
+                    <Card className="border border-border bg-card shadow-xs rounded-xl">
                         <CardHeader className="pb-3 border-b">
                             <CardTitle className="text-base flex items-center gap-2"><FileText className="h-4 w-4" /> Line Items</CardTitle>
                             <CardDescription>Add resources and set their rate, unit, discount, VAT and narration.</CardDescription>
@@ -455,7 +455,7 @@ export function QuoteForm({ mode = "create", initialData = null }) {
                         )} />
                     </FormCard>
 
-                    <Card className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm rounded-2xl">
+                    <Card className="border border-border bg-card shadow-xs rounded-xl">
                         <CardContent className="pt-6">
                             <div className="flex flex-col items-end gap-2">
                                 <div className="flex justify-between w-64 text-sm">
@@ -527,7 +527,7 @@ function QuoteItemRow({ item, lineTotal, vehicleModels, materials, labours, deto
     const options = isVehicle || isOperator ? [] : resourceOptions(item.resourceType, { materials, labours, detourTemplates });
 
     return (
-        <div className={`rounded-xl border p-4 space-y-3 ${isChild ? "ml-6 border-dashed bg-muted/10" : "border-slate-200 dark:border-slate-800"}`}>
+        <div className={`rounded-xl border p-4 space-y-3 ${isChild ? "ml-6 border-dashed bg-muted/10" : "border-border"}`}>
             <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-sm font-medium">
                     <Icon className="h-4 w-4 text-muted-foreground" />
