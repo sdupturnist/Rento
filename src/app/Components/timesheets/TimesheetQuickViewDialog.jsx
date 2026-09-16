@@ -7,8 +7,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Button } from "@/app/Components/ui/button";
 import { Badge } from "@/app/Components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/app/Components/ui/table";
-import { CurrencySymbol } from "@/app/Components/ui/CurrencySymbol";
-import { useSettings } from "@/app/Components/providers/SettingsProvider";
 
 function lineResourceLabel(line) {
     const bt = line.blockType || "VEHICLE";
@@ -28,15 +26,7 @@ function lineResourceLabel(line) {
  * per-line breakdown (minus PDF-export-only settings and edit actions).
  */
 export function TimesheetQuickViewDialog({ timesheetId, open, onOpenChange }) {
-    const { currencySymbol } = useSettings();
     const { data: timesheet, isLoading, isError } = useQuery({
-        select: (ts) => ({
-            ...ts,
-            // Every line's calculatedAmount is its own independent billable cost (a
-            // VEHICLE line's rent, an OPERATOR line's wage, etc.) — unlike hours, summing
-            // all of them never double-counts, so no dedup needed here.
-            totalAmount: (ts.lines || []).reduce((sum, l) => sum + Number(l.calculatedAmount || 0), 0),
-        }),
         queryKey: ["timesheet-quick-view", timesheetId],
         queryFn: async () => {
             const res = await fetch(`/api/timesheets/${timesheetId}`);
@@ -71,7 +61,7 @@ export function TimesheetQuickViewDialog({ timesheetId, open, onOpenChange }) {
                                 </span>
                             </div>
 
-                            <div className="grid grid-cols-2 gap-3 text-sm">
+                            <div className="grid grid-cols-3 gap-3 text-sm">
                                 <div>
                                     <div className="text-xs text-muted-foreground">Customer</div>
                                     <div className="font-medium">{timesheet.isInternal ? "Internal" : (timesheet.companyName || "-")}</div>
@@ -86,12 +76,6 @@ export function TimesheetQuickViewDialog({ timesheetId, open, onOpenChange }) {
                                         {timesheet.periodStart ? format(new Date(timesheet.periodStart), "dd MMM yyyy") : "-"}
                                         {" – "}
                                         {timesheet.periodEnd ? format(new Date(timesheet.periodEnd), "dd MMM yyyy") : "-"}
-                                    </div>
-                                </div>
-                                <div>
-                                    <div className="text-xs text-muted-foreground">Total Amount</div>
-                                    <div className="font-medium">
-                                        <CurrencySymbol symbol={currencySymbol} /> {Number(timesheet.totalAmount || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}
                                     </div>
                                 </div>
                             </div>
@@ -130,7 +114,6 @@ export function TimesheetQuickViewDialog({ timesheetId, open, onOpenChange }) {
                                                     <TableHead className="text-xs text-right">OT</TableHead>
                                                     <TableHead className="text-xs text-right">Hol</TableHead>
                                                     <TableHead className="text-xs text-right">Qty</TableHead>
-                                                    <TableHead className="text-xs text-right">Amount</TableHead>
                                                 </TableRow>
                                             </TableHeader>
                                             <TableBody>
@@ -149,16 +132,15 @@ export function TimesheetQuickViewDialog({ timesheetId, open, onOpenChange }) {
                                                                     <div className="text-[10px] text-muted-foreground">Op: {line.operatorName}</div>
                                                                 )}
                                                             </TableCell>
-                                                            <TableCell className="text-xs text-right">{isQtyBased ? "—" : Number(line.regularHours || 0).toFixed(1)}</TableCell>
-                                                            <TableCell className="text-xs text-right">{isQtyBased ? "—" : Number(line.overtimeHours || 0).toFixed(1)}</TableCell>
-                                                            <TableCell className="text-xs text-right">{isQtyBased ? "—" : Number(line.holidayHours || 0).toFixed(1)}</TableCell>
-                                                            <TableCell className="text-xs text-right">{isQtyBased ? Number(line.quantity || 0) : "—"}</TableCell>
                                                             <TableCell className="text-xs text-right">
-                                                                <CurrencySymbol symbol={currencySymbol} /> {Number(line.calculatedAmount || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                                                                {isQtyBased ? "—" : Number(line.regularHours || 0).toFixed(1)}
                                                                 {hasBilledDivergence && (
                                                                     <div className="text-[10px] text-amber-600">billed {Number(line.billedHours).toFixed(1)}h</div>
                                                                 )}
                                                             </TableCell>
+                                                            <TableCell className="text-xs text-right">{isQtyBased ? "—" : Number(line.overtimeHours || 0).toFixed(1)}</TableCell>
+                                                            <TableCell className="text-xs text-right">{isQtyBased ? "—" : Number(line.holidayHours || 0).toFixed(1)}</TableCell>
+                                                            <TableCell className="text-xs text-right">{isQtyBased ? Number(line.quantity || 0) : "—"}</TableCell>
                                                         </TableRow>
                                                     );
                                                 })}
