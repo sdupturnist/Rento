@@ -124,7 +124,7 @@ export function ClientForm({ onSuccess, initialData }) {
                                         <Input {...form.register(`contacts.${index}.phone`)} className="h-9" placeholder="Phone"/>
                                     </div>
                                 </div>
-                                <div className="flex justify-end pt-2 border-t border-slate-100 dark:border-slate-800">
+                                <div className="flex justify-end pt-2 border-t border-border">
                                     <Button type="button" variant="ghost" size="sm" onClick={() => remove(index)} className="text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20">
                                         <Trash2 className="h-4 w-4 mr-1"/> Remove
                                     </Button>

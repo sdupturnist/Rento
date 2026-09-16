@@ -11,12 +11,13 @@ import { ActivityLogList } from "@/app/Components/common/ActivityLogList";
 import { DeleteButton } from "@/app/Components/common/DeleteButton";
 import { DetourTemplateEditButton } from "@/app/Components/detour-templates/DetourTemplateEditButton";
 import { OverviewPage, OverviewSection, InfoGrid, InfoField } from "@/app/Components/common/Overview";
+import { StatusBadge } from "@/app/Components/common/StatusBadge";
 import { CurrencySymbol } from "@/app/Components/ui/CurrencySymbol";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { Forbidden } from "@/app/Components/common/Forbidden";
 
-const TAB_CLASS = "px-4 py-2.5 text-sm font-medium rounded-xl transition-all data-[state=active]:bg-white data-[state=active]:dark:bg-slate-800 data-[state=active]:shadow-sm data-[state=active]:border data-[state=active]:border-slate-200/60 data-[state=active]:dark:border-slate-700/60 hover:bg-slate-50/50 dark:hover:bg-slate-800/30";
+const TAB_CLASS = "px-4 py-2.5 text-sm font-medium rounded-lg transition-colors duration-150 data-[state=active]:bg-card data-[state=active]:shadow-xs data-[state=active]:border data-[state=active]:border-border hover:bg-muted/50";
 
 export default async function DetourServiceDetailsPage(props) {
     const session = await getSession();
@@ -59,12 +60,9 @@ export default async function DetourServiceDetailsPage(props) {
                     </Button>
                     <span className="min-w-0 flex-1 break-words">
                         {template.name}
-                        <Badge
-                            variant={template.status === "ACTIVE" ? "default" : "destructive"}
-                            className={`ml-2 inline-flex items-center align-middle whitespace-nowrap ${template.status === "ACTIVE" ? "bg-green-600 hover:bg-green-700" : ""}`}
-                        >
-                            {template.status}
-                        </Badge>
+                        <span className="ml-2 inline-flex align-middle">
+                            <StatusBadge status={template.status} />
+                        </span>
                     </span>
                 </div>
             }
@@ -75,7 +73,7 @@ export default async function DetourServiceDetailsPage(props) {
             </>}
         >
             <Tabs defaultValue="overview" className="space-y-4">
-                <div className="bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm border border-slate-200/60 dark:border-slate-800/60 rounded-2xl p-2 w-fit">
+                <div className="bg-card backdrop-blur-sm border border-border rounded-2xl p-2 w-fit">
                     <TabsList>
                         <TabsTrigger className={TAB_CLASS} value="overview">Overview</TabsTrigger>
                         <TabsTrigger className={TAB_CLASS} value="activity">Activity Log</TabsTrigger>
@@ -90,14 +88,7 @@ export default async function DetourServiceDetailsPage(props) {
                                 <InfoField label="Name" value={template.name} />
                                 <InfoField label="Vehicle Slots" value={template.vehicleCount?.toString() ?? "0"} />
                                 <InfoField label="Operator Slots" value={template.operatorCount?.toString() ?? "0"} />
-                                <InfoField label="Status" value={
-                                    <Badge
-                                        variant={template.status === "ACTIVE" ? "default" : "destructive"}
-                                        className={template.status === "ACTIVE" ? "bg-green-600 hover:bg-green-700" : ""}
-                                    >
-                                        {template.status}
-                                    </Badge>
-                                } />
+                                <InfoField label="Status" value={<StatusBadge status={template.status} />} />
                             </InfoGrid>
                         </OverviewSection>
 

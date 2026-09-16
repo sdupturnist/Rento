@@ -3,7 +3,7 @@ export function LogoSpinner({ className = "h-6 w-6" }) {
         <svg
             viewBox="0 0 283.46 283.46"
             xmlns="http://www.w3.org/2000/svg"
-            className={`animate-spin text-slate-900 dark:text-white ${className}`}
+            className={`animate-spin text-foreground ${className}`}
         >
             <path
                 fill="currentColor"

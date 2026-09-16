@@ -160,12 +160,12 @@ export default function AssignmentsReportPage() {
                 </div>
             </ReportFilterPanel>
 
-            <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
+            <Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
                 <CardContent className="p-0">
-                    <div className="rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden">
+                    <div className="rounded-2xl border border-border overflow-hidden">
                         <Table>
-                            <TableHeader className="bg-slate-50/50 dark:bg-slate-900/50">
-                                <TableRow className="hover:bg-transparent border-slate-200/60 dark:border-slate-800/60">
+                            <TableHeader className="bg-muted/40">
+                                <TableRow className="hover:bg-transparent border-border">
                                     <TableHead className="h-10">Assignment ID</TableHead>
                                     <TableHead className="h-10">Customer</TableHead>
                                     <TableHead className="h-10">Project</TableHead>
@@ -181,7 +181,7 @@ export default function AssignmentsReportPage() {
                                         <TableCell colSpan={8} className="h-24 text-center">Loading...</TableCell>
                                     </TableRow>) : assignments.length === 0 ? (<TableRow>
                                         <TableCell colSpan={8} className="h-24 text-center">No assignments found.</TableCell>
-                                    </TableRow>) : (assignments.map((assignment) => (<TableRow key={assignment.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60">
+                                    </TableRow>) : (assignments.map((assignment) => (<TableRow key={assignment.id} className="hover:bg-muted/40 border-border">
                                             <TableCell>
                                                 <span className="font-mono text-xs bg-muted px-2 py-1 rounded-md">
                                                     {assignment.assignmentCode || "-"}

@@ -9,6 +9,7 @@ import { DeleteButton } from "@/app/Components/common/DeleteButton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/app/Components/ui/tabs";
 import { ActivityLogList } from "@/app/Components/common/ActivityLogList";
 import { OverviewPage, OverviewSection, InfoGrid, InfoField } from "@/app/Components/common/Overview";
+import { StatusBadge } from "@/app/Components/common/StatusBadge";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { Forbidden } from "@/app/Components/common/Forbidden";
@@ -49,17 +50,9 @@ export default async function ViewProjectPage(props) {
                     </Button>
                     <span className="min-w-0 flex-1 break-words">
                         {project.name}
-                        <Badge variant={project.status === "ACTIVE"
-                    ? "default"
-                    : project.status === "COMPLETED"
-                        ? "secondary"
-                        : "destructive"} className={`ml-2 inline-flex items-center align-middle whitespace-nowrap ${project.status === "ACTIVE"
-                    ? "bg-green-600 hover:bg-green-700"
-                    : project.status === "COMPLETED"
-                        ? "bg-blue-600 hover:bg-blue-700 text-white"
-                        : "bg-red-600 hover:bg-red-700"}`}>
-                            {project.status}
-                        </Badge>
+                        <span className="ml-2 inline-flex align-middle">
+                            <StatusBadge status={project.status} />
+                        </span>
                     </span>
                 </div>} description={`${project.projectCode || "-"} • ${project.customer?.companyName || ""}`} actions={<>
                     {canEdit && <ProjectStatusActions projectId={project.id} currentStatus={project.status}/>}
@@ -74,11 +67,11 @@ export default async function ViewProjectPage(props) {
                 </>}>
 
             <Tabs defaultValue="overview" className="space-y-6">
-                <div className="bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm border border-slate-200/60 dark:border-slate-800/60 rounded-2xl p-2 overflow-x-auto">
+                <div className="bg-card backdrop-blur-sm border border-border rounded-2xl p-2 overflow-x-auto">
                     <TabsList className="flex-nowrap">
-                        <TabsTrigger className="px-3 py-2 sm:px-4 sm:py-2.5 text-sm font-medium rounded-xl transition-all data-[state=active]:bg-white data-[state=active]:dark:bg-slate-800 data-[state=active]:shadow-sm data-[state=active]:border data-[state=active]:border-slate-200/60 data-[state=active]:dark:border-slate-700/60 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 whitespace-nowrap" value="overview">Overview</TabsTrigger>
-                        <TabsTrigger className="px-3 py-2 sm:px-4 sm:py-2.5 text-sm font-medium rounded-xl transition-all data-[state=active]:bg-white data-[state=active]:dark:bg-slate-800 data-[state=active]:shadow-sm data-[state=active]:border data-[state=active]:border-slate-200/60 data-[state=active]:dark:border-slate-700/60 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 whitespace-nowrap" value="lpo">LPO</TabsTrigger>
-                        <TabsTrigger className="px-3 py-2 sm:px-4 sm:py-2.5 text-sm font-medium rounded-xl transition-all data-[state=active]:bg-white data-[state=active]:dark:bg-slate-800 data-[state=active]:shadow-sm data-[state=active]:border data-[state=active]:border-slate-200/60 data-[state=active]:dark:border-slate-700/60 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 whitespace-nowrap" value="activity">Activity Log</TabsTrigger>
+                        <TabsTrigger className="px-3 py-2 sm:px-4 sm:py-2.5 text-sm font-medium rounded-lg transition-colors duration-150 data-[state=active]:bg-card data-[state=active]:shadow-xs data-[state=active]:border data-[state=active]:border-border hover:bg-muted/50 whitespace-nowrap" value="overview">Overview</TabsTrigger>
+                        <TabsTrigger className="px-3 py-2 sm:px-4 sm:py-2.5 text-sm font-medium rounded-lg transition-colors duration-150 data-[state=active]:bg-card data-[state=active]:shadow-xs data-[state=active]:border data-[state=active]:border-border hover:bg-muted/50 whitespace-nowrap" value="lpo">LPO</TabsTrigger>
+                        <TabsTrigger className="px-3 py-2 sm:px-4 sm:py-2.5 text-sm font-medium rounded-lg transition-colors duration-150 data-[state=active]:bg-card data-[state=active]:shadow-xs data-[state=active]:border data-[state=active]:border-border hover:bg-muted/50 whitespace-nowrap" value="activity">Activity Log</TabsTrigger>
                     </TabsList>
                 </div>
 
@@ -90,21 +83,11 @@ export default async function ViewProjectPage(props) {
                                             {project.customer.companyName}
                                         </Link>}/>
                                 <InfoField label="Project Code" value={project.projectCode || "-"}/>
-                                <InfoField label="Status" value={<Badge variant={project.status === "ACTIVE"
-                ? "default"
-                : project.status === "COMPLETED"
-                    ? "secondary"
-                    : "destructive"} className={project.status === "ACTIVE"
-                ? "bg-green-600 hover:bg-green-700"
-                : project.status === "COMPLETED"
-                    ? "bg-blue-600 hover:bg-blue-700 text-white"
-                    : "bg-red-600 hover:bg-red-700"}>
-                                        {project.status}
-                                    </Badge>}/>
+                                <InfoField label="Status" value={<StatusBadge status={project.status} />}/>
                                 <InfoField label="Created" value={new Date(project.createdAt).toLocaleDateString()}/>
                             </InfoGrid>
                             {project.description && (
-                                <div className="mt-4 pt-4 border-t border-slate-200/60 dark:border-slate-800/60">
+                                <div className="mt-4 pt-4 border-t border-border">
                                     <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-1.5">Description</p>
                                     <p className="text-sm text-foreground whitespace-pre-wrap">{project.description}</p>
                                 </div>

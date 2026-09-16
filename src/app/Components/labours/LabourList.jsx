@@ -68,7 +68,7 @@ export function LabourList({ currencySymbol = "AED" }) {
     });
 
     if (permsLoading) {
-        return <Card className="border-slate-200/60 dark:border-slate-800/60"><CardHeader><CardTitle>Loading...</CardTitle></CardHeader></Card>;
+        return <Card className="border-border"><CardHeader><CardTitle>Loading...</CardTitle></CardHeader></Card>;
     }
     if (!canView) {
         return <div className="p-6 text-center text-muted-foreground">You do not have permission to view labours.</div>;
@@ -87,7 +87,7 @@ export function LabourList({ currencySymbol = "AED" }) {
                 )}
             </div>
 
-            <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
+            <Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
                 <CardHeader>
                     <CardTitle>All Labour Types</CardTitle>
                     <CardDescription>Quantity-based labour resources deployed per assignment (Quantity mode).</CardDescription>
@@ -100,7 +100,7 @@ export function LabourList({ currencySymbol = "AED" }) {
                                 placeholder="Search labour types..."
                                 value={search}
                                 onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-                                className="pl-9 bg-white/50 dark:bg-slate-900/50 border-slate-200/50 dark:border-slate-800/50 rounded-xl"
+                                className="pl-9 rounded-lg"
                             />
                         </div>
                         <Button variant="outline" className="rounded-xl" onClick={() => { setSearch(""); setPage(1); }}>
@@ -117,12 +117,12 @@ export function LabourList({ currencySymbol = "AED" }) {
                         ) : labours.map((l) => (
                             <div
                                 key={l.id}
-                                className="rounded-xl border border-slate-200/60 dark:border-slate-800/60 bg-white/70 dark:bg-slate-900/70 p-4 space-y-3 hover:shadow-sm transition-shadow"
+                                className="rounded-lg border border-border bg-card p-4 space-y-3 hover:shadow-xs transition-shadow duration-150"
                             >
                                 {/* Header row */}
                                 <div className="flex items-start justify-between gap-2">
                                     <div className="min-w-0">
-                                        <div className="font-semibold text-slate-900 dark:text-slate-100 text-sm">
+                                        <div className="font-semibold text-foreground text-sm">
                                             {l.labourType}
                                         </div>
                                         <div className="text-xs text-muted-foreground mt-0.5 font-mono">
@@ -136,7 +136,7 @@ export function LabourList({ currencySymbol = "AED" }) {
                                 <div className="grid grid-cols-3 gap-2 py-1 px-2.5 bg-slate-50 dark:bg-slate-850 rounded-lg text-center text-xs">
                                     <div>
                                         <div className="text-muted-foreground mb-0.5">Total</div>
-                                        <div className="font-semibold text-slate-800 dark:text-slate-200">{Number(l.totalQuantity).toFixed(0)}</div>
+                                        <div className="font-semibold text-foreground">{Number(l.totalQuantity).toFixed(0)}</div>
                                     </div>
                                     <div>
                                         <div className="text-muted-foreground mb-0.5">Allocated</div>
@@ -149,9 +149,9 @@ export function LabourList({ currencySymbol = "AED" }) {
                                 </div>
 
                                 {/* Cost & Actions row */}
-                                <div className="flex items-center justify-between pt-1 border-t border-slate-100 dark:border-slate-800">
-                                    <div className="text-xs text-slate-600 dark:text-slate-400">
-                                        Cost: <span className="font-medium text-slate-900 dark:text-slate-100"><CurrencySymbol symbol={currencySymbol} /> {Number(l.costPerDay).toFixed(2)}/day</span>
+                                <div className="flex items-center justify-between pt-1 border-t border-border">
+                                    <div className="text-xs text-muted-foreground">
+                                        Cost: <span className="font-medium text-foreground"><CurrencySymbol symbol={currencySymbol} /> {Number(l.costPerDay).toFixed(2)}/day</span>
                                     </div>
                                     <div className="flex items-center gap-1">
                                         <Button variant="ghost" size="sm" asChild className="h-8 text-xs px-2.5">
@@ -181,10 +181,10 @@ export function LabourList({ currencySymbol = "AED" }) {
                     </div>
 
                     {/* ── Desktop table (≥ md) ── */}
-                    <div className="hidden md:block rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden">
+                    <div className="hidden md:block rounded-2xl border border-border overflow-hidden">
                         <Table>
-                            <TableHeader className="bg-slate-50/50 dark:bg-slate-900/50">
-                                <TableRow className="hover:bg-transparent border-slate-200/60 dark:border-slate-800/60">
+                            <TableHeader className="bg-muted/40">
+                                <TableRow className="hover:bg-transparent border-border">
                                     <TableHead className="h-10">Code</TableHead>
                                     <TableHead className="h-10">Labour Type</TableHead>
                                     <TableHead className="h-10 text-right">Total Qty</TableHead>
@@ -201,7 +201,7 @@ export function LabourList({ currencySymbol = "AED" }) {
                                 ) : labours.length === 0 ? (
                                     <TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">No labour types found.</TableCell></TableRow>
                                 ) : labours.map((l) => (
-                                    <TableRow key={l.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60">
+                                    <TableRow key={l.id} className="hover:bg-muted/40 border-border">
                                         <TableCell className="font-medium text-xs text-muted-foreground">{l.labourCode}</TableCell>
                                         <TableCell className="font-medium">{l.labourType}</TableCell>
                                         <TableCell className="text-right">{Number(l.totalQuantity).toFixed(0)}</TableCell>

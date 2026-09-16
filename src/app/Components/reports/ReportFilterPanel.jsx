@@ -6,7 +6,7 @@ import { ChevronDown, ChevronUp, X } from "lucide-react";
 import { cn } from "@/app/lib/utils";
 export function ReportFilterPanel({ children, onClear, defaultExpanded = true, }) {
     const [isExpanded, setIsExpanded] = useState(defaultExpanded);
-    return (<Card className="mb-6 border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
+    return (<Card className="mb-6 border-border bg-card shadow-xs rounded-xl overflow-hidden">
             <div className="flex items-center justify-between p-4 hover:bg-muted/50 transition-colors">
                 <button
                     type="button"

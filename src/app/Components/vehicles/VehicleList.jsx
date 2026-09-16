@@ -70,7 +70,7 @@ export function VehicleList({ onEdit }) {
 
     if (permsLoading) {
         return (
-            <Card className="border-slate-200/60 dark:border-slate-800/60">
+            <Card className="border-border">
                 <CardHeader><CardTitle>Loading permissions...</CardTitle></CardHeader>
             </Card>
         );
@@ -80,7 +80,7 @@ export function VehicleList({ onEdit }) {
     }
 
     return (
-        <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
+        <Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
             <CardHeader>
                 <CardTitle>All Vehicles</CardTitle>
                 <CardDescription>A list of all registered vehicles in your fleet.</CardDescription>
@@ -94,12 +94,12 @@ export function VehicleList({ onEdit }) {
                             placeholder="Search vehicles..."
                             value={search}
                             onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-                            className="pl-9 bg-white/50 dark:bg-slate-900/50 border-slate-200/50 dark:border-slate-800/50 focus:bg-white dark:focus:bg-slate-900 rounded-xl transition-all"
+                            className="pl-9 rounded-lg"
                         />
                     </div>
                     <Button
                         variant="outline"
-                        className="rounded-xl bg-white/50 dark:bg-slate-900/50 border-slate-200/50 dark:border-slate-800/50 hover:bg-white dark:hover:bg-slate-800"
+                        className="rounded-lg border border-input hover:bg-accent"
                         onClick={() => { setSearch(""); setPage(1); }}
                     >
                         <Filter className="h-4 w-4" />
@@ -116,7 +116,7 @@ export function VehicleList({ onEdit }) {
                     ) : vehicles.map((vehicle) => (
                         <div
                             key={vehicle.id}
-                            className="rounded-xl border border-slate-200/60 dark:border-slate-800/60 bg-white/70 dark:bg-slate-900/70 p-4 space-y-3 hover:shadow-sm transition-shadow"
+                            className="rounded-lg border border-border bg-card p-4 space-y-3 hover:shadow-xs transition-shadow duration-150"
                         >
                             {/* Header row */}
                             <div className="flex items-start justify-between gap-2">
@@ -134,7 +134,7 @@ export function VehicleList({ onEdit }) {
                             {/* Details row */}
                             <div className="flex items-center gap-2 flex-wrap">
                                 {vehicle.vehicleType?.name && (
-                                    <span className="inline-flex items-center gap-1 text-xs bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 px-2 py-0.5 rounded-md">
+                                    <span className="inline-flex items-center gap-1 text-xs bg-muted text-muted-foreground px-2 py-0.5 rounded-md">
                                         <Truck className="h-3 w-3" />
                                         {vehicle.vehicleType.name}
                                     </span>
@@ -150,7 +150,7 @@ export function VehicleList({ onEdit }) {
                             </div>
 
                             {/* Actions row */}
-                            <div className="flex items-center justify-end gap-1 pt-1 border-t border-slate-100 dark:border-slate-800">
+                            <div className="flex items-center justify-end gap-1 pt-1 border-t border-border">
                                 {canView && (
                                     <Button variant="ghost" size="sm" asChild className="h-8 text-xs px-2.5">
                                         <Link href={`/vehicles/${vehicle.id}`}>
@@ -181,10 +181,10 @@ export function VehicleList({ onEdit }) {
                 </div>
 
                 {/* ── Desktop table (≥ md) ── */}
-                <div className="hidden md:block rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden">
+                <div className="hidden md:block rounded-2xl border border-border overflow-hidden">
                     <Table>
-                        <TableHeader className="bg-slate-50/50 dark:bg-slate-900/50 hover:bg-slate-50/70 dark:hover:bg-slate-900/70">
-                            <TableRow className="hover:bg-transparent border-slate-200/60 dark:border-slate-800/60">
+                        <TableHeader className="bg-muted/40 hover:bg-muted/60">
+                            <TableRow className="hover:bg-transparent border-border">
                                 <TableHead className="h-10">ID</TableHead>
                                 <TableHead className="h-10">Type</TableHead>
                                 <TableHead className="h-10">Expiry Date</TableHead>
@@ -199,7 +199,7 @@ export function VehicleList({ onEdit }) {
                             ) : vehicles.length === 0 ? (
                                 <TableRow><TableCell colSpan={6} className="h-24 text-center">No vehicles found.</TableCell></TableRow>
                             ) : vehicles.map((vehicle) => (
-                                <TableRow key={vehicle.id} className="group hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60 transition-colors">
+                                <TableRow key={vehicle.id} className="group hover:bg-muted/40 border-border transition-colors">
                                     <TableCell className="font-medium">
                                         <div className="flex flex-col">
                                             <span className="font-semibold">

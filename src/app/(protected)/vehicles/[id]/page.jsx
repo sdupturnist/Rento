@@ -2,7 +2,6 @@ import { dbTenant, dbQuery } from "@/app/lib/db";
 import { formatLabel } from "@/app/lib/utils";
 import { notFound } from "next/navigation";
 import { format } from "date-fns";
-import { Badge } from "@/app/Components/ui/badge";
 import { Button } from "@/app/Components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/app/Components/ui/tabs";
 import { ArrowLeft, Edit } from "lucide-react";
@@ -11,6 +10,7 @@ import { VehicleStatusActions } from "@/app/Components/vehicles/VehicleStatusAct
 import { ActivityLogList } from "@/app/Components/common/ActivityLogList";
 import { DeleteButton } from "@/app/Components/common/DeleteButton";
 import { OverviewPage, OverviewSection, InfoGrid, InfoField, FileList } from "@/app/Components/common/Overview";
+import { StatusBadge } from "@/app/Components/common/StatusBadge";
 import { CurrencySymbol } from "@/app/Components/ui/CurrencySymbol";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
@@ -83,17 +83,9 @@ export default async function VehicleDetailsPage(props) {
         </Button>
         <span className="min-w-0 flex-1 break-words">
             {vehicle.vehicleCode || `VEH-${vehicle.id}`}
-            <Badge variant={vehicle.status === "ACTIVE"
-                ? "default"
-                : vehicle.status === "UNDER_MAINTENANCE"
-                    ? "secondary"
-                    : "destructive"} className={`ml-2 inline-flex items-center align-middle whitespace-nowrap ${vehicle.status === "ACTIVE"
-                        ? "bg-green-600 hover:bg-green-700"
-                        : vehicle.status === "UNDER_MAINTENANCE"
-                            ? "bg-orange-500 hover:bg-orange-600"
-                            : ""}`}>
-                {vehicle.status.replace(/_/g, " ")}
-            </Badge>
+            <span className="ml-2 inline-flex align-middle">
+                <StatusBadge status={vehicle.status} />
+            </span>
         </span>
     </div>} description={vehicleDesc} actions={<>
         {canEdit && <VehicleStatusActions vehicleId={vehicle.id} currentStatus={vehicle.status} hasActiveAssignment={hasActiveAssignment} />}
@@ -108,11 +100,11 @@ export default async function VehicleDetailsPage(props) {
     </>}>
 
         <Tabs defaultValue="overview" className="space-y-4">
-            <div className="bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm border border-slate-200/60 dark:border-slate-800/60 rounded-2xl p-2 overflow-x-auto">
+            <div className="bg-card backdrop-blur-sm border border-border rounded-2xl p-2 overflow-x-auto">
                 <TabsList className="flex-nowrap">
-                    <TabsTrigger className="px-3 py-2 sm:px-4 sm:py-2.5 text-sm font-medium rounded-xl transition-all data-[state=active]:bg-white data-[state=active]:dark:bg-slate-800 data-[state=active]:shadow-sm data-[state=active]:border data-[state=active]:border-slate-200/60 data-[state=active]:dark:border-slate-700/60 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 whitespace-nowrap" value="overview">Overview</TabsTrigger>
-                    <TabsTrigger className="px-3 py-2 sm:px-4 sm:py-2.5 text-sm font-medium rounded-xl transition-all data-[state=active]:bg-white data-[state=active]:dark:bg-slate-800 data-[state=active]:shadow-sm data-[state=active]:border data-[state=active]:border-slate-200/60 data-[state=active]:dark:border-slate-700/60 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 whitespace-nowrap" value="documents">Documents</TabsTrigger>
-                    <TabsTrigger className="px-3 py-2 sm:px-4 sm:py-2.5 text-sm font-medium rounded-xl transition-all data-[state=active]:bg-white data-[state=active]:dark:bg-slate-800 data-[state=active]:shadow-sm data-[state=active]:border data-[state=active]:border-slate-200/60 data-[state=active]:dark:border-slate-700/60 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 whitespace-nowrap" value="activity">Activity Log</TabsTrigger>
+                    <TabsTrigger className="px-3 py-2 sm:px-4 sm:py-2.5 text-sm font-medium rounded-lg transition-colors duration-150 data-[state=active]:bg-card data-[state=active]:shadow-xs data-[state=active]:border data-[state=active]:border-border hover:bg-muted/50 whitespace-nowrap" value="overview">Overview</TabsTrigger>
+                    <TabsTrigger className="px-3 py-2 sm:px-4 sm:py-2.5 text-sm font-medium rounded-lg transition-colors duration-150 data-[state=active]:bg-card data-[state=active]:shadow-xs data-[state=active]:border data-[state=active]:border-border hover:bg-muted/50 whitespace-nowrap" value="documents">Documents</TabsTrigger>
+                    <TabsTrigger className="px-3 py-2 sm:px-4 sm:py-2.5 text-sm font-medium rounded-lg transition-colors duration-150 data-[state=active]:bg-card data-[state=active]:shadow-xs data-[state=active]:border data-[state=active]:border-border hover:bg-muted/50 whitespace-nowrap" value="activity">Activity Log</TabsTrigger>
                 </TabsList>
             </div>
 

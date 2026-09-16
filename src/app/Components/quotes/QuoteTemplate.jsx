@@ -66,7 +66,7 @@ export function QuoteTemplate({ quote, companySettings, branding }) {
         {/* Quote For / Project */}
         <div className="flex justify-between mb-8 border-t border-b py-6 border-slate-200">
             <div className="w-1/2 space-y-1">
-                <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Quote For</h3>
+                <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2">Quote For</h3>
                 <p className="font-bold text-lg text-slate-900">{quote.customer?.companyName}</p>
                 {quote.customer?.address && <p className="text-sm text-gray-600 whitespace-pre-line">{quote.customer.address}</p>}
                 {quote.customer?.phone && (
@@ -78,7 +78,7 @@ export function QuoteTemplate({ quote, companySettings, branding }) {
                 {quote.customer?.trn && <p className="text-sm text-gray-600 font-medium">TRN: {quote.customer.trn}</p>}
             </div>
             <div className="w-1/2 flex flex-col items-end text-right">
-                <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Project Details</h3>
+                <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2">Project Details</h3>
                 <p className="font-medium text-slate-900">{quote.project?.name || "General"}</p>
                 {quote.subject && <p className="text-sm text-gray-600">Subject: {quote.subject}</p>}
             </div>

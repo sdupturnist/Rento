@@ -29,7 +29,7 @@ export function ReportHeader({ title, description, onExportPDF, onExportExcel, c
             setExportingExcel(false);
         }
     };
-    return (<Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm">
+    return (<Card className="border-border bg-card backdrop-blur-sm shadow-sm">
         <CardHeader className="pb-3">
             <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
                 <div className="flex flex-col gap-1 w-full md:w-auto">
@@ -37,7 +37,7 @@ export function ReportHeader({ title, description, onExportPDF, onExportExcel, c
                         {backHref && (<Button variant="ghost" size="icon" asChild className="h-9 w-9 shrink-0">
                             <Link href={backHref} aria-label="Back to reports">←</Link>
                         </Button>)}
-                        <h1 className="text-xl md:text-2xl font-bold text-slate-900 dark:text-slate-100">
+                        <h1 className="text-xl md:text-2xl font-bold text-foreground">
                             {title}
                         </h1>
                     </div>

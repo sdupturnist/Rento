@@ -170,8 +170,8 @@ function buildExportSections({ projects, grandSummary, combined, currencySymbol 
 
 function SectionCard({ title, icon: Icon, count, children }) {
     return (
-        <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 shadow-sm rounded-2xl overflow-hidden">
-            <CardHeader className="pb-3 border-b border-slate-200/60 dark:border-slate-800/60 bg-slate-50/50 dark:bg-slate-900/50">
+        <Card className="border-border bg-card shadow-sm rounded-2xl overflow-hidden">
+            <CardHeader className="pb-3 border-b border-border bg-muted/40">
                 <CardTitle className="text-sm font-semibold flex items-center gap-2">
                     <Icon className="h-4 w-4 text-muted-foreground" />
                     {title}
@@ -203,7 +203,7 @@ function AssignmentRow({ assignment, currencySymbol, showProject }) {
     return (
         <>
             <TableRow
-                className={`hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60 ${hasResources ? "cursor-pointer" : ""}`}
+                className={`hover:bg-muted/40 border-border ${hasResources ? "cursor-pointer" : ""}`}
                 onClick={() => hasResources && setExpanded(e => !e)}
             >
                 <TableCell className="w-8">
@@ -372,7 +372,7 @@ function AssignmentRow({ assignment, currencySymbol, showProject }) {
 
 function ProjectOverviewCard({ project }) {
     return (
-        <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 shadow-sm rounded-2xl">
+        <Card className="border-border bg-card shadow-sm rounded-2xl">
             <CardContent className="p-5">
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-5">
                     <div className="space-y-0.5">
@@ -412,7 +412,7 @@ function ProjectOverviewCard({ project }) {
 function ProjectsIncludedCard({ projects }) {
     const customerNames = [...new Set(projects.map(p => p.customer?.companyName).filter(Boolean))];
     return (
-        <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 shadow-sm rounded-2xl">
+        <Card className="border-border bg-card shadow-sm rounded-2xl">
             <CardContent className="p-5 space-y-3">
                 <div className="flex items-center justify-between flex-wrap gap-2">
                     <p className="text-xs text-muted-foreground uppercase tracking-wider flex items-center gap-1">
@@ -454,7 +454,7 @@ function ReportBody({ assignments, timesheets, invoices, expenses, summary, curr
             {/* Summary Totals */}
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
                 {tiles.map(({ label, value, icon: Icon, color }) => (
-                    <Card key={label} className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 shadow-sm rounded-2xl">
+                    <Card key={label} className="border-border bg-card shadow-sm rounded-2xl">
                         <CardContent className="p-4 flex items-center gap-3">
                             <div className={`p-2 rounded-lg bg-muted/50 ${color}`}>
                                 <Icon className="h-5 w-5" />
@@ -471,8 +471,8 @@ function ReportBody({ assignments, timesheets, invoices, expenses, summary, curr
             {/* Assignments */}
             <SectionCard title="Assignments" icon={ClipboardList} count={assignments.length}>
                 <Table>
-                    <TableHeader className="bg-slate-50/50 dark:bg-slate-900/50">
-                        <TableRow className="hover:bg-transparent border-slate-200/60 dark:border-slate-800/60">
+                    <TableHeader className="bg-muted/40">
+                        <TableRow className="hover:bg-transparent border-border">
                             <TableHead className="w-8 h-10" />
                             {showProject && <TableHead className="h-10">Project</TableHead>}
                             <TableHead className="h-10">Assignment</TableHead>
@@ -499,8 +499,8 @@ function ReportBody({ assignments, timesheets, invoices, expenses, summary, curr
             {/* Timesheets */}
             <SectionCard title="Timesheets" icon={FileText} count={timesheets.length}>
                 <Table>
-                    <TableHeader className="bg-slate-50/50 dark:bg-slate-900/50">
-                        <TableRow className="hover:bg-transparent border-slate-200/60 dark:border-slate-800/60">
+                    <TableHeader className="bg-muted/40">
+                        <TableRow className="hover:bg-transparent border-border">
                             {showProject && <TableHead className="h-10">Project</TableHead>}
                             <TableHead className="h-10">Code</TableHead>
                             <TableHead className="h-10">Period</TableHead>
@@ -516,7 +516,7 @@ function ReportBody({ assignments, timesheets, invoices, expenses, summary, curr
                             <TableRow><TableCell colSpan={timesheetEmptyColSpan} className="h-20 text-center text-muted-foreground">No timesheets found.</TableCell></TableRow>
                         ) : (
                             timesheets.map(ts => (
-                                <TableRow key={ts.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60">
+                                <TableRow key={ts.id} className="hover:bg-muted/40 border-border">
                                     {showProject && <TableCell><ProjectTag code={ts.projectCode} name={ts.projectName} /></TableCell>}
                                     <TableCell><span className="font-mono text-xs bg-muted px-2 py-1 rounded-md">{ts.timesheetCode}</span></TableCell>
                                     <TableCell className="text-sm">{format(new Date(ts.periodStart), "dd MMM")} → {format(new Date(ts.periodEnd), "dd MMM yyyy")}</TableCell>
@@ -541,8 +541,8 @@ function ReportBody({ assignments, timesheets, invoices, expenses, summary, curr
             {/* Invoices */}
             <SectionCard title="Invoices" icon={Receipt} count={invoices.length}>
                 <Table>
-                    <TableHeader className="bg-slate-50/50 dark:bg-slate-900/50">
-                        <TableRow className="hover:bg-transparent border-slate-200/60 dark:border-slate-800/60">
+                    <TableHeader className="bg-muted/40">
+                        <TableRow className="hover:bg-transparent border-border">
                             {showProject && <TableHead className="h-10">Project</TableHead>}
                             <TableHead className="h-10">Invoice #</TableHead>
                             <TableHead className="h-10">Date</TableHead>
@@ -556,7 +556,7 @@ function ReportBody({ assignments, timesheets, invoices, expenses, summary, curr
                             <TableRow><TableCell colSpan={invoiceEmptyColSpan} className="h-20 text-center text-muted-foreground">No invoices found.</TableCell></TableRow>
                         ) : (
                             invoices.map(inv => (
-                                <TableRow key={inv.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60">
+                                <TableRow key={inv.id} className="hover:bg-muted/40 border-border">
                                     {showProject && <TableCell><ProjectTag code={inv.projectCode} name={inv.projectName} /></TableCell>}
                                     <TableCell><span className="font-mono text-xs bg-muted px-2 py-1 rounded-md">{inv.invoiceNumber || "-"}</span></TableCell>
                                     <TableCell className="text-sm">{inv.date ? format(new Date(inv.date), "dd MMM yyyy") : "-"}</TableCell>
@@ -576,8 +576,8 @@ function ReportBody({ assignments, timesheets, invoices, expenses, summary, curr
             {expenses.length > 0 && (
                 <SectionCard title="Expenses" icon={Banknote} count={expenses.length}>
                     <Table>
-                        <TableHeader className="bg-slate-50/50 dark:bg-slate-900/50">
-                            <TableRow className="hover:bg-transparent border-slate-200/60 dark:border-slate-800/60">
+                        <TableHeader className="bg-muted/40">
+                            <TableRow className="hover:bg-transparent border-border">
                                 {showProject && <TableHead className="h-10">Project</TableHead>}
                                 <TableHead className="h-10">Date</TableHead>
                                 <TableHead className="h-10">Code</TableHead>
@@ -590,7 +590,7 @@ function ReportBody({ assignments, timesheets, invoices, expenses, summary, curr
                         </TableHeader>
                         <TableBody>
                             {expenses.map(e => (
-                                <TableRow key={e.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60">
+                                <TableRow key={e.id} className="hover:bg-muted/40 border-border">
                                     {showProject && <TableCell><ProjectTag code={e.projectCode} name={e.projectName} /></TableCell>}
                                     <TableCell className="text-sm">{e.date ? format(new Date(e.date), "dd MMM yyyy") : "-"}</TableCell>
                                     <TableCell><span className="font-mono text-xs bg-muted px-2 py-1 rounded-md">{e.expenseCode || "-"}</span></TableCell>

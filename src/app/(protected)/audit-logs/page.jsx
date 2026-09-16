@@ -78,7 +78,7 @@ export default function AuditLogsPage() {
             </Button>
         </div>
 
-        <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
+        <Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
             <CardHeader>
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div>
@@ -90,16 +90,16 @@ export default function AuditLogsPage() {
                     <div className="flex items-center gap-2 w-full md:w-auto">
                         <div className="relative w-full md:w-64">
                             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                            <Input placeholder="Search logs..." className="pl-8 bg-white/50 dark:bg-slate-900/50 border-slate-200/50 dark:border-slate-800/50 focus:bg-white dark:focus:bg-slate-900 rounded-xl transition-all w-full" value={search} onChange={handleSearch} />
+                            <Input placeholder="Search logs..." className="pl-8 bg-card border-border focus:bg-white dark:focus:bg-slate-900 rounded-xl transition-all w-full" value={search} onChange={handleSearch} />
                         </div>
                     </div>
                 </div>
             </CardHeader>
             <CardContent>
-                <div className="rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden">
+                <div className="rounded-2xl border border-border overflow-hidden">
                     <Table>
-                        <TableHeader className="bg-slate-50/50 dark:bg-slate-900/50 hover:bg-slate-50/70 dark:hover:bg-slate-900/70">
-                            <TableRow className="hover:bg-transparent border-slate-200/60 dark:border-slate-800/60">
+                        <TableHeader className="bg-muted/40 hover:bg-muted/60">
+                            <TableRow className="hover:bg-transparent border-border">
                                 <TableHead className="h-10">Time</TableHead>
                                 <TableHead className="h-10">User</TableHead>
                                 <TableHead className="h-10">Action</TableHead>
@@ -116,7 +116,7 @@ export default function AuditLogsPage() {
                                 <TableCell colSpan={5} className="h-24 text-center">
                                     No logs found.
                                 </TableCell>
-                            </TableRow>) : (logs.map((log) => (<TableRow key={log.id} className="group hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60 transition-colors">
+                            </TableRow>) : (logs.map((log) => (<TableRow key={log.id} className="group hover:bg-muted/40 border-border transition-colors">
                                 <TableCell className="whitespace-nowrap font-medium text-muted-foreground">
                                     {format(new Date(log.createdAt), "MMM d, yyyy HH:mm:ss")}
                                 </TableCell>

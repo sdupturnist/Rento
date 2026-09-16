@@ -110,7 +110,7 @@ export function OperatorWorkTypesManager() {
                         {loading ? (
                             <TableRow><TableCell colSpan={2} className="text-center py-4">Loading...</TableCell></TableRow>
                         ) : types.length === 0 ? (
-                            <TableRow><TableCell colSpan={2} className="text-center py-4 text-slate-500">No work types found.</TableCell></TableRow>
+                            <TableRow><TableCell colSpan={2} className="text-center py-4 text-muted-foreground">No work types found.</TableCell></TableRow>
                         ) : types.map((t) => (
                             <TableRow key={t.id}>
                                 <TableCell className="font-medium">{t.name}</TableCell>

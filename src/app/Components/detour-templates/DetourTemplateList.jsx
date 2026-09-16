@@ -7,6 +7,7 @@ import Link from "next/link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/app/Components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/app/Components/ui/table";
 import { Badge } from "@/app/Components/ui/badge";
+import { StatusBadge } from "@/app/Components/common/StatusBadge";
 import { toast } from "sonner";
 import { usePermissions } from "@/app/Components/auth/PermissionsProvider";
 import { PaginationControls } from "@/app/Components/common/PaginationControls";
@@ -67,7 +68,7 @@ export function DetourTemplateList({ currencySymbol = "AED" }) {
     });
 
     if (permsLoading) {
-        return <Card className="border-slate-200/60 dark:border-slate-800/60"><CardHeader><CardTitle>Loading...</CardTitle></CardHeader></Card>;
+        return <Card className="border-border"><CardHeader><CardTitle>Loading...</CardTitle></CardHeader></Card>;
     }
     if (!canView) {
         return <div className="p-6 text-center text-muted-foreground">You do not have permission to view detour templates.</div>;
@@ -84,7 +85,7 @@ export function DetourTemplateList({ currencySymbol = "AED" }) {
                 )}
             </div>
 
-            <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
+            <Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
                 <CardHeader>
                     <CardTitle>Detour Service Templates</CardTitle>
                     <CardDescription>Template definitions for detour service deployments. Not linked to specific vehicle types.</CardDescription>
@@ -97,7 +98,7 @@ export function DetourTemplateList({ currencySymbol = "AED" }) {
                                 placeholder="Search templates..."
                                 value={search}
                                 onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-                                className="pl-9 bg-white/50 dark:bg-slate-900/50 border-slate-200/50 dark:border-slate-800/50 rounded-xl"
+                                className="pl-9 rounded-lg"
                             />
                         </div>
                         <Button variant="outline" className="rounded-xl" onClick={() => { setSearch(""); setPage(1); }}>
@@ -116,7 +117,7 @@ export function DetourTemplateList({ currencySymbol = "AED" }) {
                             return (
                                 <div
                                     key={t.id}
-                                    className="rounded-xl border border-slate-200/60 dark:border-slate-800/60 bg-white/70 dark:bg-slate-900/70 p-4 space-y-3 hover:shadow-sm transition-all"
+                                    className="rounded-lg border border-border bg-card p-4 space-y-3 hover:shadow-xs transition-shadow duration-150"
                                 >
                                     {/* Header row */}
                                     <div className="flex items-start justify-between gap-2">
@@ -125,7 +126,7 @@ export function DetourTemplateList({ currencySymbol = "AED" }) {
                                             className="min-w-0 text-left appearance-none bg-transparent border-0 p-0 m-0 cursor-pointer"
                                             onClick={() => setExpandedRow(isExpanded ? null : t.id)}
                                         >
-                                            <div className="font-semibold text-slate-900 dark:text-slate-100 text-sm flex items-center gap-1.5 cursor-pointer">
+                                            <div className="font-semibold text-foreground text-sm flex items-center gap-1.5 cursor-pointer">
                                                 {t.requirements?.length > 0 && (
                                                     isExpanded ? <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" /> : <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
                                                 )}
@@ -135,21 +136,18 @@ export function DetourTemplateList({ currencySymbol = "AED" }) {
                                                 {t.templateCode || `TMPL-${t.id}`}
                                             </div>
                                         </button>
-                                        <Badge variant={t.status === "ACTIVE" ? "default" : "secondary"}
-                                            className={t.status === "ACTIVE" ? "bg-green-600 hover:bg-green-700" : ""}>
-                                            {t.status}
-                                        </Badge>
+                                        <StatusBadge status={t.status} />
                                     </div>
 
                                     {/* Config details */}
                                     <div className="grid grid-cols-2 gap-2 text-xs bg-slate-50 dark:bg-slate-850 p-2.5 rounded-lg">
                                         <div>
-                                            <span className="text-muted-foreground">Vehicles:</span> <span className="font-medium text-slate-800 dark:text-slate-200">{t.vehicleCount}</span>
+                                            <span className="text-muted-foreground">Vehicles:</span> <span className="font-medium text-foreground">{t.vehicleCount}</span>
                                         </div>
                                         <div>
-                                            <span className="text-muted-foreground">Operators:</span> <span className="font-medium text-slate-800 dark:text-slate-200">{t.operatorCount}</span>
+                                            <span className="text-muted-foreground">Operators:</span> <span className="font-medium text-foreground">{t.operatorCount}</span>
                                         </div>
-                                        <div className="col-span-2 pt-1 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                                        <div className="col-span-2 pt-1 border-t border-border flex items-center justify-between">
                                             <span>Bundle Billing:</span>
                                             {t.bundleCostEnabled ? (
                                                 <Badge size="xs" className="bg-blue-600 hover:bg-blue-700 h-5">
@@ -163,11 +161,11 @@ export function DetourTemplateList({ currencySymbol = "AED" }) {
 
                                     {/* Expanded resource requirements */}
                                     {isExpanded && t.requirements?.length > 0 && (
-                                        <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+                                        <div className="pt-2 border-t border-border space-y-1.5">
                                             <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Resource Requirements</div>
                                             <div className="flex flex-wrap gap-1.5">
                                                 {t.requirements.map((r, i) => (
-                                                    <span key={i} className="inline-flex items-center gap-1 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-0.5 text-[11px]">
+                                                    <span key={i} className="inline-flex items-center gap-1 rounded bg-muted border border-input px-2 py-0.5 text-[11px]">
                                                         <Badge variant="outline" className="text-[10px] py-0 px-1 border-slate-300 dark:border-slate-600">{r.resourceType}</Badge>
                                                         {r.resourceName || `ID:${r.resourceId}`}
                                                         <span className="text-muted-foreground">× {Number(r.quantity).toFixed(0)}</span>
@@ -178,7 +176,7 @@ export function DetourTemplateList({ currencySymbol = "AED" }) {
                                     )}
 
                                     {/* Actions */}
-                                    <div className="flex items-center justify-end gap-1 pt-1 border-t border-slate-100 dark:border-slate-800">
+                                    <div className="flex items-center justify-end gap-1 pt-1 border-t border-border">
                                         <Button variant="ghost" size="sm" asChild className="h-8 text-xs px-2.5">
                                             <Link href={`/detour-services/${t.id}`}>
                                                 <Eye className="h-3.5 w-3.5 mr-1" /> View
@@ -208,10 +206,10 @@ export function DetourTemplateList({ currencySymbol = "AED" }) {
                     </div>
 
                     {/* ── Desktop table (≥ md) ── */}
-                    <div className="hidden md:block rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden">
+                    <div className="hidden md:block rounded-2xl border border-border overflow-hidden">
                         <Table>
-                            <TableHeader className="bg-slate-50/50 dark:bg-slate-900/50">
-                                <TableRow className="hover:bg-transparent border-slate-200/60 dark:border-slate-800/60">
+                            <TableHeader className="bg-muted/40">
+                                <TableRow className="hover:bg-transparent border-border">
                                     <TableHead className="h-10 w-8"></TableHead>
                                     <TableHead className="h-10">Code</TableHead>
                                     <TableHead className="h-10">Template Name</TableHead>
@@ -232,7 +230,7 @@ export function DetourTemplateList({ currencySymbol = "AED" }) {
                                     <Fragment key={t.id}>
                                         <TableRow
                                             key={t.id}
-                                            className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60 cursor-pointer"
+                                            className="hover:bg-muted/40 border-border cursor-pointer"
                                             onClick={() => setExpandedRow(expandedRow === t.id ? null : t.id)}
                                         >
                                             <TableCell className="pl-4">
@@ -257,10 +255,7 @@ export function DetourTemplateList({ currencySymbol = "AED" }) {
                                                     : "—"}
                                             </TableCell>
                                             <TableCell>
-                                                <Badge variant={t.status === "ACTIVE" ? "default" : "secondary"}
-                                                    className={t.status === "ACTIVE" ? "bg-green-600 hover:bg-green-700" : ""}>
-                                                    {t.status}
-                                                </Badge>
+                                                <StatusBadge status={t.status} />
                                             </TableCell>
                                             <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                                                 <div className="flex justify-end gap-1">
@@ -286,7 +281,7 @@ export function DetourTemplateList({ currencySymbol = "AED" }) {
                                                     <div className="text-xs font-medium text-muted-foreground mb-2">Resource Requirements</div>
                                                     <div className="flex flex-wrap gap-2">
                                                         {t.requirements.map((r, i) => (
-                                                            <span key={i} className="inline-flex items-center gap-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3 py-1 text-xs">
+                                                            <span key={i} className="inline-flex items-center gap-1 rounded-lg bg-muted border border-border px-3 py-1 text-xs">
                                                                 <Badge variant="outline" className="text-xs py-0 px-1">{r.resourceType}</Badge>
                                                                 {r.resourceName || `ID:${r.resourceId}`}
                                                                 <span className="text-muted-foreground">× {Number(r.quantity).toFixed(0)}</span>

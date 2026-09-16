@@ -100,19 +100,19 @@ export function TimesheetTable({ data, total, page, pageSize, filterParams = {} 
         {/* ── Mobile View (< md) ── */}
         <div className="block md:hidden space-y-3">
             {data.length === 0 ? (
-                <div className="py-12 text-center text-muted-foreground text-sm bg-white/50 dark:bg-slate-900/50 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
+                <div className="py-12 text-center text-muted-foreground text-sm bg-muted/30 rounded-xl border border-dashed border-border">
                     No timesheets found.
                 </div>
             ) : (
                 data.map((item) => (
                     <div
                         key={item.id}
-                        className="rounded-xl border border-slate-200/60 dark:border-slate-800/60 bg-white/70 dark:bg-slate-900/70 p-4 space-y-3 hover:shadow-sm transition-shadow"
+                        className="rounded-lg border border-border bg-card p-4 space-y-3 hover:shadow-xs transition-shadow duration-150"
                     >
                         {/* Header row */}
                         <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
-                                <div className="font-semibold text-slate-900 dark:text-slate-100 text-sm truncate">
+                                <div className="font-semibold text-foreground text-sm truncate">
                                     {item.isInternal
                                         ? <span className="text-muted-foreground italic text-xs">Internal</span>
                                         : item.customer?.companyName || "—"
@@ -136,17 +136,17 @@ export function TimesheetTable({ data, total, page, pageSize, filterParams = {} 
                         </div>
 
                         {/* Details */}
-                        <div className="space-y-1.5 text-xs text-slate-650 dark:text-slate-400">
+                        <div className="space-y-1.5 text-xs text-slate-650 dark:text-muted-foreground">
                             {item.project?.name && (
                                 <div>
                                     <span className="text-muted-foreground font-normal">Project:</span>{" "}
-                                    <span className="font-medium text-slate-800 dark:text-slate-200">{item.project.name}</span>
+                                    <span className="font-medium text-foreground">{item.project.name}</span>
                                 </div>
                             )}
                             {item.assignments?.length > 0 && (
                                 <div>
                                     <span className="text-muted-foreground font-normal">Assignment:</span>{" "}
-                                    <span className="font-medium text-slate-800 dark:text-slate-200">
+                                    <span className="font-medium text-foreground">
                                         <AssignmentCodeLinks assignments={item.assignments} onSelect={setQuickViewAssignmentId} />
                                     </span>
                                 </div>
@@ -157,14 +157,14 @@ export function TimesheetTable({ data, total, page, pageSize, filterParams = {} 
                                     {format(new Date(item.periodStart), "dd MMM yyyy")} - {format(new Date(item.periodEnd), "dd MMM yyyy")}
                                 </span>
                             </div>
-                            <div className="grid grid-cols-3 gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+                            <div className="grid grid-cols-3 gap-2 pt-1 border-t border-border">
                                 <div className="text-center bg-slate-50 dark:bg-slate-800/40 p-1.5 rounded">
                                     <span className="text-[10px] text-muted-foreground block uppercase">Vehicles</span>
-                                    <span className="font-bold text-slate-900 dark:text-slate-100">{item.totalVehicles}</span>
+                                    <span className="font-bold text-foreground">{item.totalVehicles}</span>
                                 </div>
                                 <div className="text-center bg-slate-50 dark:bg-slate-800/40 p-1.5 rounded">
                                     <span className="text-[10px] text-muted-foreground block uppercase">Operators</span>
-                                    <span className="font-bold text-slate-900 dark:text-slate-100">{item.totalOperators}</span>
+                                    <span className="font-bold text-foreground">{item.totalOperators}</span>
                                 </div>
                                 <div className="text-center bg-slate-50 dark:bg-slate-800/40 p-1.5 rounded">
                                     <span className="text-[10px] text-muted-foreground block uppercase font-medium">Hours</span>
@@ -174,7 +174,7 @@ export function TimesheetTable({ data, total, page, pageSize, filterParams = {} 
                         </div>
 
                         {/* Actions & Generated info */}
-                        <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                        <div className="flex items-center justify-between gap-2 pt-2 border-t border-border">
                             <span className="text-[10px] text-muted-foreground">
                                 Gen: {format(new Date(item.generatedAt), "MMM dd, HH:mm")}
                             </span>

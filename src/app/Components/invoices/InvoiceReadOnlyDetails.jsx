@@ -22,17 +22,17 @@ export function InvoiceReadOnlyDetails({ invoice }) {
             <div className="grid gap-6 md:grid-cols-3">
             {/* LPO Reference Section */}
             {hasLpo ? (
-                <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl">
+                <Card className="border-border bg-card backdrop-blur-sm shadow-sm rounded-2xl">
                     <CardHeader className="pb-2">
-                        <CardTitle className="text-sm font-semibold flex items-center gap-2 text-slate-700 dark:text-slate-300">
-                            <FileText className="h-4 w-4 text-slate-400" />
+                        <CardTitle className="text-sm font-semibold flex items-center gap-2 text-foreground">
+                            <FileText className="h-4 w-4 text-muted-foreground" />
                             LPO Reference
                         </CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-3">
                         <div className="space-y-1">
                             <span className="text-xs text-muted-foreground block">LPO Number</span>
-                            <span className="text-sm font-medium text-slate-800 dark:text-slate-200">
+                            <span className="text-sm font-medium text-foreground">
                                 {invoice.lpoNumber || "—"}
                             </span>
                         </div>
@@ -54,8 +54,8 @@ export function InvoiceReadOnlyDetails({ invoice }) {
                     </CardContent>
                 </Card>
             ) : (
-                <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl opacity-50">
-                    <CardContent className="p-6 flex items-center justify-center h-full text-slate-400 text-sm italic">
+                <Card className="border-border bg-card backdrop-blur-sm shadow-sm rounded-2xl opacity-50">
+                    <CardContent className="p-6 flex items-center justify-center h-full text-muted-foreground text-sm italic">
                         No LPO reference provided.
                     </CardContent>
                 </Card>
@@ -63,17 +63,17 @@ export function InvoiceReadOnlyDetails({ invoice }) {
 
             {/* Adjustments Section */}
             {hasAdjustment ? (
-                <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl">
+                <Card className="border-border bg-card backdrop-blur-sm shadow-sm rounded-2xl">
                     <CardHeader className="pb-2">
-                        <CardTitle className="text-sm font-semibold flex items-center gap-2 text-slate-700 dark:text-slate-300">
-                            <Info className="h-4 w-4 text-slate-400" />
+                        <CardTitle className="text-sm font-semibold flex items-center gap-2 text-foreground">
+                            <Info className="h-4 w-4 text-muted-foreground" />
                             Invoice Adjustment
                         </CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-3">
                         <div className="space-y-1">
                             <span className="text-xs text-muted-foreground block">Amount</span>
-                            <span className={`text-lg font-bold flex items-center gap-1 ${Number(invoice.adjustmentAmount) < 0 ? 'text-green-600' : Number(invoice.adjustmentAmount) > 0 ? 'text-amber-600' : 'text-slate-700 dark:text-slate-300'}`}>
+                            <span className={`text-lg font-bold flex items-center gap-1 ${Number(invoice.adjustmentAmount) < 0 ? 'text-green-600' : Number(invoice.adjustmentAmount) > 0 ? 'text-amber-600' : 'text-foreground'}`}>
                                 {Number(invoice.adjustmentAmount) < 0 ? "-" : Number(invoice.adjustmentAmount) > 0 ? "+" : ""}
                                 <CurrencySymbol symbol={currencySymbol} />
                                 {Math.abs(Number(invoice.adjustmentAmount || 0)).toFixed(2)}
@@ -82,7 +82,7 @@ export function InvoiceReadOnlyDetails({ invoice }) {
                         {invoice.adjustmentNote && (
                             <div className="space-y-1">
                                 <span className="text-xs text-muted-foreground block">Note</span>
-                                <span className="text-sm text-slate-600 dark:text-slate-400 block break-words leading-normal">
+                                <span className="text-sm text-muted-foreground block break-words leading-normal">
                                     {invoice.adjustmentNote}
                                 </span>
                             </div>
@@ -90,8 +90,8 @@ export function InvoiceReadOnlyDetails({ invoice }) {
                     </CardContent>
                 </Card>
             ) : (
-                <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl opacity-50">
-                    <CardContent className="p-6 flex items-center justify-center h-full text-slate-400 text-sm italic">
+                <Card className="border-border bg-card backdrop-blur-sm shadow-sm rounded-2xl opacity-50">
+                    <CardContent className="p-6 flex items-center justify-center h-full text-muted-foreground text-sm italic">
                         No adjustments applied.
                     </CardContent>
                 </Card>
@@ -99,10 +99,10 @@ export function InvoiceReadOnlyDetails({ invoice }) {
 
             {/* Signed Timesheet Section */}
             {hasAttachment ? (
-                <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl">
+                <Card className="border-border bg-card backdrop-blur-sm shadow-sm rounded-2xl">
                     <CardHeader className="pb-2">
-                        <CardTitle className="text-sm font-semibold flex items-center gap-2 text-slate-700 dark:text-slate-300">
-                            <FileCheck className="h-4 w-4 text-slate-400" />
+                        <CardTitle className="text-sm font-semibold flex items-center gap-2 text-foreground">
+                            <FileCheck className="h-4 w-4 text-muted-foreground" />
                             Signed Timesheet
                         </CardTitle>
                     </CardHeader>
@@ -125,14 +125,14 @@ export function InvoiceReadOnlyDetails({ invoice }) {
                         <div className="flex flex-col gap-1.5 pt-1">
                             <div className="flex items-center gap-2">
                                 <div className={`h-2 w-2 rounded-full ${invoice.isSignedTimesheet ? 'bg-green-500' : 'bg-slate-300 dark:bg-slate-700'}`} />
-                                <span className="text-xs text-slate-600 dark:text-slate-400">
+                                <span className="text-xs text-muted-foreground">
                                     {invoice.isSignedTimesheet ? "Signed and verified by client" : "Not marked as signed"}
                                 </span>
                             </div>
                             {invoice.isSignedTimesheet && invoice.signatureDate && (
                                 <div className="space-y-1">
                                     <span className="text-xs text-muted-foreground block">Signature Date</span>
-                                    <span className="text-xs font-medium text-slate-800 dark:text-slate-200">
+                                    <span className="text-xs font-medium text-foreground">
                                         {format(new Date(invoice.signatureDate), "MMM d, yyyy")}
                                     </span>
                                 </div>
@@ -141,8 +141,8 @@ export function InvoiceReadOnlyDetails({ invoice }) {
                     </CardContent>
                 </Card>
             ) : (
-                <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl opacity-50">
-                    <CardContent className="p-6 flex items-center justify-center h-full text-slate-400 text-sm italic">
+                <Card className="border-border bg-card backdrop-blur-sm shadow-sm rounded-2xl opacity-50">
+                    <CardContent className="p-6 flex items-center justify-center h-full text-muted-foreground text-sm italic">
                         No signed timesheet attached.
                     </CardContent>
                 </Card>
@@ -150,15 +150,15 @@ export function InvoiceReadOnlyDetails({ invoice }) {
             </div>
 
             {invoice.notes && (
-                <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl">
+                <Card className="border-border bg-card backdrop-blur-sm shadow-sm rounded-2xl">
                     <CardHeader className="pb-2">
-                        <CardTitle className="text-sm font-semibold flex items-center gap-2 text-slate-700 dark:text-slate-300">
-                            <Info className="h-4 w-4 text-slate-400" />
+                        <CardTitle className="text-sm font-semibold flex items-center gap-2 text-foreground">
+                            <Info className="h-4 w-4 text-muted-foreground" />
                             Internal Notes
                         </CardTitle>
                     </CardHeader>
                     <CardContent>
-                        <p className="text-sm text-slate-600 dark:text-slate-400 whitespace-pre-line leading-relaxed">
+                        <p className="text-sm text-muted-foreground whitespace-pre-line leading-relaxed">
                             {invoice.notes}
                         </p>
                     </CardContent>

@@ -70,8 +70,8 @@ export function StorageSettings() {
     return (
         <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
             <div>
-                <h3 className="text-xl font-semibold mb-1 text-slate-900 dark:text-slate-100">Storage</h3>
-                <p className="text-sm text-slate-500 max-w-2xl">
+                <h3 className="text-xl font-semibold mb-1 text-foreground">Storage</h3>
+                <p className="text-sm text-muted-foreground max-w-2xl">
                     Attachment storage usage for this instance — vehicle/operator documents, invoice and expense
                     attachments, timesheet signatures, avatars, and branding assets.
                 </p>
@@ -104,7 +104,7 @@ export function StorageSettings() {
 
                     {hasLimit && (
                         <div className="space-y-1">
-                            <div className="w-full h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                            <div className="w-full h-2.5 rounded-full bg-muted overflow-hidden">
                                 <div className={`h-full rounded-full transition-all ${barColor}`} style={{ width: `${pct}%` }} />
                             </div>
                             {pct >= 90 && (
@@ -115,7 +115,7 @@ export function StorageSettings() {
                         </div>
                     )}
 
-                    <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
+                    <div className="flex items-center justify-between pt-2 border-t border-border">
                         <p className="text-xs text-muted-foreground">
                             {lastRecalculatedAt
                                 ? `Last recalculated: ${new Date(lastRecalculatedAt).toLocaleString()}`

@@ -56,7 +56,7 @@ export function LabourSettings() {
                                 Daily time logs record qty only.
                             </p>
                         </div>
-                        <div className="flex-1 rounded-lg border p-4 bg-slate-50/50 dark:bg-slate-900/30 border-slate-200 dark:border-slate-700 opacity-60">
+                        <div className="flex-1 rounded-lg border p-4 bg-slate-50/50 dark:bg-slate-900/30 border-input opacity-60">
                             <div className="flex items-center justify-between mb-1">
                                 <span className="text-sm font-medium">Person Mode</span>
                                 <Badge variant="secondary">Future</Badge>

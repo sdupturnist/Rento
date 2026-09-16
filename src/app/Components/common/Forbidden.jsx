@@ -8,7 +8,7 @@ export function Forbidden({ module = "this resource", action = "access" }) {
             <div className="bg-red-50 dark:bg-red-950/20 p-4 rounded-full mb-6 border border-red-100 dark:border-red-900/30 animate-pulse">
                 <ShieldAlert className="h-12 w-12 text-red-600 dark:text-red-400" />
             </div>
-            <h1 className="text-3xl font-extrabold text-slate-900 dark:text-slate-100 tracking-tight sm:text-4xl mb-3">
+            <h1 className="text-3xl font-extrabold text-foreground tracking-tight sm:text-4xl mb-3">
                 Access Denied
             </h1>
             <p className="text-base text-muted-foreground max-w-md mb-8">

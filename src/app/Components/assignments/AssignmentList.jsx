@@ -86,7 +86,7 @@ export function AssignmentList({ onEdit, canEdit = true, canDelete = true }) {
         deleteAssignment(deleteId);
     };
     const paginated = assignmentsList;
-    return (<Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
+    return (<Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
         <CardHeader>
             <CardTitle>All Assignments</CardTitle>
             <CardDescription>
@@ -97,7 +97,7 @@ export function AssignmentList({ onEdit, canEdit = true, canDelete = true }) {
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 mb-6">
                 <div className="relative flex-1">
                     <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
-                    <Input placeholder="Search by customer, project, or ID..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="pl-9 bg-white/50 dark:bg-slate-900/50 border-slate-200/50 dark:border-slate-800/50 focus:bg-white dark:focus:bg-slate-900 rounded-xl transition-all" />
+                    <Input placeholder="Search by customer, project, or ID..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="pl-9 rounded-lg" />
                 </div>
                 <Select value={statusFilter} onValueChange={handleStatusChange}>
                     <SelectTrigger className="w-full sm:w-[180px]">
@@ -121,12 +121,12 @@ export function AssignmentList({ onEdit, canEdit = true, canDelete = true }) {
                 ) : paginated.map((assignment) => (
                     <div
                         key={assignment.id}
-                        className="rounded-xl border border-slate-200/60 dark:border-slate-800/60 bg-white/70 dark:bg-slate-900/70 p-4 space-y-3 hover:shadow-sm transition-shadow"
+                        className="rounded-lg border border-border bg-card p-4 space-y-3 hover:shadow-xs transition-shadow duration-150"
                     >
                         {/* Header row */}
                         <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
-                                <div className="font-semibold text-slate-900 dark:text-slate-100 text-sm truncate">
+                                <div className="font-semibold text-foreground text-sm truncate">
                                     {assignment.customer ? (
                                         <span title={assignment.customer.companyName}>
                                             {assignment.customer.companyName}
@@ -149,7 +149,7 @@ export function AssignmentList({ onEdit, canEdit = true, canDelete = true }) {
                         </div>
 
                         {/* Details */}
-                        <div className="space-y-1 text-xs text-slate-600 dark:text-slate-400">
+                        <div className="space-y-1 text-xs text-muted-foreground">
                             {assignment.project && (
                                 <div>
                                     <span className="text-muted-foreground">Project:</span>{" "}
@@ -171,13 +171,13 @@ export function AssignmentList({ onEdit, canEdit = true, canDelete = true }) {
                                 </div>
                                 <div>
                                     <span className="text-muted-foreground">Vehicles:</span>{" "}
-                                    <span className="font-semibold text-slate-900 dark:text-slate-100">{assignment.totalVehicles}</span>
+                                    <span className="font-semibold text-foreground">{assignment.totalVehicles}</span>
                                 </div>
                             </div>
                         </div>
 
                         {/* Actions row */}
-                        <div className="flex items-center justify-end gap-1 pt-1 border-t border-slate-100 dark:border-slate-800">
+                        <div className="flex items-center justify-end gap-1 pt-1 border-t border-border">
                             <Button variant="ghost" size="sm" asChild className="h-8 text-xs px-2.5">
                                 <Link href={`/assignments/${assignment.id}`}>
                                     <Eye className="h-3.5 w-3.5 mr-1" /> View
@@ -204,10 +204,10 @@ export function AssignmentList({ onEdit, canEdit = true, canDelete = true }) {
             </div>
 
             {/* ── Desktop table (≥ md) ── */}
-            <div className="hidden md:block rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden">
+            <div className="hidden md:block rounded-2xl border border-border overflow-hidden">
                 <Table>
-                    <TableHeader className="bg-slate-50/50 dark:bg-slate-900/50 hover:bg-slate-50/70 dark:hover:bg-slate-900/70">
-                        <TableRow className="hover:bg-transparent border-slate-200/60 dark:border-slate-800/60">
+                    <TableHeader className="bg-muted/40 hover:bg-muted/60">
+                        <TableRow className="hover:bg-transparent border-border">
                             <TableHead className="h-10">Assignment Code</TableHead>
                             <TableHead className="h-10">Customer</TableHead>
                             <TableHead className="h-10">Project</TableHead>
@@ -220,7 +220,7 @@ export function AssignmentList({ onEdit, canEdit = true, canDelete = true }) {
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {loading ? (<TableRow><TableCell colSpan={9} className="h-24 text-center">Loading...</TableCell></TableRow>) : paginated.length === 0 ? (<TableRow><TableCell colSpan={9} className="h-24 text-center">No assignments found.</TableCell></TableRow>) : (paginated.map((assignment) => (<TableRow key={assignment.id} className="group hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60 transition-colors">
+                        {loading ? (<TableRow><TableCell colSpan={9} className="h-24 text-center">Loading...</TableCell></TableRow>) : paginated.length === 0 ? (<TableRow><TableCell colSpan={9} className="h-24 text-center">No assignments found.</TableCell></TableRow>) : (paginated.map((assignment) => (<TableRow key={assignment.id} className="group hover:bg-muted/40 border-border transition-colors">
                             <TableCell>
                                 <span className="font-mono text-xs bg-muted px-2 py-1 rounded-md">
                                     {assignment.assignmentCode || "-"}

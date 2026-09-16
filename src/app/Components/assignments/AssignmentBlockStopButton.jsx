@@ -88,7 +88,7 @@ export function AssignmentBlockStopButton({ assignmentId, blockId, isStopped, as
                     <AlertDialogTitle>Stop Vehicle Block</AlertDialogTitle>
                     <AlertDialogDescription>
                         Are you sure you want to stop this vehicle block? This will:
-                        <ul className="list-disc list-inside mt-2 text-sm text-slate-500">
+                        <ul className="list-disc list-inside mt-2 text-sm text-muted-foreground">
                             <li>Set the end date to now</li>
                             <li>Stop automatic daily time log generation</li>
                             <li>Allow the vehicle to be available for other assignments or maintenance</li>

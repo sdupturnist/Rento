@@ -25,7 +25,7 @@ export function OperatorMasterConfig() {
                 </TabsList>
 
                 <TabsContent value="work-types" className="mt-0 space-y-4">
-                    <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
+                    <Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
                         <CardHeader>
                             <CardTitle>Work Types</CardTitle>
                             <CardDescription>
@@ -39,7 +39,7 @@ export function OperatorMasterConfig() {
                 </TabsContent>
 
                 <TabsContent value="licenses" className="mt-0 space-y-4">
-                    <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
+                    <Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
                         <CardHeader>
                             <CardTitle>License Types</CardTitle>
                             <CardDescription>
@@ -53,7 +53,7 @@ export function OperatorMasterConfig() {
                 </TabsContent>
 
                 <TabsContent value="nationalities" className="mt-0 space-y-4">
-                    <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
+                    <Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
                         <CardHeader>
                             <CardTitle>Nationalities</CardTitle>
                             <CardDescription>
@@ -67,7 +67,7 @@ export function OperatorMasterConfig() {
                 </TabsContent>
 
                 <TabsContent value="documents" className="mt-0 space-y-4">
-                    <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
+                    <Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
                         <CardHeader>
                             <CardTitle>Document Types</CardTitle>
                             <CardDescription>

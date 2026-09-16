@@ -77,14 +77,14 @@ export function ProjectList({ onEdit }) {
         deleteProject(deleteId);
     };
     if (permsLoading) {
-        return (<Card className="border-slate-200/60 dark:border-slate-800/60">
+        return (<Card className="border-border">
                 <CardHeader><CardTitle>Loading permissions...</CardTitle></CardHeader>
             </Card>);
     }
     if (!canView) {
         return <div className="p-6 text-center text-muted-foreground">You do not have permission to view projects.</div>;
     }
-    return (<Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
+    return (<Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
             <CardHeader>
                 <CardTitle>All Projects</CardTitle>
                 <CardDescription>
@@ -95,7 +95,7 @@ export function ProjectList({ onEdit }) {
                 <div className="flex items-center space-x-2 mb-6">
                     <div className="relative flex-1">
                         <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground"/>
-                        <Input placeholder="Search projects..." className="pl-9 bg-white/50 dark:bg-slate-900/50 border-slate-200/50 dark:border-slate-800/50 focus:bg-white dark:focus:bg-slate-900 rounded-xl transition-all" value={search} onChange={(e) => setSearch(e.target.value)}/>
+                        <Input placeholder="Search projects..." className="pl-9 rounded-lg" value={search} onChange={(e) => setSearch(e.target.value)}/>
                     </div>
                 </div>
 
@@ -108,7 +108,7 @@ export function ProjectList({ onEdit }) {
                     ) : projects.map((proj) => (
                         <div
                             key={proj.id}
-                            className="rounded-xl border border-slate-200/60 dark:border-slate-800/60 bg-white/70 dark:bg-slate-900/70 p-4 space-y-3 hover:shadow-sm transition-shadow"
+                            className="rounded-lg border border-border bg-card p-4 space-y-3 hover:shadow-xs transition-shadow duration-150"
                         >
                             {/* Header row */}
                             <div className="flex items-start justify-between gap-2">
@@ -124,9 +124,9 @@ export function ProjectList({ onEdit }) {
                             </div>
 
                             {/* Details row */}
-                            <div className="space-y-1 text-xs text-slate-600 dark:text-slate-400">
+                            <div className="space-y-1 text-xs text-muted-foreground">
                                 <div>
-                                    <span className="text-muted-foreground">Client:</span> <span className="font-medium text-slate-800 dark:text-slate-200">{proj.customer?.companyName || "Unknown"}</span>
+                                    <span className="text-muted-foreground">Client:</span> <span className="font-medium text-foreground">{proj.customer?.companyName || "Unknown"}</span>
                                 </div>
                                 {proj.location && (
                                     <div className="flex items-center gap-1">
@@ -140,7 +140,7 @@ export function ProjectList({ onEdit }) {
                             </div>
 
                             {/* Actions row */}
-                            <div className="flex items-center justify-end gap-1 pt-1 border-t border-slate-100 dark:border-slate-800">
+                            <div className="flex items-center justify-end gap-1 pt-1 border-t border-border">
                                 {canView && (
                                     <Button variant="ghost" size="sm" asChild className="h-8 text-xs px-2.5">
                                         <Link href={`/projects/${proj.id}`}>
@@ -169,10 +169,10 @@ export function ProjectList({ onEdit }) {
                 </div>
 
                 {/* ── Desktop table (≥ md) ── */}
-                <div className="hidden md:block rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden">
+                <div className="hidden md:block rounded-2xl border border-border overflow-hidden">
                     <Table>
-                        <TableHeader className="bg-slate-50/50 dark:bg-slate-900/50 hover:bg-slate-50/70 dark:hover:bg-slate-900/70">
-                            <TableRow className="hover:bg-transparent border-slate-200/60 dark:border-slate-800/60">
+                        <TableHeader className="bg-muted/40 hover:bg-muted/60">
+                            <TableRow className="hover:bg-transparent border-border">
                                 <TableHead className="h-10">Project Code</TableHead>
                                 <TableHead className="h-10">Project Name</TableHead>
                                 <TableHead className="h-10">Client</TableHead>
@@ -183,7 +183,7 @@ export function ProjectList({ onEdit }) {
                             </TableRow>
                         </TableHeader>
                         <TableBody>
-                            {loading ? (<TableRow><TableCell colSpan={7} className="h-24 text-center">Loading...</TableCell></TableRow>) : projects.length === 0 ? (<TableRow><TableCell colSpan={7} className="h-24 text-center">No projects found.</TableCell></TableRow>) : (projects.map((proj) => (<TableRow key={proj.id} className="group hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60 transition-colors">
+                            {loading ? (<TableRow><TableCell colSpan={7} className="h-24 text-center">Loading...</TableCell></TableRow>) : projects.length === 0 ? (<TableRow><TableCell colSpan={7} className="h-24 text-center">No projects found.</TableCell></TableRow>) : (projects.map((proj) => (<TableRow key={proj.id} className="group hover:bg-muted/40 border-border transition-colors">
                                         <TableCell>
                                             <span className="font-mono text-xs bg-muted px-2 py-1 rounded-md">
                                                 {proj.projectCode || "-"}

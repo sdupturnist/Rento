@@ -86,7 +86,7 @@ export function InvoiceDetailClient({ invoice, settings, companySettings, brandi
             </div>
         )}
 
-        <div className="bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm border border-slate-200/60 dark:border-slate-800/60 rounded-2xl shadow-sm overflow-x-auto print:overflow-visible print:w-full">
+        <div className="bg-card border border-border rounded-xl shadow-xs overflow-x-auto print:overflow-visible print:w-full">
             <div className="min-w-[768px] sm:min-w-0">
                 <InvoiceTemplate invoice={displayInvoice} settings={settings} companySettings={companySettings} branding={branding}/>
             </div>

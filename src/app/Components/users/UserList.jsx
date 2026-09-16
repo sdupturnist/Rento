@@ -7,6 +7,7 @@ import { Input } from "@/app/Components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, } from "@/app/Components/ui/table";
 import { toast } from "sonner";
 import { Badge } from "@/app/Components/ui/badge";
+import { StatusBadge } from "@/app/Components/common/StatusBadge";
 import { usePermissions } from "@/app/Components/auth/PermissionsProvider";
 import { PaginationControls } from "@/app/Components/common/PaginationControls";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, } from "@/app/Components/ui/alert-dialog";
@@ -102,7 +103,7 @@ export function UserList({ onEdit }) {
     if (!canView) {
         return <div className="p-6 text-center text-muted-foreground">You do not have permission to view users.</div>;
     }
-    return (<div className="rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden bg-white/50 dark:bg-slate-900/50">
+    return (<div className="rounded-xl border border-border overflow-hidden bg-card">
         <div className="p-4 pb-0">
             <div className="relative max-w-sm">
                 <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
@@ -110,50 +111,48 @@ export function UserList({ onEdit }) {
                     placeholder="Search users..."
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    className="pl-9 bg-white/50 dark:bg-slate-900/50 border-slate-200/50 dark:border-slate-800/50 rounded-xl"
+                    className="pl-9 rounded-lg"
                 />
             </div>
         </div>
         {/* ── Mobile View (< md) ── */}
         <div className="block md:hidden space-y-3 p-4">
             {loading ? (
-                <div className="py-12 text-center text-muted-foreground text-sm bg-white/50 dark:bg-slate-900/50 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
+                <div className="py-12 text-center text-muted-foreground text-sm bg-muted/30 rounded-xl border border-dashed border-border">
                     Loading...
                 </div>
             ) : users.length === 0 ? (
-                <div className="py-12 text-center text-muted-foreground text-sm bg-white/50 dark:bg-slate-900/50 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
+                <div className="py-12 text-center text-muted-foreground text-sm bg-muted/30 rounded-xl border border-dashed border-border">
                     No users found.
                 </div>
             ) : (
                 users.map((user) => (
                     <div
                         key={user.id}
-                        className="rounded-xl border border-slate-200/60 dark:border-slate-800/60 bg-white/70 dark:bg-slate-900/70 p-4 space-y-3 hover:shadow-sm transition-shadow"
+                        className="rounded-lg border border-border bg-card p-4 space-y-3 hover:shadow-xs transition-shadow duration-150"
                     >
                         {/* Header row */}
                         <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
-                                <div className="font-semibold text-slate-900 dark:text-slate-100 text-sm truncate">
+                                <div className="font-semibold text-foreground text-sm truncate">
                                     {user.name}
                                 </div>
                                 <div className="text-xs text-muted-foreground mt-0.5 truncate">
                                     {user.email}
                                 </div>
                             </div>
-                            <Badge variant={user.status === "ACTIVE" ? "default" : "secondary"} className={user.status === "ACTIVE" ? "bg-green-600 hover:bg-green-700" : ""}>
-                                {user.status}
-                            </Badge>
+                            <StatusBadge status={user.status} />
                         </div>
 
                         {/* Details */}
-                        <div className="space-y-1.5 text-xs text-slate-650 dark:text-slate-400">
+                        <div className="space-y-1.5 text-xs text-slate-650 dark:text-muted-foreground">
                             <div>
                                 <span className="text-muted-foreground">Phone:</span>{" "}
-                                <span className="font-medium text-slate-800 dark:text-slate-200">{user.phone || "—"}</span>
+                                <span className="font-medium text-foreground">{user.phone || "—"}</span>
                             </div>
                             <div>
                                 <span className="text-muted-foreground">Role:</span>{" "}
-                                <span className="font-semibold text-slate-800 dark:text-slate-200">{user.role?.name || "N/A"}</span>
+                                <span className="font-semibold text-foreground">{user.role?.name || "N/A"}</span>
                             </div>
                             <div className="flex flex-wrap gap-1.5 pt-1">
                                 {user.isSystem ? (
@@ -168,13 +167,13 @@ export function UserList({ onEdit }) {
                                     <Badge variant="outline" className="text-[10px] py-0 px-1.5">Normal</Badge>
                                 )}
                             </div>
-                            <div className="text-[10px] text-muted-foreground pt-1 border-t border-slate-100 dark:border-slate-800 mt-2">
+                            <div className="text-[10px] text-muted-foreground pt-1 border-t border-border mt-2">
                                 Last login: {user.lastLogin ? new Date(user.lastLogin).toLocaleDateString() : "Never"}
                             </div>
                         </div>
 
                         {/* Actions row */}
-                        <div className="flex items-center justify-end gap-1.5 pt-1.5 border-t border-slate-100 dark:border-slate-800">
+                        <div className="flex items-center justify-end gap-1.5 pt-1.5 border-t border-border">
                             {canEdit && (
                                 <Button variant="ghost" size="sm" onClick={() => onEdit(user)} className="h-8 text-xs px-2">
                                     <Edit className="h-3.5 w-3.5 mr-1" /> Edit
@@ -210,8 +209,8 @@ export function UserList({ onEdit }) {
         {/* ── Desktop View (≥ md) ── */}
         <div className="hidden md:block">
             <Table>
-                <TableHeader className="bg-slate-50/50 dark:bg-slate-900/50 hover:bg-slate-50/70 dark:hover:bg-slate-900/70">
-                    <TableRow className="hover:bg-transparent border-slate-200/60 dark:border-slate-800/60">
+                <TableHeader className="bg-muted/40 hover:bg-muted/60">
+                    <TableRow className="hover:bg-transparent border-border">
                         <TableHead className="h-10">Name</TableHead>
                         <TableHead className="h-10">Email</TableHead>
                         <TableHead className="h-10">Phone</TableHead>
@@ -223,7 +222,7 @@ export function UserList({ onEdit }) {
                     </TableRow>
                 </TableHeader>
                 <TableBody>
-                    {loading ? (<TableRow><TableCell colSpan={8} className="text-center py-4">Loading...</TableCell></TableRow>) : users.length === 0 ? (<TableRow><TableCell colSpan={8} className="text-center py-4 text-muted-foreground">No users found.</TableCell></TableRow>) : (users.map((user) => (<TableRow key={user.id} className="group hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60 transition-colors">
+                    {loading ? (<TableRow><TableCell colSpan={8} className="text-center py-4">Loading...</TableCell></TableRow>) : users.length === 0 ? (<TableRow><TableCell colSpan={8} className="text-center py-4 text-muted-foreground">No users found.</TableCell></TableRow>) : (users.map((user) => (<TableRow key={user.id} className="group hover:bg-muted/40 border-border transition-colors">
                         <TableCell className="font-medium">
                             <Link href={`/users/${user.id}/edit`} className="hover:underline text-primary" title={user.name}>
                                 {truncateString(user.name, 20)}
@@ -233,9 +232,7 @@ export function UserList({ onEdit }) {
                         <TableCell>{user.phone || "-"}</TableCell>
                         <TableCell title={user.role?.name}>{truncateString(user.role?.name, 20) || "N/A"}</TableCell>
                         <TableCell>
-                            <Badge variant={user.status === "ACTIVE" ? "default" : "secondary"} className={user.status === "ACTIVE" ? "bg-green-600 hover:bg-green-700" : ""}>
-                                {user.status}
-                            </Badge>
+                            <StatusBadge status={user.status} />
                         </TableCell>
                         <TableCell>
                             <div className="flex flex-wrap gap-2 justify-end md:justify-start">

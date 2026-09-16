@@ -1,12 +1,12 @@
 import { Badge } from "@/app/Components/ui/badge";
 
 const STATUS_STYLES = {
-    DRAFT: "border-slate-300 text-slate-600 dark:border-slate-700 dark:text-slate-400",
+    DRAFT: "border-slate-300 text-slate-600 dark:border-slate-700 dark:text-muted-foreground",
     EXPORTED: "border-violet-500 text-violet-700 dark:text-violet-400",
     SENT: "border-blue-500 text-blue-700 dark:text-blue-400",
     ACCEPTED: "border-green-600 text-green-700 dark:text-green-400",
     REJECTED: "border-red-500 text-red-600 dark:text-red-400",
-    SUPERSEDED: "border-slate-300 text-slate-400 dark:border-slate-700 dark:text-slate-500",
+    SUPERSEDED: "border-slate-300 text-muted-foreground dark:border-slate-700 dark:text-muted-foreground",
     EXPIRED: "border-amber-500 text-amber-700 dark:text-amber-400",
 };
 

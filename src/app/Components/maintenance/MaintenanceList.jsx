@@ -162,7 +162,7 @@ export function MaintenanceList() {
 
     if (permsLoading) {
         return (
-            <Card className="border-slate-200/60 dark:border-slate-800/60">
+            <Card className="border-border">
                 <CardHeader>
                     <CardTitle>Loading permissions...</CardTitle>
                 </CardHeader>
@@ -179,7 +179,7 @@ export function MaintenanceList() {
     }
 
     return (
-        <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
+        <Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
             <CardHeader>
                 <CardTitle>Maintenance Records</CardTitle>
                 <CardDescription>
@@ -193,7 +193,7 @@ export function MaintenanceList() {
                         <div className="space-y-1">
                             <span className="text-xs text-muted-foreground">Status</span>
                             <Select value={statusFilter} onValueChange={setStatusFilter}>
-                                <SelectTrigger className="w-full bg-white/50 dark:bg-slate-900/50">
+                                <SelectTrigger className="w-full bg-card">
                                     <SelectValue placeholder="All Status" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -206,11 +206,11 @@ export function MaintenanceList() {
                         </div>
                         <div className="space-y-1">
                             <span className="text-xs text-muted-foreground">From Date</span>
-                            <Input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="bg-white/50 dark:bg-slate-900/50" />
+                            <Input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="bg-card" />
                         </div>
                         <div className="space-y-1">
                             <span className="text-xs text-muted-foreground">To Date</span>
-                            <Input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="bg-white/50 dark:bg-slate-900/50" />
+                            <Input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="bg-card" />
                         </div>
                         <div className="flex items-end">
                             <Button variant="outline" className="w-full" onClick={() => {
@@ -234,12 +234,12 @@ export function MaintenanceList() {
                         maintenances.map((record) => (
                             <div
                                 key={record.id}
-                                className="rounded-xl border border-slate-200/60 dark:border-slate-800/60 bg-white/70 dark:bg-slate-900/70 p-4 space-y-3 hover:shadow-sm transition-shadow"
+                                className="rounded-lg border border-border bg-card p-4 space-y-3 hover:shadow-xs transition-shadow duration-150"
                             >
                                 {/* Header row */}
                                 <div className="flex items-start justify-between gap-2">
                                     <div className="min-w-0">
-                                        <div className="font-semibold text-slate-900 dark:text-slate-100 text-sm truncate">
+                                        <div className="font-semibold text-foreground text-sm truncate">
                                             {record.maintenanceType?.name || "Maintenance"}
                                         </div>
                                         <div className="text-xs text-muted-foreground mt-0.5 font-mono">
@@ -250,11 +250,11 @@ export function MaintenanceList() {
                                 </div>
 
                                 {/* Details */}
-                                <div className="space-y-1.5 text-xs text-slate-600 dark:text-slate-400">
+                                <div className="space-y-1.5 text-xs text-muted-foreground">
                                     {record.vehicle && (
                                         <div>
                                             <span className="text-muted-foreground">Vehicle:</span>{" "}
-                                            <span className="font-semibold text-slate-800 dark:text-slate-200">
+                                            <span className="font-semibold text-foreground">
                                                 {record.vehicle.vehicleCode}
                                             </span>{" "}
                                             <span className="text-muted-foreground font-normal">
@@ -265,14 +265,14 @@ export function MaintenanceList() {
                                     <div className="flex flex-wrap gap-x-4 gap-y-1">
                                         <div>
                                             <span className="text-muted-foreground">Start:</span>{" "}
-                                            <span className="font-medium text-slate-800 dark:text-slate-200">
+                                            <span className="font-medium text-foreground">
                                                 {format(new Date(record.startDate), "dd/MM/yyyy")}
                                             </span>
                                         </div>
                                         {record.endDate && (
                                             <div>
                                                 <span className="text-muted-foreground">End:</span>{" "}
-                                                <span className="font-medium text-slate-800 dark:text-slate-200">
+                                                <span className="font-medium text-foreground">
                                                     {format(new Date(record.endDate), "dd/MM/yyyy")}
                                                 </span>
                                             </div>
@@ -280,9 +280,9 @@ export function MaintenanceList() {
                                     </div>
 
                                     {/* Amount box */}
-                                    <div className="flex items-center justify-between p-2 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800/50 mt-2">
+                                    <div className="flex items-center justify-between p-2 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-border/50 mt-2">
                                         <span className="text-xs text-muted-foreground">Cost:</span>
-                                        <span className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-0.5">
+                                        <span className="text-sm font-bold text-foreground flex items-center gap-0.5">
                                             <CurrencySymbol symbol={currencySymbol} />
                                             {Number(record.amount || 0).toFixed(2)}
                                         </span>
@@ -290,7 +290,7 @@ export function MaintenanceList() {
                                 </div>
 
                                 {/* Actions row */}
-                                <div className="flex items-center justify-end gap-1 pt-1.5 border-t border-slate-100 dark:border-slate-800">
+                                <div className="flex items-center justify-end gap-1 pt-1.5 border-t border-border">
                                     {record.status !== "COMPLETED" && canEdit && (
                                         <Button
                                             variant="ghost"
@@ -336,9 +336,9 @@ export function MaintenanceList() {
                 </div>
 
                 {/* ── Desktop View (≥ md) ── */}
-                <div className="hidden md:block rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden">
+                <div className="hidden md:block rounded-2xl border border-border overflow-hidden">
                     <Table>
-                        <TableHeader className="bg-slate-50/50 dark:bg-slate-900/50">
+                        <TableHeader className="bg-muted/40">
                             <TableRow>
                                 <TableHead>Code</TableHead>
                                 <TableHead>Vehicle</TableHead>
@@ -357,7 +357,7 @@ export function MaintenanceList() {
                                 <TableRow><TableCell colSpan={8} className="h-24 text-center">No maintenance records found.</TableCell></TableRow>
                             ) : (
                                 maintenances.map((record) => (
-                                    <TableRow key={record.id} className="group hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60 transition-colors">
+                                    <TableRow key={record.id} className="group hover:bg-muted/40 border-border transition-colors">
                                         <TableCell className="font-medium text-xs text-muted-foreground">
                                             {record.maintenanceCode}
                                         </TableCell>

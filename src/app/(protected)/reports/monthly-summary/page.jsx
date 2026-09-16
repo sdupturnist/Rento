@@ -166,12 +166,12 @@ export default function MonthlySummaryReportPage() {
                 </div>
             </ReportFilterPanel>
 
-            <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
+            <Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
                 <CardContent className="p-0">
-                    <div className="rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden">
+                    <div className="rounded-2xl border border-border overflow-hidden">
                         <Table>
-                            <TableHeader className="bg-slate-50/50 dark:bg-slate-900/50">
-                                <TableRow className="hover:bg-transparent border-slate-200/60 dark:border-slate-800/60">
+                            <TableHeader className="bg-muted/40">
+                                <TableRow className="hover:bg-transparent border-border">
                                     <TableHead className="h-10">Month</TableHead>
                                     <TableHead className="h-10 text-right">Total Hrs</TableHead>
                                     <TableHead className="h-10 text-right">Regular</TableHead>
@@ -192,7 +192,7 @@ export default function MonthlySummaryReportPage() {
                                 ) : (
                                     <>
                                         {rows.map((row, idx) => (
-                                            <TableRow key={idx} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60">
+                                            <TableRow key={idx} className="hover:bg-muted/40 border-border">
                                                 <TableCell className="font-medium">{row.monthLabel}</TableCell>
                                                 <TableCell className="text-right font-bold">{row.totalHours.toFixed(2)}</TableCell>
                                                 <TableCell className="text-right text-muted-foreground">{row.regularHours.toFixed(2)}</TableCell>

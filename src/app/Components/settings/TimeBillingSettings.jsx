@@ -209,7 +209,7 @@ export function TimeBillingSettings({ onDirtyStateChange }) {
                                             {filteredAssignments.map(a => a.id.toString()).every(id => selectedAssignmentIds.includes(id)) ? "Deselect All" : "Select All"}
                                         </button>
                                     </div>
-                                    <div className="border border-slate-200 dark:border-slate-800 rounded-lg p-2.5 max-h-[220px] overflow-y-auto space-y-1 bg-white/50 dark:bg-slate-900/50">
+                                    <div className="border border-slate-200 dark:border-slate-800 rounded-lg p-2.5 max-h-[220px] overflow-y-auto space-y-1 bg-card">
                                         {filteredAssignments.length === 0 && (
                                             <p className="text-xs text-muted-foreground text-center py-4">No active or completed assignments found.</p>
                                         )}
@@ -219,7 +219,7 @@ export function TimeBillingSettings({ onDirtyStateChange }) {
                                             const projectText = (!a.isInternal && a.project?.name) ? ` (${a.project.name})` : "";
                                             const labelText = `${a.assignmentCode} — ${customerText}${projectText}`;
                                             return (
-                                                <label key={a.id} className="flex items-start gap-2.5 px-2.5 py-2 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer text-xs font-medium text-slate-700 dark:text-slate-300 transition-colors">
+                                                <label key={a.id} className="flex items-start gap-2.5 px-2.5 py-2 rounded-md hover:bg-muted/50 cursor-pointer text-xs font-medium text-foreground transition-colors">
                                                     <input
                                                         type="checkbox"
                                                         checked={isChecked}

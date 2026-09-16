@@ -260,11 +260,11 @@ export function BrandingSettings({ onDirtyStateChange }) {
                                 <input
                                     type="color"
                                     {...register("primaryColor")}
-                                    className="h-10 w-16 cursor-pointer rounded-lg border border-slate-200 dark:border-slate-700 p-0.5 bg-white dark:bg-slate-900"
+                                    className="h-10 w-16 cursor-pointer rounded-lg border border-input p-0.5 bg-white dark:bg-slate-900"
                                     title="Pick a custom color"
                                 />
                             ) : (
-                                <label className="flex items-center gap-2 px-3 h-10 rounded-lg border border-dashed border-slate-300 dark:border-slate-600 cursor-pointer text-xs text-muted-foreground hover:bg-slate-50 dark:hover:bg-slate-800">
+                                <label className="flex items-center gap-2 px-3 h-10 rounded-lg border border-dashed border-slate-300 dark:border-slate-600 cursor-pointer text-xs text-muted-foreground hover:bg-muted">
                                     <input
                                         type="color"
                                         {...register("primaryColor")}

@@ -234,7 +234,7 @@ export default function CronSettings() {
     };
 
     if (isLoading) {
-        return <div className="p-8 flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-slate-400" /></div>;
+        return <div className="p-8 flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-muted-foreground" /></div>;
     }
 
     return (
@@ -242,7 +242,7 @@ export default function CronSettings() {
             <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
                 <div>
                     <h3 className="text-xl font-semibold mb-1">Cron Controls</h3>
-                    <p className="text-sm text-slate-500">Manage scheduler heartbeat, job configuration, and execution health.</p>
+                    <p className="text-sm text-muted-foreground">Manage scheduler heartbeat, job configuration, and execution health.</p>
                     <p className={`text-xs mt-1 ${v2Meta.running ? "text-emerald-600" : "text-amber-600"}`}>
                         {v2Meta.running ? "Scheduler is active." : "Scheduler is paused. Enable and save to resume."}
                     </p>
@@ -270,24 +270,24 @@ export default function CronSettings() {
                     <form onSubmit={handleSave} className="space-y-6">
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                             <div className="rounded-xl border p-3">
-                                <div className="text-xs text-slate-500">Enabled Jobs</div>
+                                <div className="text-xs text-muted-foreground">Enabled Jobs</div>
                                 <div className="text-2xl font-semibold">{v2Meta.enabledJobs}</div>
                             </div>
                             <div className="rounded-xl border p-3">
-                                <div className="text-xs text-slate-500">Last Attempt</div>
+                                <div className="text-xs text-muted-foreground">Last Attempt</div>
                                 <div className="text-sm font-medium">{v2Meta.state?.lastAttemptedRunAt ? new Date(v2Meta.state.lastAttemptedRunAt).toLocaleString() : "-"}</div>
                             </div>
                             <div className="rounded-xl border p-3">
-                                <div className="text-xs text-slate-500">Last Success</div>
+                                <div className="text-xs text-muted-foreground">Last Success</div>
                                 <div className="text-sm font-medium">{v2Meta.state?.lastSuccessfulRunAt ? new Date(v2Meta.state.lastSuccessfulRunAt).toLocaleString() : "-"}</div>
                             </div>
                         </div>
 
-                        <div className="flex flex-col gap-4 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50">
+                        <div className="flex flex-col gap-4 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-muted/40">
                             <div className="flex items-center justify-between">
                                 <div className="space-y-0.5">
                                     <Label htmlFor="cron-switch" className="text-base font-semibold">Scheduler Toggle</Label>
-                                    <p className="text-sm text-slate-500">
+                                    <p className="text-sm text-muted-foreground">
                                         {isEnabled ? "Scheduler is currently executing jobs." : "Scheduler is halted. Automations will not run."}
                                     </p>
                                 </div>
@@ -301,7 +301,7 @@ export default function CronSettings() {
                         </div>
 
                         <div className={`space-y-5 transition-all duration-300 ${!isEnabled ? "opacity-50 pointer-events-none" : "opacity-100"}`}>
-                            <h4 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-slate-500 p-2 rounded-md">
+                            <h4 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-muted-foreground p-2 rounded-md">
                                 <Activity className="w-4 h-4" /> Engine Settings
                             </h4>
 
@@ -317,7 +317,7 @@ export default function CronSettings() {
                                         ))}
                                     </SelectContent>
                                 </Select>
-                                <p className="text-xs text-slate-500">Job due-time checks use this timezone.</p>
+                                <p className="text-xs text-muted-foreground">Job due-time checks use this timezone.</p>
                             </div>
 
                             <div className="space-y-2">
@@ -331,7 +331,7 @@ export default function CronSettings() {
                                     required
                                     placeholder="e.g. 1"
                                 />
-                                <p className="text-xs text-slate-500">How often the engine wakes up and checks due job windows.</p>
+                                <p className="text-xs text-muted-foreground">How often the engine wakes up and checks due job windows.</p>
                             </div>
                         </div>
 
@@ -346,16 +346,16 @@ export default function CronSettings() {
 
                 <TabsContent value="jobs" className="mt-4 space-y-4">
                     <div className="flex items-center justify-between">
-                        <p className="text-sm text-slate-500">Configure each scheduled job&apos;s frequency, start time, and retry behaviour.</p>
+                        <p className="text-sm text-muted-foreground">Configure each scheduled job&apos;s frequency, start time, and retry behaviour.</p>
                         <Button variant="outline" onClick={fetchJobs} disabled={jobsLoading}>
                             {jobsLoading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <RefreshCw className="w-4 h-4 mr-2" />}
                             Refresh
                         </Button>
                     </div>
                     {jobsLoading ? (
-                        <div className="p-8 flex items-center justify-center"><Loader2 className="w-6 h-6 animate-spin text-slate-400" /></div>
+                        <div className="p-8 flex items-center justify-center"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
                     ) : jobs.length === 0 ? (
-                        <div className="rounded-xl border p-6 text-sm text-slate-500">No cron jobs found.</div>
+                        <div className="rounded-xl border p-6 text-sm text-muted-foreground">No cron jobs found.</div>
                     ) : (
                         <div className="space-y-4">
                             {jobs.map(job => {
@@ -366,8 +366,8 @@ export default function CronSettings() {
                                         <div className="flex items-start justify-between gap-3">
                                             <div>
                                                 <div className="font-semibold">{job.name || job.jobKey}</div>
-                                                <div className="text-xs text-slate-500">{job.jobKey}</div>
-                                                {job.description && <div className="text-sm text-slate-500 mt-0.5">{job.description}</div>}
+                                                <div className="text-xs text-muted-foreground">{job.jobKey}</div>
+                                                {job.description && <div className="text-sm text-muted-foreground mt-0.5">{job.description}</div>}
                                             </div>
                                             <div className="flex items-center gap-2 shrink-0">
                                                 <Label htmlFor={`enabled-${job.jobKey}`} className="text-sm">
@@ -392,7 +392,7 @@ export default function CronSettings() {
                                                     onChange={e => updateJobDraft(job.jobKey, { frequencyMinutes: e.target.value })}
                                                     placeholder="e.g. 1440"
                                                 />
-                                                <p className="text-xs text-slate-500">How often this job runs.</p>
+                                                <p className="text-xs text-muted-foreground">How often this job runs.</p>
                                             </div>
 
                                             <div className="space-y-1.5">
@@ -424,7 +424,7 @@ export default function CronSettings() {
                                                         </SelectContent>
                                                     </Select>
                                                 </div>
-                                                <p className="text-xs text-slate-500">Earliest window start in scheduler timezone.</p>
+                                                <p className="text-xs text-muted-foreground">Earliest window start in scheduler timezone.</p>
                                             </div>
                                         </div>
 
@@ -489,7 +489,7 @@ export default function CronSettings() {
 
                 <TabsContent value="runs" className="mt-4 space-y-4">
                     <div className="flex items-center justify-between">
-                        <p className="text-sm text-slate-500">Recent scheduler runs and job-level health.</p>
+                        <p className="text-sm text-muted-foreground">Recent scheduler runs and job-level health.</p>
                         <Button variant="outline" onClick={() => fetchRuns(runPage)} disabled={runsLoading}>
                             {runsLoading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <RefreshCw className="w-4 h-4 mr-2" />}
                             Refresh
@@ -503,9 +503,9 @@ export default function CronSettings() {
                             <div className="col-span-5">Jobs</div>
                         </div>
                         {runsLoading ? (
-                            <div className="p-6 flex items-center justify-center text-slate-500"><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Loading...</div>
+                            <div className="p-6 flex items-center justify-center text-muted-foreground"><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Loading...</div>
                         ) : runs.length === 0 ? (
-                            <div className="p-6 text-sm text-slate-500">No runs recorded yet.</div>
+                            <div className="p-6 text-sm text-muted-foreground">No runs recorded yet.</div>
                         ) : runs.map(run => (
                             <div key={run.id} className="grid grid-cols-12 gap-2 px-3 py-3 border-t text-sm">
                                 <div className="col-span-3">{new Date(run.startedAt).toLocaleString()}</div>
@@ -513,7 +513,7 @@ export default function CronSettings() {
                                 <div className="col-span-2">{run.triggerSource}</div>
                                 <div className="col-span-5 space-y-1">
                                     {(run.jobRuns || []).length === 0 ? (
-                                        <div className="text-slate-500">No due job windows</div>
+                                        <div className="text-muted-foreground">No due job windows</div>
                                     ) : run.jobRuns.map(jr => (
                                         <div key={jr.id} className="text-xs text-slate-600">
                                             {jr.jobKey}: {jr.status} (ok: {jr.successCount}, fail: {jr.failedCount})
@@ -524,7 +524,7 @@ export default function CronSettings() {
                         ))}
                     </div>
                     <div className="flex items-center justify-between">
-                        <div className="text-xs text-slate-500">
+                        <div className="text-xs text-muted-foreground">
                             Page {runPagination.page} of {runPagination.totalPages} ({runPagination.total} total)
                         </div>
                         <div className="flex gap-2">

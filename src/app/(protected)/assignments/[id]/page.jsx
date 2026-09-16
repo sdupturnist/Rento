@@ -12,6 +12,7 @@ import { ActivityLogList } from "@/app/Components/common/ActivityLogList";
 import Link from "next/link";
 import { AssignmentBlockStopButton } from "@/app/Components/assignments/AssignmentBlockStopButton";
 import { OverviewPage, OverviewSection, InfoGrid, InfoField, FileList } from "@/app/Components/common/Overview";
+import { StatusBadge } from "@/app/Components/common/StatusBadge";
 import { ReplaceVehicleModal } from "@/app/Components/assignments/ReplaceVehicleModal";
 import { ChangeOperatorModal } from "@/app/Components/assignments/ChangeOperatorModal";
 import { getSession } from "@/app/lib/auth";
@@ -141,17 +142,9 @@ export default async function AssignmentViewPage({ params }) {
         </Button>
         <span className="min-w-0 flex-1 break-words">
             {`${assignment.customer?.companyName ?? "Internal"}${assignment.project ? ` · ${assignment.project.name}` : ""}`}
-            <Badge className={`ml-2 inline-flex items-center align-middle whitespace-nowrap ${
-                assignment.status === "ACTIVE"
-                    ? "bg-green-600 hover:bg-green-700"
-                    : assignment.status === "COMPLETED"
-                        ? "bg-blue-600 hover:bg-blue-700 text-white"
-                        : assignment.status === "DRAFT"
-                            ? "bg-slate-400"
-                            : "bg-gray-500"
-            }`}>
-                {assignment.status}
-            </Badge>
+            <span className="ml-2 inline-flex align-middle">
+                <StatusBadge status={assignment.status} />
+            </span>
             <span className="ml-1.5 inline-flex align-middle">
                 <TimesheetCoverageRing coveredDays={timesheetCoverage.coveredDays} totalDays={timesheetCoverage.totalDays} size={18} />
             </span>
@@ -171,12 +164,12 @@ export default async function AssignmentViewPage({ params }) {
     </>}>
 
         <Tabs defaultValue="overview" className="space-y-6">
-            <div className="bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm border border-slate-200/60 dark:border-slate-800/60 rounded-2xl p-2 overflow-x-auto">
+            <div className="bg-card backdrop-blur-sm border border-border rounded-2xl p-2 overflow-x-auto">
                 <TabsList className="flex-nowrap">
-                    <TabsTrigger className="px-3 py-2 sm:px-4 sm:py-2.5 text-sm font-medium rounded-xl transition-all data-[state=active]:bg-white data-[state=active]:dark:bg-slate-800 data-[state=active]:shadow-sm data-[state=active]:border data-[state=active]:border-slate-200/60 data-[state=active]:dark:border-slate-700/60 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 whitespace-nowrap" value="overview">Overview</TabsTrigger>
-                    <TabsTrigger className="px-3 py-2 sm:px-4 sm:py-2.5 text-sm font-medium rounded-xl transition-all data-[state=active]:bg-white data-[state=active]:dark:bg-slate-800 data-[state=active]:shadow-sm data-[state=active]:border data-[state=active]:border-slate-200/60 data-[state=active]:dark:border-slate-700/60 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 whitespace-nowrap" value="blocks">Blocks</TabsTrigger>
-                    <TabsTrigger className="px-3 py-2 sm:px-4 sm:py-2.5 text-sm font-medium rounded-xl transition-all data-[state=active]:bg-white data-[state=active]:dark:bg-slate-800 data-[state=active]:shadow-sm data-[state=active]:border data-[state=active]:border-slate-200/60 data-[state=active]:dark:border-slate-700/60 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 whitespace-nowrap" value="attachments">Attachments</TabsTrigger>
-                    <TabsTrigger className="px-3 py-2 sm:px-4 sm:py-2.5 text-sm font-medium rounded-xl transition-all data-[state=active]:bg-white data-[state=active]:dark:bg-slate-800 data-[state=active]:shadow-sm data-[state=active]:border data-[state=active]:border-slate-200/60 data-[state=active]:dark:border-slate-700/60 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 whitespace-nowrap" value="activity">Activity Log</TabsTrigger>
+                    <TabsTrigger className="px-3 py-2 sm:px-4 sm:py-2.5 text-sm font-medium rounded-lg transition-colors duration-150 data-[state=active]:bg-card data-[state=active]:shadow-xs data-[state=active]:border data-[state=active]:border-border hover:bg-muted/50 whitespace-nowrap" value="overview">Overview</TabsTrigger>
+                    <TabsTrigger className="px-3 py-2 sm:px-4 sm:py-2.5 text-sm font-medium rounded-lg transition-colors duration-150 data-[state=active]:bg-card data-[state=active]:shadow-xs data-[state=active]:border data-[state=active]:border-border hover:bg-muted/50 whitespace-nowrap" value="blocks">Blocks</TabsTrigger>
+                    <TabsTrigger className="px-3 py-2 sm:px-4 sm:py-2.5 text-sm font-medium rounded-lg transition-colors duration-150 data-[state=active]:bg-card data-[state=active]:shadow-xs data-[state=active]:border data-[state=active]:border-border hover:bg-muted/50 whitespace-nowrap" value="attachments">Attachments</TabsTrigger>
+                    <TabsTrigger className="px-3 py-2 sm:px-4 sm:py-2.5 text-sm font-medium rounded-lg transition-colors duration-150 data-[state=active]:bg-card data-[state=active]:shadow-xs data-[state=active]:border data-[state=active]:border-border hover:bg-muted/50 whitespace-nowrap" value="activity">Activity Log</TabsTrigger>
                 </TabsList>
             </div>
 
@@ -186,13 +179,13 @@ export default async function AssignmentViewPage({ params }) {
                     <OverviewSection title="Customer">
                         <div className="max-w-lg">
                             {assignment.customer ? (<>
-                            <div className="flex items-center justify-between rounded-lg border border-border/60 bg-white/60 px-3 py-2">
+                            <div className="flex items-center justify-between rounded-lg border border-border bg-muted/30 px-3 py-2">
                                 <span className="text-sm text-muted-foreground">Company Name</span>
                                 <Link href={`/customers/${assignment.customer.id}`} className="text-primary text-sm font-medium hover:underline">
                                     {assignment.customer.companyName}
                                 </Link>
                             </div>
-                            {assignment.customer.contacts && assignment.customer.contacts.length > 0 && (<div className="mt-2 flex items-center justify-between rounded-lg border border-border/60 bg-white/60 px-3 py-2">
+                            {assignment.customer.contacts && assignment.customer.contacts.length > 0 && (<div className="mt-2 flex items-center justify-between rounded-lg border border-border bg-muted/30 px-3 py-2">
                                 <span className="text-sm text-muted-foreground">Contact Person</span>
                                 <span className="text-sm font-medium">
                                     {assignment.customer.contacts.find((c) => c.isPrimary)?.name ||
@@ -200,7 +193,7 @@ export default async function AssignmentViewPage({ params }) {
                                 </span>
                             </div>)}
                             </>) : (
-                            <div className="flex items-center justify-between rounded-lg border border-border/60 bg-white/60 px-3 py-2">
+                            <div className="flex items-center justify-between rounded-lg border border-border bg-muted/30 px-3 py-2">
                                 <span className="text-sm text-muted-foreground">Type</span>
                                 <span className="text-sm font-medium italic text-muted-foreground">Internal Assignment</span>
                             </div>
@@ -227,11 +220,7 @@ export default async function AssignmentViewPage({ params }) {
 
                     <OverviewSection title="Assignment Details">
                         <InfoGrid>
-                            <InfoField label="Status" value={<Badge variant={assignment.status === "ACTIVE" ? "default" : "secondary"} className={assignment.status === "ACTIVE"
-                                ? "bg-green-600 hover:bg-green-700"
-                                : "bg-blue-600 hover:bg-blue-700 text-white"}>
-                                {assignment.status}
-                            </Badge>} />
+                            <InfoField label="Status" value={<StatusBadge status={assignment.status} />} />
                             <InfoField label="Created At" value={format(new Date(assignment.createdAt), "dd MMM yyyy")} />
                         </InfoGrid>
                     </OverviewSection>
@@ -287,7 +276,7 @@ export default async function AssignmentViewPage({ params }) {
                                                 <div className="grid gap-3 md:grid-cols-2">
                                                     {block.detourChildren.map((child, idx) => (
                                                         <div key={child.id} className="p-3 rounded-lg border border-slate-200 bg-slate-50/50 dark:bg-slate-900/30">
-                                                            <div className="text-xs font-bold text-slate-500 mb-2">Slot #{idx + 1} — {child.blockType}</div>
+                                                            <div className="text-xs font-bold text-muted-foreground mb-2">Slot #{idx + 1} — {child.blockType}</div>
                                                             <div className="space-y-1 text-sm">
                                                                 {child.blockType === "VEHICLE" && (
                                                                     <>

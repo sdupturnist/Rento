@@ -87,9 +87,9 @@ export function ProfileForm({ initialData }) {
                 <FormCard title="Profile Information" description="Manage your profile and contact details." icon={User}>
                     <div className="flex flex-col md:flex-row gap-8 mb-6">
                         <div className="flex flex-col items-center gap-4">
-                            <div className="relative h-24 w-24 rounded-full overflow-hidden border-2 border-slate-100 dark:border-slate-800">
-                                {form.watch("avatarUrl") ? (<img src={form.watch("avatarUrl")} alt="Profile" className="h-full w-full object-cover"/>) : (<div className="h-full w-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
-                                        <User className="h-10 w-10 text-slate-400"/>
+                            <div className="relative h-24 w-24 rounded-full overflow-hidden border-2 border-border">
+                                {form.watch("avatarUrl") ? (<img src={form.watch("avatarUrl")} alt="Profile" className="h-full w-full object-cover"/>) : (<div className="h-full w-full bg-muted flex items-center justify-center">
+                                        <User className="h-10 w-10 text-muted-foreground"/>
                                     </div>)}
                             </div>
                             <div className="flex items-center gap-3">

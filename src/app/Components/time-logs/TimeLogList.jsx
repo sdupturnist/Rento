@@ -232,7 +232,7 @@ export function TimeLogList() {
         }
     };
     if (permsLoading) {
-        return (<Card className="border-slate-200/60 dark:border-slate-800/60">
+        return (<Card className="border-border">
                 <CardHeader><CardTitle>Loading permissions...</CardTitle></CardHeader>
             </Card>);
     }
@@ -240,7 +240,7 @@ export function TimeLogList() {
         return <div className="p-6 text-center text-muted-foreground">You do not have permission to view daily time logs.</div>;
     }
     return (<>
-    <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
+    <Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
             <CardHeader>
                 <CardTitle>Daily Time Logs</CardTitle>
                 <CardDescription>
@@ -251,7 +251,7 @@ export function TimeLogList() {
                 <div className="flex flex-col md:flex-row gap-4 mb-6">
                     <div className="relative flex-1">
                         <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4"/>
-                        <Input placeholder="Search code, customer, vehicle..." value={searchTerm} onChange={e => setSearchTerm(e.target.value)} className="pl-9 bg-white/50 dark:bg-slate-900/50 border-slate-200/50 dark:border-slate-800/50 focus:bg-white dark:focus:bg-slate-900 rounded-xl transition-all"/>
+                        <Input placeholder="Search code, customer, vehicle..." value={searchTerm} onChange={e => setSearchTerm(e.target.value)} className="pl-9 rounded-lg"/>
                     </div>
                     <div className="w-full md:w-auto min-w-[150px]">
                         <FormattedDatePicker value={dateFrom} onChange={setDateFrom} placeholder="From Date"/>
@@ -270,14 +270,14 @@ export function TimeLogList() {
                             <span className="text-sm font-semibold text-primary dark:text-primary-foreground bg-primary/10 dark:bg-primary/20 px-2.5 py-1 rounded-lg">
                                 {selectedIds.length} selected
                             </span>
-                            <span className="text-sm text-slate-600 dark:text-slate-400">time logs selected for bulk action.</span>
+                            <span className="text-sm text-muted-foreground">time logs selected for bulk action.</span>
                         </div>
                         <div className="flex items-center gap-2">
                             <Button 
                                 variant="ghost" 
                                 size="sm"
                                 onClick={() => setSelectedIds([])}
-                                className="text-xs hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400"
+                                className="text-xs hover:bg-muted text-muted-foreground"
                             >
                                 Cancel
                             </Button>
@@ -295,7 +295,7 @@ export function TimeLogList() {
 
                 {/* ── Mobile card list (< md) ── */}
                 <div className="block md:hidden space-y-3">
-                    <div className="flex items-center justify-between px-1 py-2 text-xs border-b border-slate-100 dark:border-slate-800">
+                    <div className="flex items-center justify-between px-1 py-2 text-xs border-b border-border">
                         {canDelete && (
                             <label className="flex items-center gap-2 font-medium text-muted-foreground cursor-pointer">
                                 <input
@@ -325,7 +325,7 @@ export function TimeLogList() {
                                 className={`rounded-xl border p-4 space-y-3 hover:shadow-sm transition-all relative ${
                                     isSelected
                                         ? "border-primary/40 bg-primary/5 dark:bg-primary/10"
-                                        : "border-slate-200/60 dark:border-slate-800/60 bg-white/70 dark:bg-slate-900/70"
+                                        : "border-border bg-card"
                                 }`}
                             >
                                 {/* Selection Checkbox Absolute Position */}
@@ -351,16 +351,16 @@ export function TimeLogList() {
                                     {/* Date & Assignment row */}
                                     <div className="flex items-start justify-between gap-2">
                                         <div>
-                                            <div className="font-semibold text-slate-900 dark:text-slate-100 text-sm">
+                                            <div className="font-semibold text-foreground text-sm">
                                                 {format(new Date(log.date), "dd MMM yyyy")}
                                             </div>
                                             <div className="text-[11px] text-muted-foreground mt-0.5 flex items-center gap-1.5">
                                                 {log.assignment ? (
-                                                    <button type="button" onClick={() => setQuickViewAssignmentId(log.assignment.id)} className="font-mono bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded text-blue-600 dark:text-blue-400 hover:underline">
+                                                    <button type="button" onClick={() => setQuickViewAssignmentId(log.assignment.id)} className="font-mono bg-muted px-1.5 py-0.5 rounded text-blue-600 dark:text-blue-400 hover:underline">
                                                         {log.assignment.assignmentCode}
                                                     </button>
                                                 ) : (
-                                                    <span className="font-mono bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">-</span>
+                                                    <span className="font-mono bg-muted px-1.5 py-0.5 rounded">-</span>
                                                 )}
                                                 <Badge variant="outline" className="text-[10px] py-0 px-1 font-normal uppercase">
                                                     {log.blockType || "VEHICLE"}
@@ -380,13 +380,13 @@ export function TimeLogList() {
                                     </div>
 
                                     {/* Customer / Project */}
-                                    <div className="text-xs text-slate-700 dark:text-slate-300 mt-2 font-medium">
+                                    <div className="text-xs text-foreground mt-2 font-medium">
                                         {log.customer ? log.customer.companyName : <span className="italic text-muted-foreground">Internal</span>}
                                         {log.project && <span className="text-muted-foreground font-normal"> · {log.project.name}</span>}
                                     </div>
 
                                     {/* Resource display details */}
-                                    <div className="text-xs text-slate-600 dark:text-slate-400 mt-1 bg-slate-50 dark:bg-slate-800/40 p-2.5 rounded-lg border border-slate-100 dark:border-slate-800/50">
+                                    <div className="text-xs text-muted-foreground mt-1 bg-slate-50 dark:bg-slate-800/40 p-2.5 rounded-lg border border-border/50">
                                         {log.blockType === "VEHICLE" && log.vehicle ? (
                                             <div className="space-y-0.5">
                                                 <div><strong>Vehicle:</strong> {log.vehicle.vehicleCode} ({log.vehicle.regNo})</div>
@@ -405,16 +405,16 @@ export function TimeLogList() {
 
                                     {/* Inline editable value section */}
                                     <div className="mt-3 flex items-center justify-between p-2 rounded-lg bg-slate-100/50 dark:bg-slate-900 border border-slate-200/50 dark:border-slate-800/80">
-                                        <span className="text-xs font-semibold text-slate-500">
+                                        <span className="text-xs font-semibold text-muted-foreground">
                                             {isQtyBased ? "Logged Qty:" : "Logged Hours:"}
                                         </span>
                                         <div className="relative flex items-center h-8">
                                             {editingId === log.id ? (
                                                 <div className="flex items-center gap-1.5">
                                                     {isQtyBased ? (
-                                                        <Input ref={inputRef} type="number" step="1" min="0" value={editValue} onChange={(e) => setEditValue(e.target.value)} onKeyDown={(e) => handleKeyDown(e, log.id)} className="h-7 w-20 text-center px-1 text-xs bg-white dark:bg-slate-950" disabled={isSaving}/>
+                                                        <Input ref={inputRef} type="number" step="1" min="0" value={editValue} onChange={(e) => setEditValue(e.target.value)} onKeyDown={(e) => handleKeyDown(e, log.id)} className="h-7 w-20 text-center px-1 text-xs bg-background" disabled={isSaving}/>
                                                     ) : (
-                                                        <Input ref={inputRef} type="number" step="0.5" min="0" max="24" value={editValue} onChange={(e) => setEditValue(e.target.value)} onKeyDown={(e) => handleKeyDown(e, log.id)} className="h-7 w-20 text-center px-1 text-xs bg-white dark:bg-slate-950" disabled={isSaving}/>
+                                                        <Input ref={inputRef} type="number" step="0.5" min="0" max="24" value={editValue} onChange={(e) => setEditValue(e.target.value)} onKeyDown={(e) => handleKeyDown(e, log.id)} className="h-7 w-20 text-center px-1 text-xs bg-background" disabled={isSaving}/>
                                                     )}
                                                     <Button size="icon" variant="ghost" className="h-7 w-7 text-green-600 hover:bg-green-50 shrink-0" onClick={() => saveEditing(log.id)} disabled={isSaving}>
                                                         <Check className="h-4 w-4"/>
@@ -432,7 +432,7 @@ export function TimeLogList() {
                                                     }`}
                                                     onClick={canEditThisLog ? () => startEditing(log) : undefined}
                                                 >
-                                                    <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                                                    <span className="text-sm font-bold text-foreground">
                                                         {isQtyBased ? (log.quantity ?? "—") : (log.workedHours || 0).toFixed(2)}
                                                     </span>
                                                     {canEditThisLog && <Pencil className="h-3 w-3 text-muted-foreground/50"/>}
@@ -442,7 +442,7 @@ export function TimeLogList() {
                                     </div>
 
                                     {/* Action Buttons row */}
-                                    <div className="flex items-center justify-end gap-1.5 pt-2 mt-1 border-t border-slate-100 dark:border-slate-800/80">
+                                    <div className="flex items-center justify-end gap-1.5 pt-2 mt-1 border-t border-border/80">
                                         {canView && (
                                             <Button variant="ghost" size="sm" asChild className="h-8 text-xs px-2">
                                                 <Link href={`/time-logs/${log.id}`}>
@@ -470,10 +470,10 @@ export function TimeLogList() {
                 </div>
 
                 {/* ── Desktop table (≥ md) ── */}
-                <div className="hidden md:block rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden">
+                <div className="hidden md:block rounded-2xl border border-border overflow-hidden">
                     <Table>
-                        <TableHeader className="bg-slate-50/50 dark:bg-slate-900/50 hover:bg-slate-50/70 dark:hover:bg-slate-900/70">
-                            <TableRow className="hover:bg-transparent border-slate-200/60 dark:border-slate-800/60">
+                        <TableHeader className="bg-muted/40 hover:bg-muted/60">
+                            <TableRow className="hover:bg-transparent border-border">
                                 {canDelete && (
                                     <TableHead className="h-10 w-[40px] pl-4">
                                         <input
@@ -499,7 +499,7 @@ export function TimeLogList() {
                             {loading ? (<TableRow><TableCell colSpan={canDelete ? 10 : 9} className="h-24 text-center">Loading...</TableCell></TableRow>) : logs.length === 0 ? (<TableRow><TableCell colSpan={canDelete ? 10 : 9} className="h-24 text-center">No logs found.</TableCell></TableRow>) : (logs.map((log) => {
                                 const isQtyBased = log.blockType === "MATERIAL" || log.blockType === "LABOUR";
                                 const canEditThisLog = canEdit;
-                                return (<TableRow key={log.id} className="group hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60 transition-colors">
+                                return (<TableRow key={log.id} className="group hover:bg-muted/40 border-border transition-colors">
                                         {canDelete && (
                                             <TableCell className="w-[40px] pl-4">
                                                 <input
@@ -539,7 +539,7 @@ export function TimeLogList() {
                                         <TableCell className="max-w-[200px] min-w-0">
                                             {log.blockType === "VEHICLE" && log.vehicle ? (
                                                 <div className="flex flex-col min-w-0">
-                                                    <span className="font-semibold truncate text-slate-900 dark:text-slate-100" title={log.vehicle.vehicleCode || "—"}>
+                                                    <span className="font-semibold truncate text-foreground" title={log.vehicle.vehicleCode || "—"}>
                                                         {log.vehicle.vehicleCode || "—"}
                                                     </span>
                                                     <span className="text-xs text-muted-foreground truncate" title={`${log.vehicle.brand?.name || ""} ${log.vehicle.model?.name || ""} (${log.vehicle.regNo || ""})`}>
@@ -584,7 +584,7 @@ export function TimeLogList() {
                                         </TableCell>
                                         <TableCell className="text-center relative p-0 h-14">
                                             {editingId === log.id ? (
-                                                <div className="absolute inset-0 flex items-center justify-center p-1 bg-white dark:bg-slate-900 z-10">
+                                                <div className="absolute inset-0 flex items-center justify-center p-1 bg-background z-10">
                                                     <div className="flex items-center gap-1 w-full max-w-[140px]">
                                                         {isQtyBased ? (
                                                             <Input ref={inputRef} type="number" step="1" min="0" value={editValue} onChange={(e) => setEditValue(e.target.value)} onKeyDown={(e) => handleKeyDown(e, log.id)} className="h-7 text-center px-1 text-sm bg-transparent border-slate-300 dark:border-slate-700 focus:ring-1 focus:ring-primary" disabled={isSaving}/>
@@ -603,7 +603,7 @@ export function TimeLogList() {
                                                 <button
                                                     type="button"
                                                     disabled={!canEditThisLog}
-                                                    className={`w-full h-full flex items-center justify-center transition-colors appearance-none bg-transparent border-0 ${canEditThisLog ? "cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800" : "cursor-default"}`}
+                                                    className={`w-full h-full flex items-center justify-center transition-colors appearance-none bg-transparent border-0 ${canEditThisLog ? "cursor-pointer hover:bg-muted" : "cursor-default"}`}
                                                     onClick={canEditThisLog ? () => startEditing(log) : undefined}
                                                     title={canEditThisLog ? "Click to edit quantity" : undefined}
                                                 >
@@ -614,7 +614,7 @@ export function TimeLogList() {
                                                 <button
                                                     type="button"
                                                     disabled={!canEditThisLog}
-                                                    className={`w-full h-full flex items-center justify-center transition-colors appearance-none bg-transparent border-0 ${canEditThisLog ? "cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800" : "cursor-default"}`}
+                                                    className={`w-full h-full flex items-center justify-center transition-colors appearance-none bg-transparent border-0 ${canEditThisLog ? "cursor-pointer hover:bg-muted" : "cursor-default"}`}
                                                     onClick={canEditThisLog ? () => startEditing(log) : undefined}
                                                     title={canEditThisLog ? "Click to edit hours" : undefined}
                                                 >

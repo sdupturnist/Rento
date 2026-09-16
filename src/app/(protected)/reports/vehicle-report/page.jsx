@@ -269,7 +269,7 @@ export default function VehicleReportPage() {
             {reportData && (
                 <div className="space-y-6">
                     {/* Vehicle Overview */}
-                    <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 shadow-sm rounded-2xl">
+                    <Card className="border-border bg-card shadow-sm rounded-2xl">
                         <CardContent className="p-5">
                             <div className="grid grid-cols-2 md:grid-cols-3 gap-5">
                                 <div className="space-y-0.5">
@@ -311,7 +311,7 @@ export default function VehicleReportPage() {
                             { label: "Worked Hours", value: `${fmtHours(effectiveSummary.workedHours)} h`, icon: Clock, color: "text-cyan-600 dark:text-cyan-400" },
                             { label: "Estimated Cost", value: `${currencySymbol} ${effectiveSummary.estimatedCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, icon: Banknote, color: "text-emerald-600 dark:text-emerald-400" },
                         ].map(({ label, value, icon: Icon, color }) => (
-                            <Card key={label} className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 shadow-sm rounded-2xl">
+                            <Card key={label} className="border-border bg-card shadow-sm rounded-2xl">
                                 <CardContent className="p-4 flex items-center gap-3">
                                     <div className={`p-2 rounded-lg bg-muted/50 ${color}`}>
                                         <Icon className="h-5 w-5" />
@@ -326,8 +326,8 @@ export default function VehicleReportPage() {
                     </div>
 
                     {/* Assignment Breakdown */}
-                    <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 shadow-sm rounded-2xl overflow-hidden">
-                        <CardHeader className="pb-3 border-b border-slate-200/60 dark:border-slate-800/60 bg-slate-50/50 dark:bg-slate-900/50">
+                    <Card className="border-border bg-card shadow-sm rounded-2xl overflow-hidden">
+                        <CardHeader className="pb-3 border-b border-border bg-muted/40">
                             <CardTitle className="text-sm font-semibold flex items-center gap-2">
                                 <Briefcase className="h-4 w-4 text-muted-foreground" />
                                 Assignments Worked
@@ -336,8 +336,8 @@ export default function VehicleReportPage() {
                         </CardHeader>
                         <CardContent className="p-0">
                             <Table>
-                                <TableHeader className="bg-slate-50/50 dark:bg-slate-900/50">
-                                    <TableRow className="hover:bg-transparent border-slate-200/60 dark:border-slate-800/60">
+                                <TableHeader className="bg-muted/40">
+                                    <TableRow className="hover:bg-transparent border-border">
                                         <TableHead className="h-10">Assignment</TableHead>
                                         <TableHead className="h-10">Project</TableHead>
                                         <TableHead className="h-10">Customer</TableHead>
@@ -366,7 +366,7 @@ export default function VehicleReportPage() {
                                         </TableCell></TableRow>
                                     ) : (
                                         filteredAssignments.map((a) => (
-                                            <TableRow key={isDaily ? `${a.assignmentId}-${a.date}` : a.assignmentId} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60">
+                                            <TableRow key={isDaily ? `${a.assignmentId}-${a.date}` : a.assignmentId} className="hover:bg-muted/40 border-border">
                                                 <TableCell>
                                                     <span className="font-mono text-xs bg-muted px-2 py-1 rounded-md">{a.assignmentCode || "-"}</span>
                                                 </TableCell>

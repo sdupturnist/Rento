@@ -132,7 +132,7 @@ export function NationalitiesManager() {
                     {loading ? (<TableRow>
                         <TableCell colSpan={2} className="text-center py-4">Loading...</TableCell>
                     </TableRow>) : nationalities.length === 0 ? (<TableRow>
-                        <TableCell colSpan={2} className="text-center py-4 text-slate-500">No nationalities found</TableCell>
+                        <TableCell colSpan={2} className="text-center py-4 text-muted-foreground">No nationalities found</TableCell>
                     </TableRow>) : (nationalities.map((nat) => (<TableRow key={nat.id}>
                         <TableCell className="font-medium">{nat.name}</TableCell>
                         <TableCell className="text-right">

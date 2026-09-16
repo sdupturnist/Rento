@@ -97,7 +97,7 @@ export function InvoiceList() {
     if (loading)
         return <div>Loading invoices...</div>;
 
-    return (<Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
+    return (<Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
             <CardHeader className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 pb-4">
                 <div className="space-y-1">
                     <CardTitle>Invoices</CardTitle>
@@ -108,7 +108,7 @@ export function InvoiceList() {
                 <div className="flex gap-2">
                     <div className="relative w-full sm:w-auto">
                         <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground"/>
-                        <Input placeholder="Search invoices..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="pl-9 w-full sm:w-[250px] bg-white/50 dark:bg-slate-900/50 border-slate-200/50 dark:border-slate-800/50 focus:bg-white dark:focus:bg-slate-900 rounded-xl transition-all"/>
+                        <Input placeholder="Search invoices..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="pl-9 w-full sm:w-[250px] rounded-lg"/>
                     </div>
                 </div>
             </CardHeader>
@@ -116,19 +116,19 @@ export function InvoiceList() {
                 {/* ── Mobile View (< md) ── */}
                 <div className="block md:hidden space-y-3">
                     {invoices.length === 0 ? (
-                        <div className="py-12 text-center text-muted-foreground text-sm bg-white/50 dark:bg-slate-900/50 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
+                        <div className="py-12 text-center text-muted-foreground text-sm bg-muted/30 rounded-xl border border-dashed border-border">
                             No invoices found.
                         </div>
                     ) : (
                         invoices.map((invoice) => (
                             <div
                                 key={invoice.id}
-                                className="rounded-xl border border-slate-200/60 dark:border-slate-800/60 bg-white/70 dark:bg-slate-900/70 p-4 space-y-3 hover:shadow-sm transition-shadow"
+                                className="rounded-lg border border-border bg-card p-4 space-y-3 hover:shadow-xs transition-shadow duration-150"
                             >
                                 {/* Header row */}
                                 <div className="flex items-start justify-between gap-2">
                                     <div className="min-w-0">
-                                        <div className="font-semibold text-slate-900 dark:text-slate-100 text-sm truncate flex items-center gap-1.5">
+                                        <div className="font-semibold text-foreground text-sm truncate flex items-center gap-1.5">
                                             {invoice.customer?.companyName || <span className="italic text-muted-foreground">Internal</span>}
                                             {invoice.sentAt && (
                                                 <Badge variant="outline" className="border-green-600 text-green-700 dark:text-green-400">Sent</Badge>
@@ -144,11 +144,11 @@ export function InvoiceList() {
                                 </div>
 
                                 {/* Details */}
-                                <div className="space-y-1.5 text-xs text-slate-650 dark:text-slate-400">
+                                <div className="space-y-1.5 text-xs text-slate-650 dark:text-muted-foreground">
                                     {invoice.project?.name && (
                                         <div>
                                             <span className="text-muted-foreground">Project:</span>{" "}
-                                            <span className="font-medium text-slate-800 dark:text-slate-200">{invoice.project.name}</span>
+                                            <span className="font-medium text-foreground">{invoice.project.name}</span>
                                         </div>
                                     )}
                                     {(invoice.timesheets?.length > 0 || invoice.timesheet) && (
@@ -167,14 +167,14 @@ export function InvoiceList() {
                                     <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1">
                                         <div>
                                             <span className="text-muted-foreground">Date:</span>{" "}
-                                            <span className="font-medium text-slate-800 dark:text-slate-200">
+                                            <span className="font-medium text-foreground">
                                                 {format(new Date(invoice.date), "MMM d, yyyy")}
                                             </span>
                                         </div>
                                         {invoice.dueDate && (
                                             <div>
                                                 <span className="text-muted-foreground">Due:</span>{" "}
-                                                <span className="font-medium text-slate-800 dark:text-slate-200">
+                                                <span className="font-medium text-foreground">
                                                     {format(new Date(invoice.dueDate), "MMM d, yyyy")}
                                                 </span>
                                             </div>
@@ -182,9 +182,9 @@ export function InvoiceList() {
                                     </div>
 
                                     {/* Amount row */}
-                                    <div className="flex items-center justify-between p-2 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800/50">
+                                    <div className="flex items-center justify-between p-2 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-border/50">
                                         <span className="text-xs text-muted-foreground">Total Amount:</span>
-                                        <span className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-0.5">
+                                        <span className="text-sm font-bold text-foreground flex items-center gap-0.5">
                                             <CurrencySymbol symbol={currencySymbol} />
                                             {new Intl.NumberFormat('en-AE', { minimumFractionDigits: 2 }).format(invoice.totalAmount)}
                                         </span>
@@ -192,7 +192,7 @@ export function InvoiceList() {
                                 </div>
 
                                 {/* Actions row */}
-                                <div className="flex items-center justify-end gap-1.5 pt-1.5 border-t border-slate-100 dark:border-slate-800/80">
+                                <div className="flex items-center justify-end gap-1.5 pt-1.5 border-t border-border/80">
                                     {canView && (
                                         <Button variant="ghost" size="sm" asChild className="h-8 text-xs px-2">
                                             <Link href={`/invoices/${invoice.id}`}>
@@ -224,10 +224,10 @@ export function InvoiceList() {
                 </div>
 
                 {/* ── Desktop View (≥ md) ── */}
-                <div className="hidden md:block rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden">
+                <div className="hidden md:block rounded-2xl border border-border overflow-hidden">
                     <Table>
-                        <TableHeader className="bg-slate-50/50 dark:bg-slate-900/50 hover:bg-slate-50/70 dark:hover:bg-slate-900/70">
-                            <TableRow className="hover:bg-transparent border-slate-200/60 dark:border-slate-800/60">
+                        <TableHeader className="bg-muted/40 hover:bg-muted/60">
+                            <TableRow className="hover:bg-transparent border-border">
                                 <TableHead className="h-10">Invoice #</TableHead>
                                 <TableHead className="h-10">Date</TableHead>
                                 <TableHead className="h-10">Customer</TableHead>
@@ -244,7 +244,7 @@ export function InvoiceList() {
                                     <TableCell colSpan={9} className="text-center py-8 text-muted-foreground">
                                         No invoices found.
                                     </TableCell>
-                                </TableRow>) : (invoices.map((invoice) => (<TableRow key={invoice.id} className="group hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60 transition-colors">
+                                </TableRow>) : (invoices.map((invoice) => (<TableRow key={invoice.id} className="group hover:bg-muted/40 border-border transition-colors">
                                         <TableCell className="font-medium">
                                             <div className="flex items-center gap-1.5">
                                                 {invoice.invoiceNumber}

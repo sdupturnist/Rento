@@ -132,7 +132,7 @@ export function LicenseTypesManager() {
                     {loading ? (<TableRow>
                         <TableCell colSpan={2} className="text-center py-4">Loading...</TableCell>
                     </TableRow>) : types.length === 0 ? (<TableRow>
-                        <TableCell colSpan={2} className="text-center py-4 text-slate-500">No types found</TableCell>
+                        <TableCell colSpan={2} className="text-center py-4 text-muted-foreground">No types found</TableCell>
                     </TableRow>) : (types.map((type) => (<TableRow key={type.id}>
                         <TableCell className="font-medium">{type.name}</TableCell>
                         <TableCell className="text-right">

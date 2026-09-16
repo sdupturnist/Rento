@@ -170,7 +170,7 @@ export default function ExpenseReportPage() {
             {/* Summary Row */}
             {summary && !loading && (
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm">
+                    <Card className="border-border bg-card backdrop-blur-sm shadow-sm">
                         <CardHeader className="py-4">
                             <CardTitle className="text-sm font-medium text-muted-foreground">Total Expenses</CardTitle>
                         </CardHeader>
@@ -178,7 +178,7 @@ export default function ExpenseReportPage() {
                             <div className="text-2xl font-bold"><CurrencySymbol symbol={currencySymbol} /> {Number(summary.totalAmount).toLocaleString(undefined, { minimumFractionDigits: 2 })}</div>
                         </CardContent>
                     </Card>
-                    <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm md:col-span-2">
+                    <Card className="border-border bg-card backdrop-blur-sm shadow-sm md:col-span-2">
                         <CardHeader className="py-4">
                             <CardTitle className="text-sm font-medium text-muted-foreground">Top Categories</CardTitle>
                         </CardHeader>
@@ -197,12 +197,12 @@ export default function ExpenseReportPage() {
                 </div>
             )}
 
-            <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
+            <Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
                 <CardContent className="p-0">
-                    <div className="rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden">
+                    <div className="rounded-2xl border border-border overflow-hidden">
                         <Table>
-                            <TableHeader className="bg-slate-50/50 dark:bg-slate-900/50">
-                                <TableRow className="hover:bg-transparent border-slate-200/60 dark:border-slate-800/60">
+                            <TableHeader className="bg-muted/40">
+                                <TableRow className="hover:bg-transparent border-border">
                                     <TableHead>Code</TableHead>
                                     <TableHead>Date</TableHead>
                                     <TableHead>Type</TableHead>
@@ -228,7 +228,7 @@ export default function ExpenseReportPage() {
                                     </TableRow>
                                 ) : (
                                     rows.map((m) => (
-                                        <TableRow key={m.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60">
+                                        <TableRow key={m.id} className="hover:bg-muted/40 border-border">
                                             <TableCell className="font-medium text-xs text-muted-foreground">{m.expenseCode}</TableCell>
                                             <TableCell>{format(new Date(m.date), "dd MMM yyyy")}</TableCell>
                                             <TableCell>{m.expenseType?.name || "-"}</TableCell>

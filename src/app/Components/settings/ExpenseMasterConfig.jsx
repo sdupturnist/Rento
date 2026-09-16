@@ -143,7 +143,7 @@ export function ExpenseMasterConfig() {
                             </TableRow>
                         ) : types.length === 0 ? (
                             <TableRow>
-                                <TableCell colSpan={3} className="text-center py-4 text-slate-500">No types found</TableCell>
+                                <TableCell colSpan={3} className="text-center py-4 text-muted-foreground">No types found</TableCell>
                             </TableRow>
                         ) : (
                             types.map((type) => (

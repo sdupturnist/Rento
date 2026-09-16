@@ -164,7 +164,7 @@ export function MaintenanceTypesManager() {
                         {loading ? (<TableRow>
                                 <TableCell colSpan={4} className="text-center py-4">Loading...</TableCell>
                             </TableRow>) : types.length === 0 ? (<TableRow>
-                                <TableCell colSpan={4} className="text-center py-4 text-slate-500">No types found</TableCell>
+                                <TableCell colSpan={4} className="text-center py-4 text-muted-foreground">No types found</TableCell>
                             </TableRow>) : (types.map((type) => (<TableRow key={type.id}>
                                     <TableCell className="font-medium">{type.name}</TableCell>
                                     <TableCell>
@@ -175,7 +175,7 @@ export function MaintenanceTypesManager() {
                                     <TableCell>
                                         {type.isRoutine
                                             ? <Badge variant="outline" className="text-primary border-primary/30">Every {type.intervalDays}d</Badge>
-                                            : <span className="text-xs text-slate-400">One-off</span>}
+                                            : <span className="text-xs text-muted-foreground">One-off</span>}
                                     </TableCell>
                                     <TableCell className="text-right">
                                         <div className="flex justify-end gap-2">

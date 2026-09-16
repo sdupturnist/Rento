@@ -47,7 +47,7 @@ export default async function TimesheetsPage({ searchParams }) {
             <TimesheetGenerator currentUserRole={session?.role} />
         </PageHeader>
 
-        <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
+        <Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
             <CardHeader>
                 <CardTitle>Timesheet Records</CardTitle>
                 <CardDescription>
@@ -59,7 +59,7 @@ export default async function TimesheetsPage({ searchParams }) {
                     <form className="flex flex-col md:flex-row w-full items-start md:items-center gap-3 md:gap-2">
                         <div className="relative w-full md:flex-1">
                             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
-                            <Input placeholder="Search timesheets..." name="q" defaultValue={params.q} className="pl-10 bg-white/50 dark:bg-slate-900/50 border-slate-200/50 dark:border-slate-800/50 focus:bg-white dark:focus:bg-slate-900 rounded-xl transition-all w-full" />
+                            <Input placeholder="Search timesheets..." name="q" defaultValue={params.q} className="pl-10 bg-card border-border focus:bg-white dark:focus:bg-slate-900 rounded-xl transition-all w-full" />
                         </div>
                         <div className="flex w-full md:w-auto gap-2">
                             <Input type="date" name="from" defaultValue={params.from} className="w-full md:w-[150px]" />
@@ -76,7 +76,7 @@ export default async function TimesheetsPage({ searchParams }) {
                     </form>
                 </div>
 
-                <div className="rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden">
+                <div className="rounded-2xl border border-border overflow-hidden">
                     <TimesheetTable
                         data={serializedTimesheets}
                         total={total}

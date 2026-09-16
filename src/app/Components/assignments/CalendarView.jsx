@@ -74,7 +74,7 @@ export function CalendarView({ permissions }) {
     };
 
     return (
-        <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
+        <Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
             <div className="flex h-[calc(100vh-220px)] flex-col relative">
                 {/* Header */}
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between p-4 border-b gap-4">

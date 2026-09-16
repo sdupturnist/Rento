@@ -99,8 +99,8 @@ export function BackupSettings() {
     return (
         <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
             <div>
-                <h3 className="text-xl font-semibold mb-1 text-slate-900 dark:text-slate-100">Backup & Restore</h3>
-                <p className="text-sm text-slate-500 max-w-2xl">
+                <h3 className="text-xl font-semibold mb-1 text-foreground">Backup & Restore</h3>
+                <p className="text-sm text-muted-foreground max-w-2xl">
                     Download a secure snapshot of your current database and uploaded files. You can safely restore from a previous backup file at any time.
                 </p>
             </div>
@@ -108,13 +108,13 @@ export function BackupSettings() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
 
                 {/* Backup Card */}
-                <div className="p-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex flex-col items-center justify-center text-center gap-4">
+                <div className="p-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-muted/30 flex flex-col items-center justify-center text-center gap-4">
                     <div className="w-16 h-16 rounded-full bg-blue-100 dark:bg-blue-900/40 flex items-center justify-center mb-2">
                         <Download className="w-8 h-8 text-blue-600 dark:text-blue-400" />
                     </div>
                     <div>
                         <h4 className="font-semibold text-lg">Generate Full Backup</h4>
-                        <p className="text-sm text-slate-500 mt-1">Downloads a complete ZIP containing your workspace database schema and all attached media files.</p>
+                        <p className="text-sm text-muted-foreground mt-1">Downloads a complete ZIP containing your workspace database schema and all attached media files.</p>
                     </div>
                     <Button
                         onClick={handleBackup}
@@ -155,7 +155,7 @@ export function BackupSettings() {
                         <DialogTitle className="flex items-center gap-2 text-red-600 dark:text-red-500">
                             <AlertTriangle className="w-5 h-5" /> Workspace Restore
                         </DialogTitle>
-                        <DialogDescription className="text-slate-600 dark:text-slate-400 pt-2 space-y-2">
+                        <DialogDescription className="text-muted-foreground pt-2 space-y-2">
                             <p><strong>WARNING:</strong> This action is strictly destructive! It will safely drop and overwrite your selected components based on the uploaded ZIP dump.</p>
                             <p>Any recent changes to your DB or uploaded Files since that backup was created will be permanently lost.</p>
                         </DialogDescription>
@@ -169,7 +169,7 @@ export function BackupSettings() {
                                 type="file"
                                 accept=".zip"
                                 onChange={handleRestoreFileChange}
-                                className="w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
+                                className="w-full text-sm text-muted-foreground file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
                             />
                         </div>
 

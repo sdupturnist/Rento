@@ -64,27 +64,27 @@ export function RoleList({ onEdit }) {
     if (!canView) {
         return <div className="p-6 text-center text-muted-foreground">You do not have permission to view roles.</div>;
     }
-    return (<div className="rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden bg-white/50 dark:bg-slate-900/50">
+    return (<div className="rounded-xl border border-border overflow-hidden bg-card">
         {/* ── Mobile View (< md) ── */}
         <div className="block md:hidden space-y-3 p-4">
             {loading ? (
-                <div className="py-12 text-center text-muted-foreground text-sm bg-white/50 dark:bg-slate-900/50 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
+                <div className="py-12 text-center text-muted-foreground text-sm bg-muted/30 rounded-xl border border-dashed border-border">
                     Loading...
                 </div>
             ) : roles.length === 0 ? (
-                <div className="py-12 text-center text-muted-foreground text-sm bg-white/50 dark:bg-slate-900/50 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
+                <div className="py-12 text-center text-muted-foreground text-sm bg-muted/30 rounded-xl border border-dashed border-border">
                     No roles found.
                 </div>
             ) : (
                 roles.map((role) => (
                     <div
                         key={role.id}
-                        className="rounded-xl border border-slate-200/60 dark:border-slate-800/60 bg-white/70 dark:bg-slate-900/70 p-4 space-y-3 hover:shadow-sm transition-shadow"
+                        className="rounded-lg border border-border bg-card p-4 space-y-3 hover:shadow-xs transition-shadow duration-150"
                     >
                         {/* Header row */}
                         <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
-                                <div className="font-semibold text-slate-900 dark:text-slate-100 text-sm truncate flex items-center gap-1.5">
+                                <div className="font-semibold text-foreground text-sm truncate flex items-center gap-1.5">
                                     <Shield className="h-4 w-4 text-muted-foreground shrink-0" />
                                     {role.name}
                                 </div>
@@ -96,10 +96,10 @@ export function RoleList({ onEdit }) {
                         </div>
 
                         {/* Details */}
-                        <div className="space-y-1.5 text-xs text-slate-650 dark:text-slate-400 flex items-center justify-between pt-1 border-t border-slate-100 dark:border-slate-800 mt-2">
+                        <div className="space-y-1.5 text-xs text-slate-650 dark:text-muted-foreground flex items-center justify-between pt-1 border-t border-border mt-2">
                             <div className="flex items-center gap-1">
                                 <Users className="h-3.5 w-3.5 text-muted-foreground" />
-                                <span className="font-medium text-slate-800 dark:text-slate-200">{role.userCount} users</span>
+                                <span className="font-medium text-foreground">{role.userCount} users</span>
                             </div>
                             <Badge variant="secondary">
                                 {role.permissionCount} Permissions
@@ -107,7 +107,7 @@ export function RoleList({ onEdit }) {
                         </div>
 
                         {/* Actions row */}
-                        <div className="flex items-center justify-end gap-1.5 pt-1.5 border-t border-slate-100 dark:border-slate-800">
+                        <div className="flex items-center justify-end gap-1.5 pt-1.5 border-t border-border">
                             {canEdit && (
                                 <Button variant="ghost" size="sm" onClick={() => onEdit(role)} className="h-8 text-xs px-2">
                                     <Edit className="h-3.5 w-3.5 mr-1" /> Edit
@@ -132,8 +132,8 @@ export function RoleList({ onEdit }) {
         {/* ── Desktop View (≥ md) ── */}
         <div className="hidden md:block">
             <Table>
-                <TableHeader className="bg-slate-50/50 dark:bg-slate-900/50 hover:bg-slate-50/70 dark:hover:bg-slate-900/70">
-                    <TableRow className="hover:bg-transparent border-slate-200/60 dark:border-slate-800/60">
+                <TableHeader className="bg-muted/40 hover:bg-muted/60">
+                    <TableRow className="hover:bg-transparent border-border">
                         <TableHead className="h-10">Role Name</TableHead>
                         <TableHead className="h-10">Description</TableHead>
                         <TableHead className="h-10">Users</TableHead>
@@ -143,7 +143,7 @@ export function RoleList({ onEdit }) {
                     </TableRow>
                 </TableHeader>
                 <TableBody>
-                    {loading ? (<TableRow><TableCell colSpan={6} className="text-center py-4">Loading...</TableCell></TableRow>) : roles.length === 0 ? (<TableRow><TableCell colSpan={6} className="text-center py-4 text-muted-foreground">No roles found.</TableCell></TableRow>) : (roles.map((role) => (<TableRow key={role.id} className="group hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60 transition-colors">
+                    {loading ? (<TableRow><TableCell colSpan={6} className="text-center py-4">Loading...</TableCell></TableRow>) : roles.length === 0 ? (<TableRow><TableCell colSpan={6} className="text-center py-4 text-muted-foreground">No roles found.</TableCell></TableRow>) : (roles.map((role) => (<TableRow key={role.id} className="group hover:bg-muted/40 border-border transition-colors">
                         <TableCell className="font-medium">
                             <div className="flex items-center gap-2">
                                 <Shield className="h-4 w-4 text-muted-foreground" />

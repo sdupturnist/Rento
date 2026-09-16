@@ -10,6 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, } from "
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, } from "@/app/Components/ui/alert-dialog";
 import { toast } from "sonner";
 import { Badge } from "@/app/Components/ui/badge";
+import { StatusBadge } from "@/app/Components/common/StatusBadge";
 import { usePermissions } from "@/app/Components/auth/PermissionsProvider";
 import { PaginationControls } from "@/app/Components/common/PaginationControls";
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
@@ -72,7 +73,7 @@ export function ClientList({ onEdit }) {
         deleteClient(clientToDelete);
     };
     if (permsLoading) {
-        return (<Card className="border-slate-200/60 dark:border-slate-800/60">
+        return (<Card className="border-border">
                 <CardHeader><CardTitle>Loading permissions...</CardTitle></CardHeader>
             </Card>);
     }
@@ -81,7 +82,7 @@ export function ClientList({ onEdit }) {
     }
 
     return (<>
-            <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
+            <Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
                 <CardHeader>
                     <CardTitle>All Customers</CardTitle>
                     <CardDescription>
@@ -99,12 +100,12 @@ export function ClientList({ onEdit }) {
                                     setSearch(e.target.value);
                                     setPage(1);
                                 }}
-                                className="pl-9 bg-white/50 dark:bg-slate-900/50 border-slate-200/50 dark:border-slate-800/50 focus:bg-white dark:focus:bg-slate-900 rounded-xl transition-all"
+                                className="pl-9 rounded-lg"
                             />
                         </div>
                         <Button
                             variant="outline"
-                            className="rounded-xl bg-white/50 dark:bg-slate-900/50 border-slate-200/50 dark:border-slate-800/50 hover:bg-white dark:hover:bg-slate-800"
+                            className="rounded-lg border border-input hover:bg-accent"
                             onClick={() => {
                                 setSearch("");
                                 setPage(1);
@@ -124,7 +125,7 @@ export function ClientList({ onEdit }) {
                         ) : clients.map((client) => (
                             <div
                                 key={client.id}
-                                className="rounded-xl border border-slate-200/60 dark:border-slate-800/60 bg-white/70 dark:bg-slate-900/70 p-4 space-y-3 hover:shadow-sm transition-shadow"
+                                className="rounded-lg border border-border bg-card p-4 space-y-3 hover:shadow-xs transition-shadow duration-150"
                             >
                                 {/* Header row */}
                                 <div className="flex items-start justify-between gap-2">
@@ -136,13 +137,11 @@ export function ClientList({ onEdit }) {
                                             {client.customerCode || `CUST-${client.id}`}
                                         </div>
                                     </div>
-                                    <Badge variant={client.status === "ACTIVE" ? "default" : "destructive"} className={client.status === "ACTIVE" ? "bg-green-600 hover:bg-green-700" : ""}>
-                                        {client.status}
-                                    </Badge>
+                                    <StatusBadge status={client.status} />
                                 </div>
 
                                 {/* Contact & details block */}
-                                <div className="space-y-1.5 text-xs text-slate-600 dark:text-slate-400">
+                                <div className="space-y-1.5 text-xs text-muted-foreground">
                                     {client.email && (
                                         <div className="truncate">
                                             <span className="text-muted-foreground">Email:</span> {client.email}
@@ -155,7 +154,7 @@ export function ClientList({ onEdit }) {
                                     )}
                                     <div className="flex items-center gap-4 flex-wrap pt-1">
                                         <div>
-                                            <span className="text-muted-foreground">Primary Contact:</span> <span className="font-medium text-slate-800 dark:text-slate-200">{client.contacts?.length > 0 ? client.contacts[0].name : "None"}</span>
+                                            <span className="text-muted-foreground">Primary Contact:</span> <span className="font-medium text-foreground">{client.contacts?.length > 0 ? client.contacts[0].name : "None"}</span>
                                         </div>
                                         <div>
                                             <span className="text-muted-foreground">Projects:</span> <Badge variant="secondary" className="h-5 px-1.5 text-[11px]">{client._count?.projects ?? 0}</Badge>
@@ -164,7 +163,7 @@ export function ClientList({ onEdit }) {
                                 </div>
 
                                 {/* Actions row */}
-                                <div className="flex items-center justify-end gap-1 pt-1 border-t border-slate-100 dark:border-slate-800">
+                                <div className="flex items-center justify-end gap-1 pt-1 border-t border-border">
                                     {canView && (
                                         <Button variant="ghost" size="sm" asChild className="h-8 text-xs px-2.5">
                                             <Link href={`/customers/${client.id}`}>
@@ -193,10 +192,10 @@ export function ClientList({ onEdit }) {
                     </div>
 
                     {/* ── Desktop table (≥ md) ── */}
-                    <div className="hidden md:block rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden">
+                    <div className="hidden md:block rounded-2xl border border-border overflow-hidden">
                         <Table>
-                            <TableHeader className="bg-slate-50/50 dark:bg-slate-900/50 hover:bg-slate-50/70 dark:hover:bg-slate-900/70">
-                                <TableRow className="hover:bg-transparent border-slate-200/60 dark:border-slate-800/60">
+                            <TableHeader className="bg-muted/40 hover:bg-muted/60">
+                                <TableRow className="hover:bg-transparent border-border">
                                     <TableHead className="h-10">Customer Code</TableHead>
                                     <TableHead className="h-10">Company Name</TableHead>
                                     <TableHead className="h-10">Email</TableHead>
@@ -216,7 +215,7 @@ export function ClientList({ onEdit }) {
                                         <TableCell colSpan={8} className="h-24 text-center">
                                             No customers found.
                                         </TableCell>
-                                    </TableRow>) : (clients.map((client) => (<TableRow key={client.id} className="group hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60 transition-colors">
+                                    </TableRow>) : (clients.map((client) => (<TableRow key={client.id} className="group hover:bg-muted/40 border-border transition-colors">
                                             <TableCell className="font-medium text-xs text-muted-foreground">{client.customerCode}</TableCell>
                                             <TableCell className="font-medium">
                                                 <span title={client.companyName}>
@@ -233,9 +232,7 @@ export function ClientList({ onEdit }) {
                                                 <Badge variant="secondary">{client._count.projects}</Badge>
                                             </TableCell>
                                             <TableCell>
-                                                <Badge variant={client.status === "ACTIVE" ? "default" : "destructive"} className={client.status === "ACTIVE" ? "bg-green-600 hover:bg-green-700" : ""}>
-                                                    {client.status}
-                                                </Badge>
+                                                <StatusBadge status={client.status} />
                                             </TableCell>
                                             <TableCell className="text-right">
                                                 <div className="flex justify-end gap-2">

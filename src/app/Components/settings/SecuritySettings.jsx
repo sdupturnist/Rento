@@ -76,7 +76,7 @@ export function SecuritySettings({ onDirtyStateChange }) {
     const isDirty = JSON.stringify(settings) !== JSON.stringify(originalSettings);
 
     return (
-        <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
+        <Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
             <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                     <Shield className="h-5 w-5" />

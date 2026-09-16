@@ -163,10 +163,10 @@ function SettingsContent() {
 
             {/* Mobile / Tablet Collapsible Menu Card */}
             <div className="lg:hidden w-full">
-                <div className="bg-white/70 dark:bg-slate-900/70 backdrop-blur-md border border-slate-200/60 dark:border-slate-800/60 rounded-2xl p-4 shadow-sm">
+                <div className="bg-card border border-border rounded-xl p-4 shadow-xs">
                     <button
                         onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-                        className="w-full flex items-center justify-between text-left font-semibold text-slate-800 dark:text-slate-200 transition-all focus:outline-none"
+                        className="w-full flex items-center justify-between text-left font-semibold text-foreground transition-all focus:outline-none"
                     >
                         <div className="flex flex-col">
                             <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground/60">
@@ -182,7 +182,7 @@ function SettingsContent() {
                     </button>
 
                     {isMobileMenuOpen && (
-                        <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800/80 space-y-4 max-h-[60vh] overflow-y-auto">
+                        <div className="mt-4 pt-4 border-t border-border/80 space-y-4 max-h-[60vh] overflow-y-auto">
                             {allGroups.map((group) => (
                                 <div key={group.label} className="space-y-1.5">
                                     <p className="px-2 text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground/50">
@@ -197,8 +197,8 @@ function SettingsContent() {
                                                 }}
                                                 className={`relative text-left pl-5 pr-3 py-2.5 rounded-xl text-xs font-semibold transition-all truncate border ${
                                                     activeTab === item.value
-                                                        ? "bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border-slate-200 dark:border-slate-700 shadow-sm"
-                                                        : "text-muted-foreground hover:bg-slate-50 dark:hover:bg-slate-800/50 hover:text-slate-900 dark:hover:text-slate-100 border-transparent"
+                                                        ? "bg-muted text-foreground border-input shadow-sm"
+                                                        : "text-muted-foreground hover:bg-muted/50 hover:text-slate-900 dark:hover:text-slate-100 border-transparent"
                                                 }`}
                                             >
                                                 {activeTab === item.value && (
@@ -218,7 +218,7 @@ function SettingsContent() {
             <div className="flex flex-col lg:flex-row gap-6 items-start">
                 {/* Sidebar nav (Visible only on Desktop screens) */}
                 <aside className="hidden lg:block w-64 shrink-0 sticky top-6 max-h-[calc(100vh-8rem)] overflow-y-auto">
-                    <nav className="bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm border border-slate-200/60 dark:border-slate-800/60 rounded-2xl p-3 space-y-4 shadow-sm">
+                    <nav className="bg-card border border-border rounded-xl p-3 space-y-4 shadow-xs">
                         {allGroups.map((group) => (
                             <div key={group.label}>
                                 <p className="px-3 mb-1.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground/50">
@@ -231,8 +231,8 @@ function SettingsContent() {
                                             onClick={() => handleNavClick(item.value)}
                                             className={`relative w-full text-left pl-4 pr-3 py-2 rounded-xl text-sm font-medium transition-all ${
                                                 activeTab === item.value
-                                                    ? "bg-slate-100/80 dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 font-semibold shadow-sm"
-                                                    : "text-muted-foreground hover:bg-slate-50/50 dark:hover:bg-slate-800/30 hover:text-slate-900 dark:hover:text-slate-100"
+                                                    ? "bg-slate-100/80 dark:bg-slate-800/80 text-foreground font-semibold shadow-sm"
+                                                    : "text-muted-foreground hover:bg-muted/40 hover:text-slate-900 dark:hover:text-slate-100"
                                             }`}
                                         >
                                             {activeTab === item.value && (
@@ -302,7 +302,7 @@ function SettingsContent() {
                                         </TabsList>
 
                                         <TabsContent value="types" className="mt-0 space-y-4">
-                                            <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
+                                            <Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
                                                 <CardHeader>
                                                     <CardTitle>Vehicle Types</CardTitle>
                                                     <CardDescription>Define the types of vehicles available (e.g., Sedan, SUV, Excavator).</CardDescription>
@@ -312,7 +312,7 @@ function SettingsContent() {
                                         </TabsContent>
 
                                         <TabsContent value="brands" className="mt-0 space-y-4">
-                                            <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
+                                            <Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
                                                 <CardHeader>
                                                     <CardTitle>Vehicle Brands</CardTitle>
                                                     <CardDescription>Manage vehicle manufacturers.</CardDescription>
@@ -322,7 +322,7 @@ function SettingsContent() {
                                         </TabsContent>
 
                                         <TabsContent value="models" className="mt-0 space-y-4">
-                                            <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
+                                            <Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
                                                 <CardHeader>
                                                     <CardTitle>Vehicle Models</CardTitle>
                                                     <CardDescription>Manage vehicle models.</CardDescription>
@@ -332,7 +332,7 @@ function SettingsContent() {
                                         </TabsContent>
 
                                         <TabsContent value="registration" className="mt-0 space-y-4">
-                                            <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
+                                            <Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
                                                 <CardHeader>
                                                     <CardTitle>Registration Authorities</CardTitle>
                                                     <CardDescription>Manage vehicle registration authorities.</CardDescription>
@@ -342,7 +342,7 @@ function SettingsContent() {
                                         </TabsContent>
 
                                         <TabsContent value="documents" className="mt-0 space-y-4">
-                                            <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
+                                            <Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
                                                 <CardHeader>
                                                     <CardTitle>Document Types</CardTitle>
                                                     <CardDescription>Define required document categories for vehicles.</CardDescription>
@@ -358,7 +358,7 @@ function SettingsContent() {
                                 </TabsContent>
 
                                 <TabsContent value="maintenance" className="mt-4">
-                                    <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
+                                    <Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
                                         <CardHeader>
                                             <CardTitle>Maintenance Types</CardTitle>
                                             <CardDescription>Define the types of maintenance activities (e.g., Service, Repair, Inspection).</CardDescription>
@@ -368,7 +368,7 @@ function SettingsContent() {
                                 </TabsContent>
 
                                 <TabsContent value="expense" className="mt-4">
-                                    <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
+                                    <Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
                                         <CardHeader>
                                             <CardTitle>Expense Types</CardTitle>
                                             <CardDescription>Define the types of operational expenses (e.g., Fuel, Tolls, Misc).</CardDescription>

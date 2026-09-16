@@ -83,7 +83,7 @@ export function QuoteList() {
 
     if (permsLoading) {
         return (
-            <Card className="border-slate-200/60 dark:border-slate-800/60">
+            <Card className="border-border">
                 <CardHeader><CardTitle>Loading permissions...</CardTitle></CardHeader>
             </Card>
         );
@@ -91,7 +91,7 @@ export function QuoteList() {
     if (!canView)
         return <div className="p-6 text-center text-muted-foreground">You do not have permission to view quotes.</div>;
 
-    return (<Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
+    return (<Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
             <CardHeader className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 pb-4">
                 <div className="space-y-1">
                     <CardTitle>Quotes</CardTitle>
@@ -102,7 +102,7 @@ export function QuoteList() {
                 <div className="flex gap-2">
                     <div className="relative w-full sm:w-auto">
                         <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground"/>
-                        <Input placeholder="Search quotes..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="pl-9 w-full sm:w-[250px] bg-white/50 dark:bg-slate-900/50 border-slate-200/50 dark:border-slate-800/50 focus:bg-white dark:focus:bg-slate-900 rounded-xl transition-all"/>
+                        <Input placeholder="Search quotes..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="pl-9 w-full sm:w-[250px] rounded-lg"/>
                     </div>
                 </div>
             </CardHeader>
@@ -112,15 +112,15 @@ export function QuoteList() {
                     {loading ? (
                         <div className="py-12 text-center text-muted-foreground text-sm">Loading...</div>
                     ) : quotes.length === 0 ? (
-                        <div className="py-12 text-center text-muted-foreground text-sm bg-white/50 dark:bg-slate-900/50 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
+                        <div className="py-12 text-center text-muted-foreground text-sm bg-muted/30 rounded-xl border border-dashed border-border">
                             No quotes found.
                         </div>
                     ) : (
                         quotes.map((quote) => (
-                            <div key={quote.id} className="rounded-xl border border-slate-200/60 dark:border-slate-800/60 bg-white/70 dark:bg-slate-900/70 p-4 space-y-3 hover:shadow-sm transition-shadow">
+                            <div key={quote.id} className="rounded-lg border border-border bg-card p-4 space-y-3 hover:shadow-xs transition-shadow duration-150">
                                 <div className="flex items-start justify-between gap-2">
                                     <div className="min-w-0">
-                                        <div className="font-semibold text-slate-900 dark:text-slate-100 text-sm truncate">
+                                        <div className="font-semibold text-foreground text-sm truncate">
                                             {quote.customer?.companyName || <span className="italic text-muted-foreground">-</span>}
                                         </div>
                                         <div className="text-xs text-muted-foreground mt-0.5 font-mono">
@@ -129,25 +129,25 @@ export function QuoteList() {
                                     </div>
                                     <QuoteStatusBadge status={quote.effectiveStatus} />
                                 </div>
-                                <div className="space-y-1.5 text-xs text-slate-650 dark:text-slate-400">
+                                <div className="space-y-1.5 text-xs text-slate-650 dark:text-muted-foreground">
                                     {quote.project?.name && (
-                                        <div><span className="text-muted-foreground">Project:</span> <span className="font-medium text-slate-800 dark:text-slate-200">{quote.project.name}</span></div>
+                                        <div><span className="text-muted-foreground">Project:</span> <span className="font-medium text-foreground">{quote.project.name}</span></div>
                                     )}
                                     <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1">
-                                        <div><span className="text-muted-foreground">Date:</span> <span className="font-medium text-slate-800 dark:text-slate-200">{format(new Date(quote.date), "MMM d, yyyy")}</span></div>
+                                        <div><span className="text-muted-foreground">Date:</span> <span className="font-medium text-foreground">{format(new Date(quote.date), "MMM d, yyyy")}</span></div>
                                         {quote.validUntil && (
-                                            <div><span className="text-muted-foreground">Valid Until:</span> <span className="font-medium text-slate-800 dark:text-slate-200">{format(new Date(quote.validUntil), "MMM d, yyyy")}</span></div>
+                                            <div><span className="text-muted-foreground">Valid Until:</span> <span className="font-medium text-foreground">{format(new Date(quote.validUntil), "MMM d, yyyy")}</span></div>
                                         )}
                                     </div>
-                                    <div className="flex items-center justify-between p-2 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800/50">
+                                    <div className="flex items-center justify-between p-2 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-border/50">
                                         <span className="text-xs text-muted-foreground">Total:</span>
-                                        <span className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-0.5">
+                                        <span className="text-sm font-bold text-foreground flex items-center gap-0.5">
                                             <CurrencySymbol symbol={currencySymbol} />
                                             {new Intl.NumberFormat('en-AE', { minimumFractionDigits: 2 }).format(quote.grandTotal)}
                                         </span>
                                     </div>
                                 </div>
-                                <div className="flex items-center justify-end gap-1.5 pt-1.5 border-t border-slate-100 dark:border-slate-800/80">
+                                <div className="flex items-center justify-end gap-1.5 pt-1.5 border-t border-border/80">
                                     {canView && (
                                         <Button variant="ghost" size="sm" asChild className="h-8 text-xs px-2">
                                             <Link href={`/quotes/${quote.id}`}><Eye className="h-3.5 w-3.5 mr-1" /> View</Link>
@@ -170,10 +170,10 @@ export function QuoteList() {
                 </div>
 
                 {/* Desktop view */}
-                <div className="hidden md:block rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden">
+                <div className="hidden md:block rounded-2xl border border-border overflow-hidden">
                     <Table>
-                        <TableHeader className="bg-slate-50/50 dark:bg-slate-900/50 hover:bg-slate-50/70 dark:hover:bg-slate-900/70">
-                            <TableRow className="hover:bg-transparent border-slate-200/60 dark:border-slate-800/60">
+                        <TableHeader className="bg-muted/40 hover:bg-muted/60">
+                            <TableRow className="hover:bg-transparent border-border">
                                 <TableHead className="h-10">Quote #</TableHead>
                                 <TableHead className="h-10">Date</TableHead>
                                 <TableHead className="h-10">Customer</TableHead>
@@ -190,7 +190,7 @@ export function QuoteList() {
                             ) : quotes.length === 0 ? (
                                 <TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">No quotes found.</TableCell></TableRow>
                             ) : (quotes.map((quote) => (
-                                <TableRow key={quote.id} className="group hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60 transition-colors">
+                                <TableRow key={quote.id} className="group hover:bg-muted/40 border-border transition-colors">
                                     <TableCell className="font-medium">
                                         <div className="flex items-center gap-1.5">
                                             {quote.quoteNumber}{quote.revision > 1 ? ` (Rev ${quote.revision})` : ""}

@@ -109,12 +109,12 @@ export default function OperatorUtilizationReportPage() {
                 </div>
             </ReportFilterPanel>
 
-            <Card className="border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm shadow-sm rounded-2xl overflow-hidden">
+            <Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
                 <CardContent className="p-0">
-                    <div className="rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden">
+                    <div className="rounded-2xl border border-border overflow-hidden">
                         <Table>
-                            <TableHeader className="bg-slate-50/50 dark:bg-slate-900/50">
-                                <TableRow className="hover:bg-transparent border-slate-200/60 dark:border-slate-800/60">
+                            <TableHeader className="bg-muted/40">
+                                <TableRow className="hover:bg-transparent border-border">
                                     <TableHead className="h-10">Operator Name</TableHead>
                                     <TableHead className="h-10 text-center">Assigned Days</TableHead>
                                     <TableHead className="h-10 text-center">Worked Hours</TableHead>
@@ -126,7 +126,7 @@ export default function OperatorUtilizationReportPage() {
                                         <TableCell colSpan={4} className="h-24 text-center">Loading...</TableCell>
                                     </TableRow>) : operators.length === 0 ? (<TableRow>
                                         <TableCell colSpan={4} className="h-24 text-center">No operators found.</TableCell>
-                                    </TableRow>) : (operators.map((operator, idx) => (<TableRow key={idx} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/60">
+                                    </TableRow>) : (operators.map((operator, idx) => (<TableRow key={idx} className="hover:bg-muted/40 border-border">
                                             <TableCell className="font-medium">{operator.operatorName}</TableCell>
                                             <TableCell className="text-center">{operator.assignedDays}</TableCell>
                                             <TableCell className="text-center">{operator.workedHours.toFixed(2)}</TableCell>
