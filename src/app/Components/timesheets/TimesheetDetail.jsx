@@ -496,7 +496,7 @@ export function TimesheetDetail({ timesheet }) {
                         {timesheet.status === "INVOICED" ? (
                             <StatusBadge status="INVOICED" />
                         ) : timesheet.approvedAt ? (
-                            <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200">
+                            <Badge variant="outline" className="bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 border-emerald-200 dark:border-emerald-500/30">
                                 <CheckCircle className="mr-1 h-3 w-3" />
                                 Approved {format(new Date(timesheet.approvedAt), "MMM d")}
                             </Badge>
@@ -515,7 +515,7 @@ export function TimesheetDetail({ timesheet }) {
                                 Remove Approval
                             </Button>
                         ) : (
-                            <Button variant="outline" className="bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-emerald-200" onClick={() => setShowApprovalDialog(true)}>
+                            <Button variant="outline" className="bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 hover:bg-emerald-100 dark:hover:bg-emerald-500/15 border-emerald-200 dark:border-emerald-500/30" onClick={() => setShowApprovalDialog(true)}>
                                 <CheckCircle className="mr-2 h-4 w-4" />
                                 Mark Approved
                             </Button>

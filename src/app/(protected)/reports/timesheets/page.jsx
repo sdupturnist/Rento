@@ -235,7 +235,7 @@ export default function TimesheetsReportPage() {
                                                 {ts.reportStatus === "INVOICED" ? (
                                                     <Badge variant="default" className="bg-green-600">Invoiced</Badge>
                                                 ) : ts.reportStatus === "APPROVED" ? (
-                                                    <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 font-medium">Approved</Badge>
+                                                    <Badge variant="outline" className="bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 border-emerald-200 dark:border-emerald-500/30 font-medium">Approved</Badge>
                                                 ) : ts.reportStatus === "EXPORTED" ? (
                                                     <Badge variant="default" className="bg-blue-600">Exported</Badge>
                                                 ) : (
