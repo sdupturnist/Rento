@@ -99,7 +99,7 @@ export function ExpiryOverview() {
                         >
                             <div className="flex items-start justify-between mb-2">
                                 <div className={cn("h-8 w-8 rounded-xl flex items-center justify-center", colorClass)}><Icon className="h-4 w-4" /></div>
-                                {group.urgentCount > 0 && <span className="text-xs font-bold text-red-600 bg-red-100 px-1.5 py-0.5 rounded-md">{group.urgentCount} action{group.urgentCount !== 1 ? 's' : ''} needed</span>}
+                                {group.urgentCount > 0 && <span className="text-xs font-bold text-red-600 bg-red-100 dark:bg-red-500/15 px-1.5 py-0.5 rounded-md">{group.urgentCount} action{group.urgentCount !== 1 ? 's' : ''} needed</span>}
                             </div>
                             <p className="text-xl font-bold text-foreground">{group.count}</p>
                             <p className="text-xs text-muted-foreground mt-0.5 leading-tight">{meta.label || group.label}</p>

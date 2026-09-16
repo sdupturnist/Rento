@@ -94,10 +94,10 @@ export function QuoteActions({ quote, companySettings, branding, showOperator, g
 
         {canMarkStatus && (
             <PermissionGate module="Quotes" action="Edit">
-                <Button variant="outline" onClick={() => handleStatusChange("ACCEPTED")} disabled={updatingStatus} className="gap-2 text-green-700 border-green-300 hover:bg-green-50">
+                <Button variant="outline" onClick={() => handleStatusChange("ACCEPTED")} disabled={updatingStatus} className="gap-2 text-green-700 border-green-300 dark:border-green-500/30 hover:bg-green-50 dark:hover:bg-green-500/15">
                     <CheckCircle2 className="h-4 w-4" /> Accept
                 </Button>
-                <Button variant="outline" onClick={() => handleStatusChange("REJECTED")} disabled={updatingStatus} className="gap-2 text-red-600 border-red-300 hover:bg-red-50">
+                <Button variant="outline" onClick={() => handleStatusChange("REJECTED")} disabled={updatingStatus} className="gap-2 text-red-600 border-red-300 dark:border-red-500/30 hover:bg-red-50 dark:hover:bg-red-500/15">
                     <XCircle className="h-4 w-4" /> Reject
                 </Button>
             </PermissionGate>

@@ -182,7 +182,7 @@ export function MaintenanceTypesManager() {
                                             <Button variant="ghost" size="icon" onClick={() => openEdit(type)}>
                                                 <Edit2 className="h-4 w-4"/>
                                             </Button>
-                                            <Button variant="ghost" size="icon" onClick={() => setDeleteId(type.id)} className="text-red-500 hover:text-red-700 hover:bg-red-50">
+                                            <Button variant="ghost" size="icon" onClick={() => setDeleteId(type.id)} className="text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-500/15">
                                                 <Trash2 className="h-4 w-4"/>
                                             </Button>
                                         </div>

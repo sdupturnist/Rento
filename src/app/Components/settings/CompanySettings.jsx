@@ -154,7 +154,7 @@ export function CompanySettings({ onDirtyStateChange }) {
                             id="enableVat"
                             {...register("enableVat")}
                             checked={watchVatEnabled}
-                            className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary cursor-pointer"
+                            className="h-4 w-4 rounded border-gray-300 dark:border-gray-500/30 text-primary focus:ring-primary cursor-pointer"
                         />
                         <Label htmlFor="enableVat" className="font-normal cursor-pointer">
                             Enable VAT / Tax Calculation

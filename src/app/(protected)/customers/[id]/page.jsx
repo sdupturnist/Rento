@@ -139,7 +139,7 @@ export default async function CustomerPage(props) {
                                                 <TableCell>{contact.email || "-"}</TableCell>
                                                 <TableCell>{contact.phone ? `${contact.phoneCountryCode ? (contact.phoneCountryCode.startsWith('+') ? '' : '+') + contact.phoneCountryCode + ' ' : ''}${contact.phone}` : "-"}</TableCell>
                                                 <TableCell>
-                                                    {contact.isPrimary && (<Badge variant="outline" className="border-green-500 text-green-600 bg-green-50">
+                                                    {contact.isPrimary && (<Badge variant="outline" className="border-green-500 dark:border-green-500/40 text-green-600 bg-green-50 dark:bg-green-500/10">
                                                             Primary
                                                         </Badge>)}
                                                 </TableCell>

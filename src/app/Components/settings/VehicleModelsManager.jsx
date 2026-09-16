@@ -221,7 +221,7 @@ export function VehicleModelsManager() {
                                             <Button variant="ghost" size="icon" onClick={() => openEdit(model)}>
                                                 <Edit2 className="h-4 w-4"/>
                                             </Button>
-                                            <Button variant="ghost" size="icon" className="text-red-500 hover:text-red-700 hover:bg-red-50" onClick={() => setDeleteId(model.id)}>
+                                            <Button variant="ghost" size="icon" className="text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-500/15" onClick={() => setDeleteId(model.id)}>
                                                 <Trash2 className="h-4 w-4"/>
                                             </Button>
                                         </div>

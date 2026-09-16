@@ -138,7 +138,7 @@ export default function VehicleUtilizationReportPage() {
                                             <TableCell className="text-center">{vehicle.workedHours.toFixed(2)}</TableCell>
                                             <TableCell className="text-center font-medium">{vehicle.utilizationPercent}%</TableCell>
                                             <TableCell className="text-center">
-                                                <span className={`px-2 py-1 rounded-md text-xs ${vehicle.status === "ACTIVE" ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-700"}`}>
+                                                <span className={`px-2 py-1 rounded-md text-xs ${vehicle.status === "ACTIVE" ? "bg-green-100 dark:bg-green-500/15 text-green-700" : "bg-gray-100 dark:bg-gray-500/15 text-gray-700"}`}>
                                                     {vehicle.status}
                                                 </span>
                                             </TableCell>

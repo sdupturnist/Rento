@@ -1,6 +1,7 @@
 import "./globals.css";
 import { Toaster } from "@/app/Components/ui/sonner";
 import { unstable_noStore as noStore } from "next/cache";
+import { cookies } from "next/headers";
 import { getAppBranding } from "@/app/lib/branding-resolver";
 import { SettingsProvider } from "@/app/Components/providers/SettingsProvider";
 import { Inter } from "next/font/google";
@@ -30,6 +31,7 @@ import StoreInitializer from "@/app/Components/providers/StoreInitializer";
 
 export default async function RootLayout({ children }) {
     let primaryColor = null;
+    const theme = (await cookies()).get("theme")?.value === "dark" ? "dark" : "light";
 
     try {
         const branding = await getAppBranding();
@@ -43,7 +45,7 @@ export default async function RootLayout({ children }) {
     }
 
     return (
-        <html lang="en" className="light" suppressHydrationWarning>
+        <html lang="en" className={theme} suppressHydrationWarning>
             <head />
             <body className={inter.className} suppressHydrationWarning>
                 {primaryColor && (

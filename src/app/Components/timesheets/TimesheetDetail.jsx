@@ -511,7 +511,7 @@ export function TimesheetDetail({ timesheet }) {
                 {timesheet.status !== "INVOICED" && (
                     <PermissionGate module="Timesheet" action="Approve">
                         {timesheet.approvedAt ? (
-                            <Button variant="outline" className="text-amber-600 hover:text-amber-700 hover:bg-amber-50 border-amber-200" onClick={handleRemoveApproval} disabled={approving}>
+                            <Button variant="outline" className="text-amber-600 hover:text-amber-700 hover:bg-amber-50 dark:hover:bg-amber-500/15 border-amber-200 dark:border-amber-500/30" onClick={handleRemoveApproval} disabled={approving}>
                                 Remove Approval
                             </Button>
                         ) : (

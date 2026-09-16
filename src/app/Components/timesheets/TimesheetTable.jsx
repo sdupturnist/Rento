@@ -177,7 +177,7 @@ export function TimesheetTable({ data, total, page, pageSize, filterParams = {} 
                                     </Link>
                                 </Button>
                                 {canDelete && item.status !== "INVOICED" && (
-                                    <Button variant="ghost" size="icon" className="h-8 w-8 text-red-600 hover:text-red-700 hover:bg-red-50" title="Delete" onClick={() => setDeleteId(item.id)}>
+                                    <Button variant="ghost" size="icon" className="h-8 w-8 text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-500/15" title="Delete" onClick={() => setDeleteId(item.id)}>
                                         <Trash2 className="h-4 w-4" />
                                     </Button>
                                 )}
@@ -258,7 +258,7 @@ export function TimesheetTable({ data, total, page, pageSize, filterParams = {} 
                                     <Eye className="h-4 w-4" />
                                 </Button>
                                 {canDelete && item.status !== "INVOICED" && (
-                                    <Button variant="ghost" size="icon" className="h-8 w-8 text-red-600 hover:text-red-700 hover:bg-red-50" title="Delete" onClick={() => setDeleteId(item.id)}>
+                                    <Button variant="ghost" size="icon" className="h-8 w-8 text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-500/15" title="Delete" onClick={() => setDeleteId(item.id)}>
                                         <Trash2 className="h-4 w-4" />
                                     </Button>
                                 )}

@@ -131,7 +131,7 @@ export function RoleForm({ initialData }) {
                     {loadingPermissions ? (<div className="flex justify-center p-8">Loading permissions...</div>) : (
                         <div className="space-y-6">
                             {isSystemRole ? (
-                                <div className="bg-blue-50 text-blue-800 p-4 rounded-md mb-4 text-sm">
+                                <div className="bg-blue-50 dark:bg-blue-500/10 text-blue-800 p-4 rounded-md mb-4 text-sm">
                                     This is a system role. Permissions cannot be modified.
                                 </div> ) : null}
 

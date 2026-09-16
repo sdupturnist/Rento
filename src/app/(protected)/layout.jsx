@@ -6,6 +6,7 @@ import { NavigationLoadingProvider } from "@/app/Components/layout/NavigationLoa
 import { PageLoadingOverlay } from "@/app/Components/layout/PageLoadingOverlay";
 import { UserNav } from "@/app/Components/layout/UserNav";
 import { ExpiryNotificationBell } from "@/app/Components/layout/ExpiryNotificationBell";
+import { ThemeToggle } from "@/app/Components/layout/ThemeToggle";
 import { Sheet, SheetContent, SheetTrigger } from "@/app/Components/ui/sheet";
 import { Button } from "@/app/Components/ui/button";
 import { Menu, HelpCircle } from "lucide-react";
@@ -63,6 +64,7 @@ export default async function DashboardLayout({ children, }) {
                         <BrandingChip compact branding={brandingData} href="/" />
                     </div>
                     <div className="flex items-center gap-3 ml-auto">
+                        <ThemeToggle />
                         <ExpiryNotificationBell />
                         <Link href="/knowledge-base" title="Knowledge Base (User Manual)">
                             <Button variant="ghost" size="icon" className="h-9 w-9 rounded-full">

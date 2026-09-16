@@ -285,7 +285,7 @@ export default function DailyTimeLogsReportPage() {
                                             <TableCell className="text-center">
                                                 <div className="flex justify-center gap-1">
                                                     {log.isWeekend && (<Badge variant="secondary" className="text-[10px] px-1 h-5">W</Badge>)}
-                                                    {log.isHoliday && (<Badge variant="secondary" className="text-[10px] px-1 h-5 bg-blue-100 text-blue-700 hover:bg-blue-100">H</Badge>)}
+                                                    {log.isHoliday && (<Badge variant="secondary" className="text-[10px] px-1 h-5 bg-blue-100 dark:bg-blue-500/15 text-blue-700 hover:bg-blue-100 dark:hover:bg-blue-500/15">H</Badge>)}
                                                 </div>
                                             </TableCell>
                                             <TableCell className="text-center">

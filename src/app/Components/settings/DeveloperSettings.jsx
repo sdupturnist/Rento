@@ -277,7 +277,7 @@ export default function DeveloperSettingsPage() {
                                                     {key.lastUsed ? new Date(key.lastUsed).toLocaleDateString() : "Never"}
                                                 </TableCell>
                                                 <TableCell>
-                                                    <Badge variant={key.isActive ? "success" : "secondary"} className={key.isActive ? "bg-green-100 text-green-700 hover:bg-green-100 dark:bg-green-900/30 dark:text-green-400" : ""}>
+                                                    <Badge variant={key.isActive ? "success" : "secondary"} className={key.isActive ? "bg-green-100 text-green-700 hover:bg-green-100 dark:hover:bg-green-500/15 dark:bg-green-900/30 dark:text-green-400" : ""}>
                                                         {key.isLegacyUnscoped ? "Needs Scope Review" : (key.isActive ? "Active" : "Inactive")}
                                                     </Badge>
                                                 </TableCell>

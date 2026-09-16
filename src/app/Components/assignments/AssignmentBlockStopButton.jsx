@@ -27,7 +27,7 @@ export function AssignmentBlockStopButton({ assignmentId, blockId, isStopped, as
 
     if (isStopped && assignmentStatus === "COMPLETED") {
         return (
-            <Button variant="outline" size="sm" disabled className="text-red-500 border-red-200 bg-red-50">
+            <Button variant="outline" size="sm" disabled className="text-red-500 border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10">
                 <Ban className="mr-2 h-4 w-4" /> Stopped
             </Button>
         );
@@ -48,7 +48,7 @@ export function AssignmentBlockStopButton({ assignmentId, blockId, isStopped, as
 
     if (isCompleted) {
         return (
-            <Button variant="outline" size="sm" disabled className="text-blue-600 border-blue-200 bg-blue-50">
+            <Button variant="outline" size="sm" disabled className="text-blue-600 border-blue-200 dark:border-blue-500/30 bg-blue-50 dark:bg-blue-500/10">
                 <CheckCircle className="mr-2 h-4 w-4" /> Completed
             </Button>
         );

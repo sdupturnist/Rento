@@ -297,7 +297,7 @@ export function MaintenanceList() {
                                             size="sm"
                                             onClick={() => handleComplete(record.id)}
                                             disabled={updatingId === record.id}
-                                            className="h-8 text-xs px-2 text-green-600 hover:text-green-700 hover:bg-green-50 shrink-0"
+                                            className="h-8 text-xs px-2 text-green-600 hover:text-green-700 hover:bg-green-50 dark:hover:bg-green-500/15 shrink-0"
                                         >
                                             {updatingId === record.id ? (
                                                 <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />

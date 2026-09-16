@@ -454,7 +454,7 @@ export function OperatorForm({ initialData }) {
                                             </p>
                                         )}
                                     </div>
-                                    <Button type="button" variant="ghost" size="icon" onClick={() => remove(index)} className="hover:bg-red-100 hover:text-red-600 h-9 w-9 shrink-0 mt-5">
+                                    <Button type="button" variant="ghost" size="icon" onClick={() => remove(index)} className="hover:bg-red-100 dark:hover:bg-red-500/15 hover:text-red-600 h-9 w-9 shrink-0 mt-5">
                                         <Trash2 className="h-4 w-4"/>
                                     </Button>
                                 </div>

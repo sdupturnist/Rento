@@ -541,7 +541,7 @@ export function VehicleForm({ initialData }) {
                             </FormItem>)}/>
 
                         {/* Derived Status Display */}
-                        {initialData?.registrationExpiry && new Date(initialData.registrationExpiry) < new Date() && (<div className="flex items-center space-x-2 text-red-600 bg-red-50 p-2 rounded-md border border-red-100">
+                        {initialData?.registrationExpiry && new Date(initialData.registrationExpiry) < new Date() && (<div className="flex items-center space-x-2 text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-500/10 p-2 rounded-md border border-red-100 dark:border-red-500/30">
                                 <AlertTriangle className="h-4 w-4"/>
                                 <span className="text-sm font-medium">Registration Expired</span>
                             </div>)}
@@ -549,7 +549,7 @@ export function VehicleForm({ initialData }) {
                 </FormCard>
 
                 {/* Third Party Section (Conditional) */}
-                {ownership === "THIRD_PARTY" && (<FormCard title="Third Party Details" description="Owner and contract info." icon={FileText} className="border-orange-200 bg-orange-50/30">
+                {ownership === "THIRD_PARTY" && (<FormCard title="Third Party Details" description="Owner and contract info." icon={FileText} className="border-orange-200 dark:border-orange-500/30 bg-orange-50/30 dark:bg-orange-500/10">
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                             <FormField control={form.control} name="thirdPartyOwnerName" render={({ field }) => (<FormItem><FormLabel>Owner Name</FormLabel><FormControl><Input {...field} value={field.value ?? ""}/></FormControl><FormMessage /></FormItem>)}/>
                             <FormField control={form.control} name="thirdPartyOwnerCompany" render={({ field }) => (<FormItem><FormLabel>Owner Company</FormLabel><FormControl><Input {...field} value={field.value ?? ""}/></FormControl><FormMessage /></FormItem>)}/>
@@ -705,7 +705,7 @@ export function VehicleForm({ initialData }) {
                                             </p>
                                         )}
                                     </div>
-                                    <Button type="button" variant="ghost" size="icon" onClick={() => remove(index)} className="hover:bg-red-100 hover:text-red-600 h-9 w-9 shrink-0 mt-5">
+                                    <Button type="button" variant="ghost" size="icon" onClick={() => remove(index)} className="hover:bg-red-100 dark:hover:bg-red-500/15 hover:text-red-600 h-9 w-9 shrink-0 mt-5">
                                         <Trash2 className="h-4 w-4" />
                                     </Button>
                                 </div>

@@ -220,7 +220,7 @@ export function ExpenseList() {
                                             size="sm"
                                             onClick={() => confirmExpense(record.id)}
                                             disabled={updatingId === record.id}
-                                            className="h-8 text-xs px-2 text-green-600 hover:text-green-700 hover:bg-green-50 shrink-0"
+                                            className="h-8 text-xs px-2 text-green-600 hover:text-green-700 hover:bg-green-50 dark:hover:bg-green-500/15 shrink-0"
                                         >
                                             {updatingId === record.id ? (
                                                 <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
@@ -308,7 +308,7 @@ export function ExpenseList() {
                                                         title="Confirm Expense"
                                                         onClick={() => confirmExpense(record.id)}
                                                         disabled={updatingId === record.id}
-                                                        className="text-green-600 hover:text-green-700 hover:bg-green-50"
+                                                        className="text-green-600 hover:text-green-700 hover:bg-green-50 dark:hover:bg-green-500/15"
                                                     >
                                                         {updatingId === record.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle className="h-4 w-4" />}
                                                     </Button>

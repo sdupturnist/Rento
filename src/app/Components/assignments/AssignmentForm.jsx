@@ -1723,7 +1723,7 @@ function WeekendsField({ blockIndex, form, settings }) {
 
 function ConflictWarning({ conflict }) {
     return (
-        <div className="bg-red-50 border border-red-200 rounded p-3">
+        <div className="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 rounded p-3">
             <div className="flex items-start gap-2">
                 <AlertTriangle className="h-4 w-4 text-red-600 mt-0.5" />
                 <div className="text-sm text-red-800">
@@ -1738,7 +1738,7 @@ function ConflictWarning({ conflict }) {
 
 function TimeLogsWarning() {
     return (
-        <div className="bg-amber-50 border border-amber-200 rounded p-3 mb-2">
+        <div className="bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 rounded p-3 mb-2">
             <div className="flex items-start gap-2">
                 <AlertTriangle className="h-4 w-4 text-amber-600 mt-0.5" />
                 <p className="text-sm text-amber-800">Daily logs exist for this block. Use <strong>Replace Vehicle</strong> or <strong>Change Operator</strong> on the Assignment View page to change resources.</p>
@@ -1819,7 +1819,7 @@ function AttachmentRow({ index, fieldId, form, fieldPrefix, onRemove, onFileUplo
                     variant="ghost" 
                     size="icon" 
                     onClick={onRemove} 
-                    className="hover:bg-red-100 hover:text-red-600 h-9 w-9 text-destructive"
+                    className="hover:bg-red-100 dark:hover:bg-red-500/15 hover:text-red-600 h-9 w-9 text-destructive"
                 >
                     <Trash2 className="h-4 w-4" />
                 </Button>

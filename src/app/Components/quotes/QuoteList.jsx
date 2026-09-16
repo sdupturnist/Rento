@@ -211,7 +211,7 @@ export function QuoteList() {
                                         <div className="flex justify-end gap-1">
                                             {canView && (<Button variant="ghost" size="icon" asChild><Link href={`/quotes/${quote.id}`}><Eye className="h-4 w-4"/></Link></Button>)}
                                             {canEdit && !["ACCEPTED", "SUPERSEDED"].includes(quote.status) && (<Button variant="ghost" size="icon" asChild><Link href={`/quotes/${quote.id}/edit`}><Pencil className="h-4 w-4"/></Link></Button>)}
-                                            {canDelete && (<Button variant="ghost" size="icon" onClick={() => setQuoteToDelete(quote.id)} className="text-red-500 hover:text-red-700 hover:bg-red-50"><Trash2 className="h-4 w-4"/></Button>)}
+                                            {canDelete && (<Button variant="ghost" size="icon" onClick={() => setQuoteToDelete(quote.id)} className="text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-500/15"><Trash2 className="h-4 w-4"/></Button>)}
                                         </div>
                                     </TableCell>
                                 </TableRow>

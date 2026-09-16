@@ -435,7 +435,7 @@ export function TimeLogForm({ initialData }) {
 
                         <div className="flex gap-6 md:col-span-2">
                             {/* Weekend Indicator - Only show if true */}
-                            {form.getValues("isWeekend") && (<div className="p-3 bg-amber-50 border border-amber-200 rounded-md flex items-center gap-2 text-amber-800 text-sm flex-1">
+                            {form.getValues("isWeekend") && (<div className="p-3 bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 rounded-md flex items-center gap-2 text-amber-800 text-sm flex-1">
                                     <span className="font-semibold">Note:</span>
                                     This date falls on a weekend as per company settings.
                                 </div>)}

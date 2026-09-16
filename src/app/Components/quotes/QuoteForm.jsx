@@ -533,7 +533,7 @@ function QuoteItemRow({ item, lineTotal, vehicleModels, materials, labours, deto
                     <Icon className="h-4 w-4 text-muted-foreground" />
                     {meta.label}{isChild && <span className="text-xs text-muted-foreground font-normal">(from detour template)</span>}
                 </div>
-                <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-red-500 hover:text-red-600 hover:bg-red-50" onClick={onRemove}>
+                <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-500/15" onClick={onRemove}>
                     <Trash2 className="h-3.5 w-3.5" />
                 </Button>
             </div>

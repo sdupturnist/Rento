@@ -117,7 +117,7 @@ export function RoleList({ onEdit }) {
                                 <Button
                                     variant="ghost"
                                     size="sm"
-                                    className="h-8 text-xs px-2 text-red-500 hover:text-red-655 hover:bg-red-50"
+                                    className="h-8 text-xs px-2 text-red-500 hover:text-red-655 hover:bg-red-50 dark:hover:bg-red-500/15"
                                     onClick={() => setRoleToDelete(role)}
                                 >
                                     <Trash2 className="h-3.5 w-3.5 mr-1" /> Delete

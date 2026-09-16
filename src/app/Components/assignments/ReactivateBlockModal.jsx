@@ -118,7 +118,7 @@ export function ReactivateBlockModal({ assignmentId, blockId, blockType, quantit
     return (
         <Dialog open={open} onOpenChange={handleOpenChange}>
             <DialogTrigger asChild>
-                <Button variant="outline" size="sm" className="text-green-600 border-green-200 hover:bg-green-50">
+                <Button variant="outline" size="sm" className="text-green-600 border-green-200 dark:border-green-500/30 hover:bg-green-50 dark:hover:bg-green-500/15">
                     <PlayCircle className="mr-2 h-4 w-4" />
                     Reactivate
                 </Button>
