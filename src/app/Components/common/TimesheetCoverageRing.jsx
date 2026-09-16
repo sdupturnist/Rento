@@ -9,7 +9,7 @@ export function TimesheetCoverageRing({ coveredDays = 0, totalDays = 0, size = 1
     const offset = circumference * (1 - pct);
 
     const colorClass = totalDays === 0
-        ? "text-slate-300 dark:text-slate-700"
+        ? "text-muted-foreground/30"
         : pct >= 1
             ? "text-green-600 dark:text-green-500"
             : "text-amber-500 dark:text-amber-400";

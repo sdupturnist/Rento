@@ -100,7 +100,7 @@ export default function MonthlySummaryReportPage() {
     const handleExportPDF = async () => {
         try {
             const { headers, rows: exportedRows } = formatDataForExport(prepareExportData(), exportColumns);
-            generateReportPDF(`Monthly Summary ${year}`, headers, exportedRows, `monthly-summary-${year}`);
+            await generateReportPDF(`Monthly Summary ${year}`, headers, exportedRows, `monthly-summary-${year}`);
             toast.success("PDF exported successfully");
         } catch (e) { console.error(e); toast.error("Failed to export PDF"); }
     };

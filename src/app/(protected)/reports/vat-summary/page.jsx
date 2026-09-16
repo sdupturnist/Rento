@@ -93,7 +93,7 @@ export default function VATSummaryReportPage() {
                 { key: "vatAmount", header: "VAT Amount", format: (v) => `${currencySymbol}${v.toFixed(2)}` },
                 { key: "total", header: "Grand Total", format: (v) => `${currencySymbol}${v.toFixed(2)}` },
             ]);
-            generateReportPDF("VAT Summary Report", headers, rows, `vat-summary-${format(new Date(), "yyyy-MM-dd")}`);
+            await generateReportPDF("VAT Summary Report", headers, rows, `vat-summary-${format(new Date(), "yyyy-MM-dd")}`);
             toast.success("PDF exported successfully");
         }
         catch (error) {

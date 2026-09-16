@@ -165,7 +165,7 @@ export default function ReportsPage() {
                             <Card className={cn("h-full transition-all hover:shadow-md border-2 cursor-pointer", categoryColors[category])}>
                                 <CardHeader>
                                     <div className="flex items-start gap-3">
-                                        <div className="p-2 rounded-lg bg-white dark:bg-slate-800 shadow-sm">
+                                        <div className="p-2 rounded-lg bg-card border border-border shadow-xs">
                                             <Icon className="h-5 w-5" />
                                         </div>
                                         <div className="flex-1">

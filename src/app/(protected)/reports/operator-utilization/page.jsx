@@ -60,7 +60,7 @@ export default function OperatorUtilizationReportPage() {
                 { key: "assignedDays", header: "Assigned Days" },
                 { key: "utilizationPercent", header: "Utilization %", format: (v) => `${v}%` },
             ]);
-            generateReportPDF("Operator Utilization Report", headers, rows, `operator-utilization-${format(new Date(), "yyyy-MM-dd")}`);
+            await generateReportPDF("Operator Utilization Report", headers, rows, `operator-utilization-${format(new Date(), "yyyy-MM-dd")}`);
             toast.success("PDF exported successfully");
         }
         catch (error) {

@@ -161,11 +161,11 @@ export default function VehicleReportPage() {
         estimatedCost: filteredAssignments.reduce((n, a) => n + a.estimatedCost, 0),
     };
 
-    const handleExportPDF = () => {
+    const handleExportPDF = async () => {
         if (!reportData) return;
         try {
             const sections = buildExportSections({ ...reportData, summary: effectiveSummary, assignments: filteredAssignments }, currencySymbol, isDaily ? "daily" : "period");
-            generateMultiTableReportPDF("Vehicle Report", sections, `vehicle-${vehicle.vehicleCode}-${format(new Date(), "yyyy-MM-dd")}`);
+            await generateMultiTableReportPDF("Vehicle Report", sections, `vehicle-${vehicle.vehicleCode}-${format(new Date(), "yyyy-MM-dd")}`);
             toast.success("PDF exported successfully");
         } catch {
             toast.error("Failed to export PDF");

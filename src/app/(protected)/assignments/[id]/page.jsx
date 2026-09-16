@@ -274,7 +274,7 @@ export default async function AssignmentViewPage({ params }) {
                                                 <h4 className="text-xs font-semibold text-orange-800 dark:text-orange-400 uppercase tracking-wider">Detour Resource Slots</h4>
                                                 <div className="grid gap-3 md:grid-cols-2">
                                                     {block.detourChildren.map((child, idx) => (
-                                                        <div key={child.id} className="p-3 rounded-lg border border-slate-200 bg-slate-50/50 dark:bg-slate-900/30">
+                                                        <div key={child.id} className="p-3 rounded-lg border border-border bg-muted/30">
                                                             <div className="text-xs font-bold text-muted-foreground mb-2">Slot #{idx + 1} — {child.blockType}</div>
                                                             <div className="space-y-1 text-sm">
                                                                 {child.blockType === "VEHICLE" && (

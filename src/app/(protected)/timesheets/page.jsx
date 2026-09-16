@@ -59,7 +59,7 @@ export default async function TimesheetsPage({ searchParams }) {
                     <form className="flex flex-col md:flex-row w-full items-start md:items-center gap-3 md:gap-2">
                         <div className="relative w-full md:flex-1">
                             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
-                            <Input placeholder="Search timesheets..." name="q" defaultValue={params.q} className="pl-10 bg-card border-border focus:bg-white dark:focus:bg-slate-900 rounded-xl transition-all w-full" />
+                            <Input placeholder="Search timesheets..." name="q" defaultValue={params.q} className="pl-10 rounded-lg w-full" />
                         </div>
                         <div className="flex w-full md:w-auto gap-2">
                             <Input type="date" name="from" defaultValue={params.from} className="w-full md:w-[150px]" />

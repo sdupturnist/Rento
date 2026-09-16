@@ -215,7 +215,7 @@ export function TimeBillingSettings({ onDirtyStateChange }) {
                                         )}
                                         {filteredAssignments.map(a => {
                                             const isChecked = selectedAssignmentIds.includes(a.id.toString());
-                                            const customerText = a.isInternal ? "Internal Operations" : (a.customer?.companyName || "Client Project");
+                                            const customerText = a.isInternal ? "Internal Operations" : (a.customer?.companyName || "Customer Project");
                                             const projectText = (!a.isInternal && a.project?.name) ? ` (${a.project.name})` : "";
                                             const labelText = `${a.assignmentCode} — ${customerText}${projectText}`;
                                             return (

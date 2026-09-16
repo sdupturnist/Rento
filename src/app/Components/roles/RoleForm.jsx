@@ -151,7 +151,7 @@ export function RoleForm({ initialData }) {
                                     </div>
                                 </div>)}
 
-                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-start">
                                 {Object.entries(groupedPermissions).map(([module, perms]) => {
                 const selectedPermissions = form.watch("permissionIds") || [];
                 const allModuleSelected = perms.every((p) => selectedPermissions.includes(p.id));

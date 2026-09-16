@@ -74,7 +74,7 @@ export default function MaterialReportPage() {
     const handleExportPDF = async () => {
         try {
             const { headers, rows: exportedRows } = formatDataForExport(rows, exportColumns);
-            generateReportPDF("Material Deployment Report", headers, exportedRows, `material-report-${format(new Date(), "yyyy-MM-dd")}`);
+            await generateReportPDF("Material Deployment Report", headers, exportedRows, `material-report-${format(new Date(), "yyyy-MM-dd")}`);
             toast.success("PDF exported successfully");
         } catch (error) {
             console.error(error);

@@ -36,7 +36,7 @@ export function DashboardGraphs({ vehicleUtilization, revenueByCustomer }) {
                         </CardTitle>
                     </CardHeader>
                     <CardContent>
-                        <div className="space-y-4 max-h-[260px] overflow-y-auto md:max-h-none md:overflow-visible pr-2 md:pr-0 scrollbar-thin scrollbar-thumb-slate-200 dark:scrollbar-thumb-slate-700">
+                        <div className="space-y-4 max-h-[260px] overflow-y-auto md:max-h-none md:overflow-visible pr-2 md:pr-0 scrollbar-thin scrollbar-thumb-border">
                             {vehicleUtilization.length === 0 && <p className="text-muted-foreground text-sm">No utilization data.</p>}
                             {vehicleUtilization.slice(0, 8).map((item, index) => (
                                 <div key={index} className="flex items-center gap-4 group">
@@ -68,7 +68,7 @@ export function DashboardGraphs({ vehicleUtilization, revenueByCustomer }) {
                         </CardTitle>
                     </CardHeader>
                     <CardContent>
-                        <div className="space-y-4 max-h-[260px] overflow-y-auto md:max-h-none md:overflow-visible pr-2 md:pr-0 scrollbar-thin scrollbar-thumb-slate-200 dark:scrollbar-thumb-slate-700">
+                        <div className="space-y-4 max-h-[260px] overflow-y-auto md:max-h-none md:overflow-visible pr-2 md:pr-0 scrollbar-thin scrollbar-thumb-border">
                             {(!revenueByCustomer || revenueByCustomer.length === 0) && (
                                 <p className="text-muted-foreground text-sm">No invoices this month.</p>
                             )}

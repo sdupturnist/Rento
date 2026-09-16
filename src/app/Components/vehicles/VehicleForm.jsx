@@ -571,7 +571,7 @@ export function VehicleForm({ initialData }) {
 
                 {/* Rental Configuration */}
                 <FormCard title="Rental Configuration" description="Base rent and cycle defaults." icon={Banknote}>
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-start">
                         <FormField control={form.control} name="baseRentType" render={({ field }) => (<FormItem>
                                 <FormLabel>Base Rent Type</FormLabel>
                                 <Select onValueChange={field.onChange} value={field.value}>

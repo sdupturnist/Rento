@@ -92,7 +92,7 @@ export default function InvoicesReportPage() {
                 { key: "total", header: "Total", format: (v) => `${currencySymbol}${v.toFixed(2)}` },
                 { key: "status", header: "Status" },
             ]);
-            generateReportPDF("Invoice Report", headers, rows, `invoices-${format(new Date(), "yyyy-MM-dd")}`);
+            await generateReportPDF("Invoice Report", headers, rows, `invoices-${format(new Date(), "yyyy-MM-dd")}`);
             toast.success("PDF exported successfully");
         }
         catch (error) {

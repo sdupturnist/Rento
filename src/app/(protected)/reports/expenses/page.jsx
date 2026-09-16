@@ -78,7 +78,7 @@ export default function ExpenseReportPage() {
         setVehicleId("all");
     };
 
-    const handleExport = (formatType) => {
+    const handleExport = async (formatType) => {
         try {
             const { headers, rows: dataRows } = formatDataForExport(rows, [
                 { key: "expenseCode", header: "Record Code" },
@@ -93,7 +93,7 @@ export default function ExpenseReportPage() {
             const filename = `expense-report-${format(new Date(), "yyyy-MM-dd")}`;
 
             if (formatType === "pdf") {
-                generateReportPDF("Expense Report", headers, dataRows, filename);
+                await generateReportPDF("Expense Report", headers, dataRows, filename);
             } else {
                 generateReportExcel("Expense Report", headers, dataRows, filename);
             }

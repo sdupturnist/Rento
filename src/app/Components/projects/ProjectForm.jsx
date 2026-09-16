@@ -20,7 +20,7 @@ const projectSchema = z.object({
     description: z.string().optional().nullable().or(z.literal("")),
     location: z.string().optional().nullable().or(z.literal("")),
     billingCycle: z.enum(["HOURLY", "DAILY"]),
-    customerId: z.string().min(1, "Client is required"),
+    customerId: z.string().min(1, "Customer is required"),
     status: z.enum(["ACTIVE", "INACTIVE", "COMPLETED"]).optional(),
     lpoNumber: z.string().optional().nullable().or(z.literal("")),
     fullDayHours: z.string().optional().nullable().or(z.literal("")),
@@ -165,16 +165,16 @@ export function ProjectForm({ initialData }) {
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <FormField control={form.control} name="customerId" render={({ field }) => (
                             <FormItem>
-                                <FormLabel>Client <span className="text-red-500">*</span></FormLabel>
+                                <FormLabel>Customer <span className="text-red-500">*</span></FormLabel>
                                 <Select onValueChange={field.onChange} defaultValue={field.value} disabled={!!initialData}>
                                     <FormControl>
-                                        <SelectTrigger><SelectValue placeholder="Select Client" /></SelectTrigger>
+                                        <SelectTrigger><SelectValue placeholder="Select Customer" /></SelectTrigger>
                                     </FormControl>
                                     <SelectContent>
                                         {clients.map(c => (<SelectItem key={c.id} value={String(c.id)}>{c.companyName}</SelectItem>))}
                                     </SelectContent>
                                 </Select>
-                                <FormDescription>Project must be linked to a client.</FormDescription>
+                                <FormDescription>Project must be linked to a customer.</FormDescription>
                                 <FormMessage />
                             </FormItem>
                         )} />

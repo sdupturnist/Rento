@@ -22,7 +22,7 @@ export default async function LoginPage() {
     }
 
     return (
-        <Suspense fallback={<div className="flex min-h-screen items-center justify-center bg-slate-50 dark:bg-slate-950"><p className="text-muted-foreground animate-pulse">Loading...</p></div>}>
+        <Suspense fallback={<div className="flex min-h-screen items-center justify-center bg-background"><p className="text-muted-foreground animate-pulse">Loading...</p></div>}>
             <LoginClient branding={branding} />
         </Suspense>
     );

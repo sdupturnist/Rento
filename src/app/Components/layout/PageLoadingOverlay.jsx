@@ -8,7 +8,7 @@ export function PageLoadingOverlay() {
     if (!loading) return null;
 
     return (
-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-white/60 dark:bg-slate-950/60 backdrop-blur-sm transition-opacity">
+        <div className="absolute inset-0 z-30 flex items-center justify-center bg-background/60 backdrop-blur-sm transition-opacity">
             <div className="flex flex-col items-center gap-3 rounded-xl bg-card px-6 py-5 shadow-lg border border-border">
                 <LogoSpinner className="h-8 w-8" />
                 <span className="text-sm font-medium text-muted-foreground">Loading…</span>

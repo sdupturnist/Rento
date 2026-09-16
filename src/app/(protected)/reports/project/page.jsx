@@ -689,12 +689,12 @@ export default function ProjectReportPage() {
         return { assignments, timesheets, invoices, expenses };
     }, [projects]);
 
-    const handleExportPDF = () => {
+    const handleExportPDF = async () => {
         if (!reportData || projects.length === 0) return;
         try {
             const sections = buildExportSections({ projects, grandSummary, combined, currencySymbol });
             const filenameBase = projects.length === 1 ? projects[0].project.projectCode : "combined";
-            generateMultiTableReportPDF("Project Report", sections, `project-${filenameBase}-${format(new Date(), "yyyy-MM-dd")}`);
+            await generateMultiTableReportPDF("Project Report", sections, `project-${filenameBase}-${format(new Date(), "yyyy-MM-dd")}`);
             toast.success("PDF exported successfully");
         } catch {
             toast.error("Failed to export PDF");

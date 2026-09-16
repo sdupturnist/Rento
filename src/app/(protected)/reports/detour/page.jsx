@@ -93,7 +93,7 @@ export default function DetourReportPage() {
     const handleExportPDF = async () => {
         try {
             const { headers, rows: exportedRows } = formatDataForExport(prepareExportData(), exportColumns);
-            generateReportPDF("Detour Service Report", headers, exportedRows, `detour-report-${format(new Date(), "yyyy-MM-dd")}`);
+            await generateReportPDF("Detour Service Report", headers, exportedRows, `detour-report-${format(new Date(), "yyyy-MM-dd")}`);
             toast.success("PDF exported successfully");
         } catch (e) { console.error(e); toast.error("Failed to export PDF"); }
     };

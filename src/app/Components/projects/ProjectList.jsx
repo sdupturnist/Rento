@@ -126,7 +126,7 @@ export function ProjectList({ onEdit }) {
                             {/* Details row */}
                             <div className="space-y-1 text-xs text-muted-foreground">
                                 <div>
-                                    <span className="text-muted-foreground">Client:</span> <span className="font-medium text-foreground">{proj.customer?.companyName || "Unknown"}</span>
+                                    <span className="text-muted-foreground">Customer:</span> <span className="font-medium text-foreground">{proj.customer?.companyName || "Unknown"}</span>
                                 </div>
                                 {proj.location && (
                                     <div className="flex items-center gap-1">
@@ -175,7 +175,7 @@ export function ProjectList({ onEdit }) {
                             <TableRow className="hover:bg-transparent border-border">
                                 <TableHead className="h-10">Project Code</TableHead>
                                 <TableHead className="h-10">Project Name</TableHead>
-                                <TableHead className="h-10">Client</TableHead>
+                                <TableHead className="h-10">Customer</TableHead>
                                 <TableHead className="h-10">Location</TableHead>
                                 <TableHead className="h-10">Billing Cycle</TableHead>
                                 <TableHead className="h-10">Status</TableHead>

@@ -73,7 +73,7 @@ export default function LabourReportPage() {
     const handleExportPDF = async () => {
         try {
             const { headers, rows: exportedRows } = formatDataForExport(rows, exportColumns);
-            generateReportPDF("Labour Deployment Report", headers, exportedRows, `labour-report-${format(new Date(), "yyyy-MM-dd")}`);
+            await generateReportPDF("Labour Deployment Report", headers, exportedRows, `labour-report-${format(new Date(), "yyyy-MM-dd")}`);
             toast.success("PDF exported successfully");
         } catch (error) {
             console.error(error);

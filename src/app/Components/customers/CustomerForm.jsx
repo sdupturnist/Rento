@@ -363,7 +363,7 @@ export function CustomerForm({ initialData }) {
                 className="space-y-8 pb-24"
             >
                 <FormCard title="Company Information" description="Basic details about the customer company." icon={Building2}>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
                         <FormField control={form.control} name="companyName" render={({ field }) => (<FormItem>
                                 <FormLabel>Company Name <span className="text-red-500">*</span></FormLabel>
                                 <FormControl><Input {...field} placeholder="e.g. Al Naboodah Construction"/></FormControl>
@@ -434,8 +434,8 @@ export function CustomerForm({ initialData }) {
                 <FormCard title="Contact Persons" description="Key people associated with this customer." icon={Users}>
                     <div className="space-y-4">
                         {contactFields.map((field, index) => (
-                            <div key={field.id} className="border rounded-lg p-4 bg-slate-50/50 space-y-4">
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div key={field.id} className="border border-border rounded-lg p-4 bg-muted/30 space-y-4">
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
                                     <div className="space-y-1">
                                         <FormLabel className="text-xs">Name</FormLabel>
                                         <Input {...form.register(`contacts.${index}.name`)} placeholder="Hamdan Al-Falasi"/>
@@ -458,7 +458,7 @@ export function CustomerForm({ initialData }) {
                                                 value={form.watch(`contacts.${index}.phoneCountryCode`) || "+971"}
                                                 onValueChange={(v) => form.setValue(`contacts.${index}.phoneCountryCode`, v)}
                                             >
-                                                <SelectTrigger className="w-36 shrink-0">
+                                                <SelectTrigger className="w-44 shrink-0">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -496,7 +496,7 @@ export function CustomerForm({ initialData }) {
                             const rawDocUrl = form.watch(`documents.${index}.url`);
                             const docUrl = typeof rawDocUrl === "string" ? rawDocUrl : "";
                             return (
-                            <div key={field.id} className="border p-4 rounded-lg bg-slate-50/50 dark:bg-slate-900/30 space-y-4">
+                            <div key={field.id} className="border border-border p-4 rounded-lg bg-muted/30 space-y-4">
                                 {/* Row 1: Document name + delete button */}
                                 <div className="flex items-start gap-3">
                                     <div className="flex-1 min-w-0">
@@ -511,7 +511,7 @@ export function CustomerForm({ initialData }) {
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                     <div>
                                         <FormLabel className="text-xs">Upload File <span className="text-red-500">*</span></FormLabel>
-                                        <Input type="file" onChange={(e) => handleFileUpload(e, index, field.id)} disabled={uploading} className="text-xs h-9 cursor-pointer file:cursor-pointer file:border-0 file:bg-slate-100 dark:file:bg-slate-800 file:text-xs file:font-semibold file:h-full file:mr-3 file:px-4 file:text-slate-700 dark:file:text-slate-300 hover:file:bg-slate-200 dark:hover:file:bg-slate-700 file:transition-colors p-0 overflow-hidden"/>
+                                        <Input type="file" onChange={(e) => handleFileUpload(e, index, field.id)} disabled={uploading} className="text-xs h-9 cursor-pointer file:cursor-pointer file:border-0 file:bg-muted file:text-xs file:font-semibold file:h-full file:mr-3 file:px-4 file:text-foreground hover:file:bg-accent file:transition-colors p-0 overflow-hidden"/>
                                         {docUrl === PENDING_UPLOAD && <p className="text-[10px] text-amber-600 mt-1 truncate">Selected — will upload when you save</p>}
                                         {docUrl && docUrl !== PENDING_UPLOAD && <p className="text-[10px] text-green-600 mt-1 truncate">File uploaded successfully</p>}
                                         {form.formState.errors.documents?.[index]?.url && (<p className="text-xs text-red-500 mt-1">File required</p>)}

@@ -133,7 +133,7 @@ export default function DailyTimeLogsReportPage() {
     const handleExportPDF = async () => {
         try {
             const { headers, rows } = formatDataForExport(prepareExportData(), exportColumns);
-            generateReportPDF("Daily Time Log Report", headers, rows, `daily-time-logs-${format(new Date(), "yyyy-MM-dd")}`);
+            await generateReportPDF("Daily Time Log Report", headers, rows, `daily-time-logs-${format(new Date(), "yyyy-MM-dd")}`);
             toast.success("PDF exported successfully");
         }
         catch (error) {

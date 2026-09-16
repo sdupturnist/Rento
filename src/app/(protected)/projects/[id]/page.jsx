@@ -79,9 +79,7 @@ export default async function ViewProjectPage(props) {
                     <div className="grid gap-4 grid-cols-1 md:grid-cols-2">
                         <OverviewSection title="Project Details">
                             <InfoGrid>
-                                <InfoField label="Client" value={<Link href={`/customers/${project.customerId}`} className="text-primary hover:underline">
-                                            {project.customer.companyName}
-                                        </Link>}/>
+                                <InfoField label="Customer" value={project.customer.companyName}/>
                                 <InfoField label="Project Code" value={project.projectCode || "-"}/>
                                 <InfoField label="Created" value={new Date(project.createdAt).toLocaleDateString()}/>
                             </InfoGrid>

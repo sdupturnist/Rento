@@ -82,7 +82,7 @@ export default function AssignmentsReportPage() {
                 { key: "totalOperators", header: "Operators" },
                 { key: "status", header: "Status" },
             ]);
-            generateReportPDF("Assignment Report", headers, rows, `assignments-${format(new Date(), "yyyy-MM-dd")}`);
+            await generateReportPDF("Assignment Report", headers, rows, `assignments-${format(new Date(), "yyyy-MM-dd")}`);
             toast.success("PDF exported successfully");
         }
         catch (error) {

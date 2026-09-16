@@ -105,7 +105,7 @@ export default function TimesheetsReportPage() {
                 { key: "reportStatus", header: "Status", format: (v) => REPORT_STATUS_LABEL[v] },
                 { key: "createdAt", header: "Created", format: (v) => format(new Date(v), "dd MMM yyyy") },
             ]);
-            generateReportPDF("Timesheet Report", headers, rows, `timesheets-${format(new Date(), "yyyy-MM-dd")}`);
+            await generateReportPDF("Timesheet Report", headers, rows, `timesheets-${format(new Date(), "yyyy-MM-dd")}`);
             toast.success("PDF exported successfully");
         }
         catch (error) {

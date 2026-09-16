@@ -2,6 +2,44 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import * as XLSX from "xlsx";
 import { format } from "date-fns";
+import { loadImageData, getLogoDimensions } from "@/app/lib/pdf-common";
+
+const LOGO_MAX_W = 26;
+const LOGO_MAX_H = 13;
+
+/**
+ * Resolves this instance's PDF logo (if any) as a ready-to-embed data URL.
+ * Self-contained fetch of the public branding endpoint — report pages don't
+ * need to thread logo/branding props through every call site, same pattern
+ * timesheet-pdf.js already uses for its own self-fetch.
+ */
+async function loadReportLogo() {
+    try {
+        const res = await fetch("/api/settings/branding");
+        if (!res.ok) return null;
+        const branding = await res.json();
+        if (!branding?.logoUrl) return null;
+        return await loadImageData(branding.logoUrl);
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Draws the report title top-left (unchanged position) and, if this
+ * instance has a logo, places it top-right on the same header band.
+ */
+function drawReportHeader(doc, title, marginLeft, marginRight, pageWidth, logoData) {
+    doc.setFontSize(16);
+    doc.setFont("helvetica", "bold");
+    doc.text(title, marginLeft, 15);
+    doc.setFont("helvetica", "normal");
+    if (logoData) {
+        const { w, h } = getLogoDimensions(logoData, LOGO_MAX_W, LOGO_MAX_H);
+        doc.addImage(logoData, pageWidth - marginRight - w, 6, w, h);
+    }
+}
+
 /**
  * Generate and download a PDF report
  * @param title - Report title
@@ -9,15 +47,15 @@ import { format } from "date-fns";
  * @param data - Array of data rows (arrays matching header order)
  * @param filename - Output filename (without extension)
  */
-export function generateReportPDF(title, headers, data, filename) {
+export async function generateReportPDF(title, headers, data, filename) {
     const doc = new jsPDF({
         orientation: headers.length > 6 ? "landscape" : "portrait",
         unit: "mm",
         format: "a4",
     });
-    // Add title
-    doc.setFontSize(16);
-    doc.text(title, 14, 15);
+    const logoData = await loadReportLogo();
+    // Add title (and logo, if this instance has one)
+    drawReportHeader(doc, title, 14, 14, doc.internal.pageSize.getWidth(), logoData);
     // Add generation date
     doc.setFontSize(10);
     doc.text(`Generated: ${format(new Date(), "dd MMM yyyy HH:mm")}`, 14, 22);
@@ -103,7 +141,7 @@ export function generateReportExcel(title, headers, data, filename) {
  * @param sections - Array of { heading, headers, rows }. Sections with no rows are skipped.
  * @param filename - Output filename (without extension)
  */
-export function generateMultiTableReportPDF(title, sections, filename) {
+export async function generateMultiTableReportPDF(title, sections, filename) {
     const doc = new jsPDF({
         orientation: "landscape",
         unit: "mm",
@@ -114,11 +152,9 @@ export function generateMultiTableReportPDF(title, sections, filename) {
     const marginLeft = 14;
     const marginRight = 14;
 
-    doc.setFontSize(16);
-    doc.setFont("helvetica", "bold");
-    doc.text(title, marginLeft, 15);
+    const logoData = await loadReportLogo();
+    drawReportHeader(doc, title, marginLeft, marginRight, pageWidth, logoData);
     doc.setFontSize(10);
-    doc.setFont("helvetica", "normal");
     doc.text(`Generated: ${format(new Date(), "dd MMM yyyy HH:mm")}`, marginLeft, 22);
 
     let currentY = 28;

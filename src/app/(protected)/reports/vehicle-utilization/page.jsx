@@ -61,7 +61,7 @@ export default function VehicleUtilizationReportPage() {
                 { key: "utilizationPercent", header: "Utilization %", format: (v) => `${v}%` },
                 { key: "status", header: "Status" },
             ]);
-            generateReportPDF("Vehicle Utilization Report", headers, rows, `vehicle-utilization-${format(new Date(), "yyyy-MM-dd")}`);
+            await generateReportPDF("Vehicle Utilization Report", headers, rows, `vehicle-utilization-${format(new Date(), "yyyy-MM-dd")}`);
             toast.success("PDF exported successfully");
         }
         catch (error) {

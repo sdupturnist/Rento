@@ -69,7 +69,7 @@ export default function MaintenanceReportPage() {
         setTypeId("all");
         setVehicleId("all");
     };
-    const handleExport = (formatType) => {
+    const handleExport = async (formatType) => {
         try {
             const { headers, rows: dataRows } = formatDataForExport(rows, [
                 { key: "maintenanceCode", header: "Code" },
@@ -82,7 +82,7 @@ export default function MaintenanceReportPage() {
             ]);
             const filename = `maintenance-${format(new Date(), "yyyy-MM-dd")}`;
             if (formatType === "pdf") {
-                generateReportPDF("Maintenance Report", headers, dataRows, filename);
+                await generateReportPDF("Maintenance Report", headers, dataRows, filename);
             }
             else {
                 generateReportExcel("Maintenance Report", headers, dataRows, filename);
