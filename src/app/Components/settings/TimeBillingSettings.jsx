@@ -204,7 +204,7 @@ export function TimeBillingSettings({ onDirtyStateChange }) {
                                                     setSelectedAssignmentIds(Array.from(new Set([...selectedAssignmentIds, ...filteredIds])));
                                                 }
                                             }}
-                                            className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline font-semibold whitespace-nowrap"
+                                            className="text-xs text-primary hover:underline font-semibold whitespace-nowrap"
                                         >
                                             {filteredAssignments.map(a => a.id.toString()).every(id => selectedAssignmentIds.includes(id)) ? "Deselect All" : "Select All"}
                                         </button>
@@ -230,7 +230,7 @@ export function TimeBillingSettings({ onDirtyStateChange }) {
                                                                 setSelectedAssignmentIds([...selectedAssignmentIds, a.id.toString()]);
                                                             }
                                                         }}
-                                                        className="mt-0.5 rounded border-slate-300 dark:border-slate-700 text-indigo-600 dark:text-indigo-400 focus:ring-indigo-500"
+                                                        className="mt-0.5 rounded border-input text-primary focus:ring-primary"
                                                     />
                                                     <span className="whitespace-normal break-words flex-1 leading-normal">{labelText}</span>
                                                 </label>

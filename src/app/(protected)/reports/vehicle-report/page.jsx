@@ -306,7 +306,7 @@ export default function VehicleReportPage() {
                     <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
                         {[
                             { label: "Days Worked", value: effectiveSummary.daysWorked, icon: ClipboardList, color: "text-blue-600 dark:text-blue-400" },
-                            { label: "Assignments", value: effectiveSummary.totalAssignments, icon: Briefcase, color: "text-indigo-600 dark:text-indigo-400" },
+                            { label: "Assignments", value: effectiveSummary.totalAssignments, icon: Briefcase, color: "text-primary" },
                             { label: "Projects", value: effectiveSummary.totalProjects, icon: Building2, color: "text-violet-600 dark:text-violet-400" },
                             { label: "Worked Hours", value: `${fmtHours(effectiveSummary.workedHours)} h`, icon: Clock, color: "text-cyan-600 dark:text-cyan-400" },
                             { label: "Estimated Cost", value: `${currencySymbol} ${effectiveSummary.estimatedCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, icon: Banknote, color: "text-emerald-600 dark:text-emerald-400" },

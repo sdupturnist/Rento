@@ -40,11 +40,11 @@ export function ResetPasswordForm() {
         }
         setLoading(false);
     };
-    return (<div className="flex min-h-screen w-full bg-gradient-to-br from-white via-slate-50 to-slate-100 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950">
+    return (<div className="flex min-h-screen w-full bg-background">
             <div className="flex w-full items-center justify-center p-6">
                 <div className="w-full max-w-md space-y-8">
                     <div className="text-center space-y-2">
-                        <h2 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+                        <h2 className="text-3xl font-bold tracking-tight text-foreground">
                             Reset your password
                         </h2>
                         <p className="text-sm text-muted-foreground">Enter a new password to regain access.</p>
@@ -54,18 +54,18 @@ export function ResetPasswordForm() {
                         <CardContent className="p-0">
                             <form className="space-y-6" onSubmit={submit}>
                                 <div className="space-y-2">
-                                    <Label htmlFor="password" className="text-slate-600 dark:text-slate-400 font-medium">New password</Label>
+                                    <Label htmlFor="password" className="text-muted-foreground font-medium">New password</Label>
                                     <div className="relative group">
-                                        <Lock className="absolute left-3 top-3 h-5 w-5 text-slate-400 group-focus-within:text-primary transition-colors"/>
-                                        <Input id="password" type="password" placeholder="••••••••" className="pl-10 h-12 bg-white/70 dark:bg-slate-900/60 border-border/70 focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all rounded-xl backdrop-blur" value={password} onChange={(e) => setPassword(e.target.value)} required/>
+                                        <Lock className="absolute left-3 top-3 h-5 w-5 text-muted-foreground/60 group-focus-within:text-primary transition-colors"/>
+                                        <Input id="password" type="password" placeholder="••••••••" className="pl-10 h-12 rounded-xl" value={password} onChange={(e) => setPassword(e.target.value)} required/>
                                     </div>
                                 </div>
 
                                 <div className="space-y-2">
-                                    <Label htmlFor="confirm" className="text-slate-600 dark:text-slate-400 font-medium">Confirm password</Label>
+                                    <Label htmlFor="confirm" className="text-muted-foreground font-medium">Confirm password</Label>
                                     <div className="relative group">
-                                        <Lock className="absolute left-3 top-3 h-5 w-5 text-slate-400 group-focus-within:text-primary transition-colors"/>
-                                        <Input id="confirm" type="password" placeholder="••••••••" className="pl-10 h-12 bg-white/70 dark:bg-slate-900/60 border-border/70 focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all rounded-xl backdrop-blur" value={confirm} onChange={(e) => setConfirm(e.target.value)} required/>
+                                        <Lock className="absolute left-3 top-3 h-5 w-5 text-muted-foreground/60 group-focus-within:text-primary transition-colors"/>
+                                        <Input id="confirm" type="password" placeholder="••••••••" className="pl-10 h-12 rounded-xl" value={confirm} onChange={(e) => setConfirm(e.target.value)} required/>
                                     </div>
                                 </div>
 

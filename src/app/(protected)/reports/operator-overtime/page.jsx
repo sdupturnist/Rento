@@ -314,7 +314,7 @@ export default function OperatorReportPage() {
                     <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
                         {[
                             { label: "Days Worked", value: effectiveSummary.daysWorked, icon: ClipboardList, color: "text-blue-600 dark:text-blue-400" },
-                            { label: "Assignments", value: effectiveSummary.totalAssignments, icon: Briefcase, color: "text-indigo-600 dark:text-indigo-400" },
+                            { label: "Assignments", value: effectiveSummary.totalAssignments, icon: Briefcase, color: "text-primary" },
                             { label: "Projects", value: effectiveSummary.totalProjects, icon: Building2, color: "text-violet-600 dark:text-violet-400" },
                             { label: "Regular Hours", value: `${fmtHours(effectiveSummary.regularHours)} h`, icon: Clock, color: "text-cyan-600 dark:text-cyan-400" },
                             { label: "OT / Holiday Hours", value: `${fmtHours(effectiveSummary.overtimeHours)} / ${fmtHours(effectiveSummary.holidayHours)} h`, icon: Clock, color: "text-orange-600 dark:text-orange-400" },

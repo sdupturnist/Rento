@@ -47,73 +47,105 @@
 
 :root {
   --radius: 0.625rem;
-  /* Light theme – soft cobalt & glacier neutrals */
-  --background: oklch(0.985 0.018 245);
-  --foreground: oklch(0.2 0.02 250);
-  --card: oklch(0.985 0.015 240);
+
+  /* Light theme — near-neutral cool grays (hue-matched to the indigo brand
+     primary at very low chroma) plus flat white surfaces. No page-level
+     gradient wash: depth comes from hairline borders + restrained shadows. */
+  --background: oklch(0.985 0.003 277);
+  --foreground: oklch(0.19 0.014 277);
+  --card: oklch(1 0 0);
   --card-foreground: var(--foreground);
-  --popover: var(--card);
+  --popover: oklch(1 0 0);
   --popover-foreground: var(--foreground);
-  --primary: oklch(0.62 0.17 255);
-  --primary-foreground: oklch(0.98 0.015 240);
-  --secondary: oklch(0.95 0.01 240);
-  --secondary-foreground: oklch(0.3 0.02 250);
-  --muted: oklch(0.95 0.012 230);
-  --muted-foreground: oklch(0.46 0.03 250);
-  --accent: oklch(0.94 0.045 210);
-  --accent-foreground: oklch(0.28 0.02 250);
-  --destructive: oklch(0.6 0.21 28);
-  --border: oklch(0.9 0.018 240);
-  --input: oklch(0.9 0.018 240);
-  --ring: oklch(0.58 0.16 255);
-  --chart-1: oklch(0.63 0.2 250);
-  --chart-2: oklch(0.58 0.12 195);
-  --chart-3: oklch(0.46 0.08 230);
-  --chart-4: oklch(0.82 0.17 105);
-  --chart-5: oklch(0.74 0.16 75);
-  --sidebar: oklch(0.975 0.018 245);
+  --primary: oklch(0.511 0.23 277);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.965 0.004 277);
+  --secondary-foreground: oklch(0.28 0.014 277);
+  --muted: oklch(0.965 0.004 277);
+  --muted-foreground: oklch(0.52 0.014 277);
+  --accent: color-mix(in oklab, var(--primary) 8%, var(--secondary));
+  --accent-foreground: oklch(0.28 0.014 277);
+  --destructive: oklch(0.577 0.245 27.3);
+  --destructive-foreground: oklch(0.985 0 0);
+  --border: oklch(0.914 0.006 277);
+  --input: oklch(0.882 0.007 277);
+  --ring: var(--primary);
+
+  /* Categorical palette — evenly spaced hues at matched lightness/chroma so
+     no single series reads "louder" than another; chart-3 doubles as the
+     brand's secondary gold accent from the logo mark. */
+  --chart-1: oklch(0.55 0.22 277);
+  --chart-2: oklch(0.63 0.12 195);
+  --chart-3: oklch(0.78 0.15 80);
+  --chart-4: oklch(0.62 0.21 15);
+  --chart-5: oklch(0.64 0.14 150);
+
+  --sidebar: oklch(0.975 0.004 277);
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: oklch(0.96 0.015 240);
+  --sidebar-accent: color-mix(in oklab, var(--primary) 9%, var(--secondary));
   --sidebar-accent-foreground: var(--foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
+
+  /* Elevation — a small, deliberate scale. Cards mostly rely on --border;
+     shadows are reserved for things that float above content (popovers,
+     dialogs, dropdowns, the app header). */
+  --shadow-xs: 0 1px 2px 0 rgb(15 23 42 / 0.04);
+  --shadow-sm: 0 1px 2px 0 rgb(15 23 42 / 0.04), 0 1px 3px -1px rgb(15 23 42 / 0.06);
+  --shadow-md: 0 4px 10px -2px rgb(15 23 42 / 0.07), 0 2px 4px -2px rgb(15 23 42 / 0.05);
+  --shadow-lg: 0 16px 32px -12px rgb(15 23 42 / 0.14), 0 4px 8px -4px rgb(15 23 42 / 0.06);
+
+  /* Motion — one easing family, three durations. Everything in the app
+     should animate with one of these rather than a bespoke curve. */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 320ms;
 }
 
 .dark {
-  /* Dark theme – charcoal with electric cobalt accents */
-  --background: oklch(0.16 0.035 250);
-  --foreground: oklch(0.96 0.015 250);
-  --card: oklch(0.22 0.04 250);
+  /* Dark theme — charcoal surfaces, same indigo family lifted for contrast. */
+  --background: oklch(0.155 0.012 277);
+  --foreground: oklch(0.96 0.006 277);
+  --card: oklch(0.205 0.014 277);
   --card-foreground: var(--foreground);
-  --popover: var(--card);
+  --popover: oklch(0.22 0.015 277);
   --popover-foreground: var(--foreground);
-  --primary: oklch(0.74 0.17 255);
-  --primary-foreground: oklch(0.14 0.02 250);
-  --secondary: oklch(0.24 0.02 250);
+  --primary: oklch(0.62 0.2 277);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.255 0.013 277);
   --secondary-foreground: var(--foreground);
-  --muted: oklch(0.2 0.02 250);
-  --muted-foreground: oklch(0.7 0.02 250);
-  --accent: oklch(0.23 0.035 210);
+  --muted: oklch(0.24 0.012 277);
+  --muted-foreground: oklch(0.68 0.014 277);
+  --accent: color-mix(in oklab, var(--primary) 16%, var(--secondary));
   --accent-foreground: var(--foreground);
-  --destructive: oklch(0.6 0.19 25);
-  --border: oklch(0.28 0.01 250);
-  --input: oklch(0.28 0.01 250);
-  --ring: oklch(0.62 0.16 255);
-  --chart-1: oklch(0.66 0.21 255);
-  --chart-2: oklch(0.67 0.14 185);
-  --chart-3: oklch(0.52 0.11 230);
-  --chart-4: oklch(0.74 0.19 110);
-  --chart-5: oklch(0.7 0.17 60);
-  --sidebar: oklch(0.2 0.03 245);
+  --destructive: oklch(0.65 0.21 25);
+  --destructive-foreground: oklch(0.985 0 0);
+  --border: oklch(0.3 0.014 277);
+  --input: oklch(0.32 0.014 277);
+  --ring: var(--primary);
+
+  --chart-1: oklch(0.66 0.21 277);
+  --chart-2: oklch(0.68 0.12 195);
+  --chart-3: oklch(0.78 0.15 80);
+  --chart-4: oklch(0.68 0.19 20);
+  --chart-5: oklch(0.7 0.14 150);
+
+  --sidebar: oklch(0.145 0.013 277);
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: oklch(0.24 0.02 240);
+  --sidebar-accent: color-mix(in oklab, var(--primary) 18%, var(--secondary));
   --sidebar-accent-foreground: var(--foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
+
+  --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.24);
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.24), 0 1px 3px -1px rgb(0 0 0 / 0.3);
+  --shadow-md: 0 4px 10px -2px rgb(0 0 0 / 0.32), 0 2px 4px -2px rgb(0 0 0 / 0.24);
+  --shadow-lg: 0 16px 32px -12px rgb(0 0 0 / 0.45), 0 4px 8px -4px rgb(0 0 0 / 0.28);
 }
 
 @layer base {
@@ -121,26 +153,39 @@
     overflow-x: hidden;
     max-width: 100%;
   }
+
   body {
     @apply bg-background text-foreground antialiased;
     overflow-x: hidden;
     max-width: 100%;
-    background-image:
-      radial-gradient(circle at 15% 20%, color-mix(in oklab, var(--primary) 18%, transparent), transparent 30%),
-      radial-gradient(circle at 85% 10%, color-mix(in oklab, var(--accent) 16%, transparent), transparent 28%),
-      radial-gradient(circle at 30% 80%, color-mix(in oklab, var(--primary) 10%, transparent), transparent 32%),
-      linear-gradient(140deg, color-mix(in oklab, var(--background) 90%, oklch(0.94 0.03 240) 10%), color-mix(in oklab, var(--background) 94%, oklch(0.86 0.02 240) 6%));
-    background-attachment: fixed;
+    font-feature-settings: "cv11", "ss01";
   }
 
+  /* Numeric/tabular data (rates, hours, amounts, dates) should never jiggle
+     horizontally as digits change — align everything on tabular figures by
+     default, table cells especially. */
+  table,
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
 
 @layer utilities {
   @keyframes slideUpFade {
     from {
       opacity: 0;
-      transform: translateY(30px);
+      transform: translateY(8px);
     }
 
     to {
@@ -150,25 +195,25 @@
   }
 
   .animate-slide-up-fade {
-    animation: slideUpFade 0.5s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+    animation: slideUpFade var(--duration-slow) var(--ease-out) forwards;
     opacity: 0;
   }
 
   .animate-slide-header {
-    animation: slideUpFade 0.6s cubic-bezier(0.4, 0, 0.2, 1) forwards;
-    animation-delay: 0.1s;
+    animation: slideUpFade var(--duration-slow) var(--ease-out) forwards;
+    animation-delay: 40ms;
     opacity: 0;
   }
 
   .animate-slide-stats {
-    animation: slideUpFade 0.6s cubic-bezier(0.4, 0, 0.2, 1) forwards;
-    animation-delay: 0.3s;
+    animation: slideUpFade var(--duration-slow) var(--ease-out) forwards;
+    animation-delay: 100ms;
     opacity: 0;
   }
 
   .animate-slide-grid {
-    animation: slideUpFade 0.6s cubic-bezier(0.4, 0, 0.2, 1) forwards;
-    animation-delay: 0.5s;
+    animation: slideUpFade var(--duration-slow) var(--ease-out) forwards;
+    animation-delay: 160ms;
     opacity: 0;
   }
 
@@ -190,79 +235,77 @@
     animation: routeProgress 1s ease-in-out infinite;
   }
 
+  /* Flat elevated surface — the base look for every Card in the app.
+     Hairline border + a whisper of shadow, no blur/gradient. */
   .glass-panel {
-    /* Use custom mix to avoid Tailwind opacity shorthand on CSS vars */
-    background: color-mix(in oklab, var(--card) 80%, transparent);
-    border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
-    border-radius: 1rem;
-    box-shadow: 0 20px 60px -32px rgba(15, 23, 42, 0.45);
-    backdrop-filter: blur(24px);
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-xs);
   }
 
   .frosted-surface {
-    background: color-mix(in oklab, white 65%, var(--background) 35%);
-    border: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
-    border-radius: 1rem;
-    backdrop-filter: blur(24px);
-    box-shadow: 0 14px 40px -28px rgba(15, 23, 42, 0.45);
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-sm);
   }
 
-  /* React Big Calendar facelift */
+  /* React Big Calendar facelift — flat surface matching the rest of the app */
   .rbc-calendar {
-    background: color-mix(in oklab, var(--card) 92%, transparent);
-    border: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
-    border-radius: var(--radius-3xl);
-    box-shadow: 0 20px 60px -35px rgba(15, 23, 42, 0.35);
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-xs);
     padding: 0.35rem;
   }
 
   .rbc-toolbar {
-    gap: 0.75rem;
-    padding: 0.75rem 0.5rem 0.25rem;
+    gap: 0.5rem;
+    padding: 0.75rem 0.5rem 0.5rem;
   }
 
   .rbc-toolbar button {
-    border-radius: 9999px;
-    border: 1px solid color-mix(in oklab, var(--border) 90%, transparent);
-    background: linear-gradient(135deg, color-mix(in oklab, var(--secondary) 92%, transparent), color-mix(in oklab, var(--background) 90%, transparent));
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background: var(--card);
     color: var(--foreground);
-    padding: 0.45rem 0.95rem;
-    box-shadow: 0 10px 25px -18px rgba(15, 23, 42, 0.35);
+    padding: 0.4rem 0.85rem;
+    transition: background-color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
   }
 
   .rbc-toolbar button.rbc-active,
   .rbc-toolbar button:focus,
   .rbc-toolbar button:hover {
-    border-color: color-mix(in oklab, var(--primary) 60%, transparent);
+    border-color: color-mix(in oklab, var(--primary) 45%, var(--border));
+    background: var(--accent);
     color: var(--primary);
-    box-shadow: 0 14px 35px -18px color-mix(in oklab, var(--primary) 40%, transparent);
   }
 
   .rbc-event {
-    border-radius: calc(var(--radius) + 4px);
-    padding: 4px 8px;
+    border-radius: var(--radius-sm);
+    padding: 3px 7px;
     border: 0;
-    background: linear-gradient(135deg, color-mix(in oklab, var(--primary) 78%, transparent), color-mix(in oklab, var(--accent) 70%, transparent));
+    background: var(--primary);
     color: var(--primary-foreground);
-    box-shadow: 0 12px 30px -18px color-mix(in oklab, var(--primary) 60%, transparent);
   }
 
   .rbc-day-bg.rbc-today {
-    background: color-mix(in oklab, var(--primary) 12%, transparent);
+    background: color-mix(in oklab, var(--primary) 8%, transparent);
   }
 
   .rbc-slot-selection {
-    background: color-mix(in oklab, var(--primary) 22%, transparent);
-    border-radius: var(--radius-lg);
+    background: color-mix(in oklab, var(--primary) 18%, transparent);
+    border-radius: var(--radius-sm);
   }
 
   .rbc-month-row + .rbc-month-row {
-    border-top: 1px solid color-mix(in oklab, var(--border) 90%, transparent);
+    border-top: 1px solid var(--border);
   }
 
   .rbc-time-view,
   .rbc-month-view {
-    border-radius: var(--radius-2xl);
+    border-radius: var(--radius-lg);
     overflow: hidden;
   }
 }

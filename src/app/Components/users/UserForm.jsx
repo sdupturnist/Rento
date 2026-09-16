@@ -110,7 +110,7 @@ export function UserForm({ initialData }) {
                             </div>)}
                         </div>
                         <div className="flex items-center gap-3">
-                            <label htmlFor="avatar-upload" className="cursor-pointer text-sm font-medium text-indigo-600 hover:text-indigo-700 dark:text-indigo-400">
+                            <label htmlFor="avatar-upload" className="cursor-pointer text-sm font-medium text-primary hover:text-primary/80">
                                 {initialData ? "Change Photo" : "Upload Photo"}
                             </label>
                             <input id="avatar-upload" type="file" accept="image/*" className="hidden" onChange={async (e) => {

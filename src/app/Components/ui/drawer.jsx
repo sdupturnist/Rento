@@ -15,7 +15,7 @@ function DrawerClose({ ...props }) {
     return <DrawerPrimitive.Close data-slot="drawer-close" {...props}/>;
 }
 function DrawerOverlay({ className, ...props }) {
-    return (<DrawerPrimitive.Overlay data-slot="drawer-overlay" className={cn("data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/50", className)} {...props}/>);
+    return (<DrawerPrimitive.Overlay data-slot="drawer-overlay" className={cn("data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-slate-950/40 backdrop-blur-[2px]", className)} {...props}/>);
 }
 function DrawerContent({ className, children, ...props }) {
     return (<DrawerPortal data-slot="drawer-portal">

@@ -52,11 +52,11 @@ export default function LoginClient({ branding }) {
     const loginBrandName = branding?.loginBrandName || branding?.appName || "";
 
     return (
-        <div className="flex min-h-screen w-full bg-gradient-to-br from-white via-slate-50 to-slate-100 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950">
-            <div className="hidden lg:flex w-1/2 relative overflow-hidden flex-col p-12 justify-center">
+        <div className="flex min-h-screen w-full bg-background">
+            <div className="hidden lg:flex w-1/2 relative overflow-hidden flex-col p-12 justify-center border-r border-border">
                 <div className="absolute top-0 left-0 w-full h-full overflow-hidden z-0 pointer-events-none opacity-60">
                     <div className="absolute -top-[25%] -left-[15%] w-[75%] h-[75%] rounded-full bg-primary/15 blur-3xl" />
-                    <div className="absolute bottom-[5%] -right-[15%] w-[70%] h-[70%] rounded-full bg-accent/20 blur-3xl" />
+                    <div className="absolute bottom-[5%] -right-[15%] w-[70%] h-[70%] rounded-full bg-accent/40 blur-3xl" />
                 </div>
 
                 <div className="absolute top-12 left-12 z-20 flex items-center gap-3 h-10">
@@ -68,52 +68,52 @@ export default function LoginClient({ branding }) {
                         </div>
                     ) : null}
                     {branding?.appName && (
-                        <span className="text-2xl font-bold text-slate-900 dark:text-white">{branding.appName}</span>
+                        <span className="text-2xl font-bold text-foreground">{branding.appName}</span>
                     )}
                 </div>
 
                 <div className="relative z-10 max-w-xl mx-auto space-y-8">
                     <div className="space-y-6">
-                        <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight">
+                        <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-foreground leading-tight">
                             Welcome to {loginBrandName} <br />
                             <span className="text-primary">Fleet Operations System</span>
                         </h1>
-                        <p className="text-lg text-slate-600 dark:text-slate-300 max-w-lg">
+                        <p className="text-lg text-muted-foreground max-w-lg">
                             Manage fleet operations, assignments, time logs, and billing from one secure platform.
                         </p>
                     </div>
 
-                    <div className="space-y-5">
-                        <div className="flex gap-5 items-center bg-white/70 dark:bg-slate-800/60 p-4 rounded-2xl backdrop-blur-xl border border-border/60 shadow-sm transition-all hover:shadow-md">
-                            <div className="h-12 w-12 shrink-0 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center text-green-600 dark:text-green-400">
+                    <div className="space-y-4">
+                        <div className="flex gap-5 items-center bg-card/80 backdrop-blur-sm p-4 rounded-xl border border-border shadow-xs transition-all duration-[var(--duration-base)] hover:shadow-md hover:-translate-y-0.5">
+                            <div className="h-12 w-12 shrink-0 rounded-full bg-emerald-50 dark:bg-emerald-500/15 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
                                 <Truck className="h-6 w-6" />
                             </div>
                             <div>
-                                <h3 className="font-bold text-slate-900 dark:text-white text-lg">Fleet &amp; Assignment Control</h3>
+                                <h3 className="font-semibold text-foreground text-lg">Fleet &amp; Assignment Control</h3>
                             </div>
                         </div>
 
-                        <div className="flex gap-5 items-center bg-white/70 dark:bg-slate-800/60 p-4 rounded-2xl backdrop-blur-xl border border-border/60 shadow-sm transition-all hover:shadow-md">
-                            <div className="h-12 w-12 shrink-0 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center text-blue-600 dark:text-blue-400">
+                        <div className="flex gap-5 items-center bg-card/80 backdrop-blur-sm p-4 rounded-xl border border-border shadow-xs transition-all duration-[var(--duration-base)] hover:shadow-md hover:-translate-y-0.5">
+                            <div className="h-12 w-12 shrink-0 rounded-full bg-blue-50 dark:bg-blue-500/15 flex items-center justify-center text-blue-600 dark:text-blue-400">
                                 <Clock className="h-6 w-6" />
                             </div>
                             <div>
-                                <h3 className="font-bold text-slate-900 dark:text-white text-lg">Time Logs &amp; Timesheets</h3>
+                                <h3 className="font-semibold text-foreground text-lg">Time Logs &amp; Timesheets</h3>
                             </div>
                         </div>
 
-                        <div className="flex gap-5 items-center bg-white/70 dark:bg-slate-800/60 p-4 rounded-2xl backdrop-blur-xl border border-border/60 shadow-sm transition-all hover:shadow-md">
-                            <div className="h-12 w-12 shrink-0 rounded-full bg-indigo-100 dark:bg-indigo-900/30 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
+                        <div className="flex gap-5 items-center bg-card/80 backdrop-blur-sm p-4 rounded-xl border border-border shadow-xs transition-all duration-[var(--duration-base)] hover:shadow-md hover:-translate-y-0.5">
+                            <div className="h-12 w-12 shrink-0 rounded-full bg-accent flex items-center justify-center text-primary">
                                 <Wallet className="h-6 w-6" />
                             </div>
                             <div>
-                                <h3 className="font-bold text-slate-900 dark:text-white text-lg">Billing &amp; Invoicing</h3>
+                                <h3 className="font-semibold text-foreground text-lg">Billing &amp; Invoicing</h3>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <div className="absolute bottom-12 left-12 text-sm text-slate-400">© {appYear} UPTURNIST. Authorized access only.</div>
+                <div className="absolute bottom-12 left-12 text-sm text-muted-foreground/70">© {appYear} UPTURNIST. Authorized access only.</div>
             </div>
 
             <div className="w-full lg:w-1/2 flex flex-col items-center justify-center p-8 relative">
@@ -125,12 +125,12 @@ export default function LoginClient({ branding }) {
                             {initials}
                         </div>
                     ) : null}
-                    {branding?.appName && <span className="font-bold text-lg text-slate-900 dark:text-white">{branding.appName}</span>}
+                    {branding?.appName && <span className="font-bold text-lg text-foreground">{branding.appName}</span>}
                 </div>
 
                 <div className="w-full max-w-md space-y-8">
                     <div className="text-center space-y-2">
-                        <h2 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white">Sign in to your account</h2>
+                        <h2 className="text-3xl font-bold tracking-tight text-foreground">Sign in to your account</h2>
                     </div>
 
                     <Card className="border-none shadow-none bg-transparent">
@@ -149,25 +149,25 @@ export default function LoginClient({ branding }) {
                                 )}
 
                                 <div className="space-y-2">
-                                    <Label htmlFor="email" className="text-slate-600 dark:text-slate-400 font-medium">Email Address</Label>
+                                    <Label htmlFor="email" className="text-muted-foreground font-medium">Email Address</Label>
                                     <div className="relative group">
-                                        <Mail className="absolute left-3 top-3 h-5 w-5 text-slate-400 group-focus-within:text-primary transition-colors" />
-                                        <Input id="email" type="email" placeholder="name@company.com" className="pl-10 h-12 bg-white/70 dark:bg-slate-900/60 border-border/70 focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all rounded-xl backdrop-blur" value={email} onChange={(e) => setEmail(e.target.value)} required />
+                                        <Mail className="absolute left-3 top-3 h-5 w-5 text-muted-foreground/60 group-focus-within:text-primary transition-colors" />
+                                        <Input id="email" type="email" placeholder="name@company.com" className="pl-10 h-12 rounded-xl" value={email} onChange={(e) => setEmail(e.target.value)} required />
                                     </div>
                                 </div>
 
                                 <div className="space-y-2">
                                     <div className="flex items-center justify-between">
-                                        <Label htmlFor="password" className="text-slate-600 dark:text-slate-400 font-medium">Password</Label>
+                                        <Label htmlFor="password" className="text-muted-foreground font-medium">Password</Label>
                                         <Link href="/forgot" className="text-sm font-medium text-primary hover:text-primary/80 transition-colors">Forgot password?</Link>
                                     </div>
                                     <div className="relative group">
-                                        <Lock className="absolute left-3 top-3 h-5 w-5 text-slate-400 group-focus-within:text-primary transition-colors" />
+                                        <Lock className="absolute left-3 top-3 h-5 w-5 text-muted-foreground/60 group-focus-within:text-primary transition-colors" />
                                         <Input
                                             id="password"
                                             type={showPassword ? "text" : "password"}
                                             placeholder="Type your password"
-                                            className="pl-10 pr-11 h-12 bg-white/70 dark:bg-slate-900/60 border-border/70 focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all rounded-xl backdrop-blur"
+                                            className="pl-10 pr-11 h-12 rounded-xl"
                                             value={password}
                                             onChange={(e) => setPassword(e.target.value)}
                                             required
@@ -175,7 +175,7 @@ export default function LoginClient({ branding }) {
                                         <button
                                             type="button"
                                             onClick={() => setShowPassword((v) => !v)}
-                                            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
+                                            className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
                                             aria-label={showPassword ? "Hide password" : "Show password"}
                                         >
                                             {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
@@ -199,11 +199,11 @@ export default function LoginClient({ branding }) {
                         </CardContent>
                     </Card>
 
-                    <p className="text-center text-sm text-slate-500 dark:text-slate-400 mt-8">
+                    <p className="text-center text-sm text-muted-foreground mt-8">
                         Protected login. Unauthorized access attempts are monitored and logged.
                     </p>
 
-                    <div className="lg:hidden text-center text-xs text-slate-400 mt-12 pb-4">© {appYear} UPTURNIST. Authorized access only.</div>
+                    <div className="lg:hidden text-center text-xs text-muted-foreground/70 mt-12 pb-4">© {appYear} UPTURNIST. Authorized access only.</div>
                 </div>
             </div>
         </div>

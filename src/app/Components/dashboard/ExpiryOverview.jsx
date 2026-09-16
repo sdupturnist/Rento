@@ -24,7 +24,7 @@ const URGENCY_CONFIG = {
 };
 
 const COLOR_MAP = {
-    indigo: "bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-300",
+    indigo: "bg-accent text-primary",
     violet: "bg-violet-100 dark:bg-violet-900/30 text-violet-600 dark:text-violet-300",
     amber: "bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-300",
     sky: "bg-sky-100 dark:bg-sky-900/30 text-sky-600 dark:text-sky-300",
@@ -42,7 +42,7 @@ export function ExpiryOverview() {
         refreshData(true);
     }, [refreshData]);
 
-    if (loading) return <div className="rounded-2xl border border-slate-200/60 bg-white/50 animate-pulse h-24" />;
+    if (loading) return <div className="rounded-xl border border-border bg-card animate-pulse h-24" />;
 
     // "Upcoming Maintenance" gets its own dedicated dashboard card (UpcomingMaintenanceCard) —
     // exclude it here so it isn't shown twice. It still counts toward the notification bell.
@@ -68,10 +68,10 @@ export function ExpiryOverview() {
     return (
         <section className="space-y-4">
             <div className="flex items-center justify-between">
-                <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
                     <AlertTriangle className="h-5 w-5 text-amber-500" /> Expiry Alerts
                 </h2>
-                <button onClick={fetchData} className="text-xs text-slate-400 hover:text-slate-600 flex items-center gap-1 transition-colors">
+                <button onClick={fetchData} className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 transition-colors">
                     <RefreshCw className="h-3 w-3" /> Refresh
                 </button>
             </div>
@@ -94,52 +94,52 @@ export function ExpiryOverview() {
                             }}
                             className={cn(
                                 "rounded-2xl border p-4 text-left transition-all duration-200 hover:shadow-md",
-                                isActive ? "border-primary/40 bg-primary/5 dark:bg-primary/10 shadow-md" : "border-slate-200/60 bg-white/70 dark:bg-slate-900/70 hover:border-slate-300"
+                                isActive ? "border-primary/40 bg-primary/5 dark:bg-primary/10 shadow-md" : "border-border bg-card hover:border-primary/30"
                             )}
                         >
                             <div className="flex items-start justify-between mb-2">
                                 <div className={cn("h-8 w-8 rounded-xl flex items-center justify-center", colorClass)}><Icon className="h-4 w-4" /></div>
                                 {group.urgentCount > 0 && <span className="text-xs font-bold text-red-600 bg-red-100 px-1.5 py-0.5 rounded-md">{group.urgentCount} action{group.urgentCount !== 1 ? 's' : ''} needed</span>}
                             </div>
-                            <p className="text-xl font-bold text-slate-900 dark:text-white">{group.count}</p>
-                            <p className="text-xs text-slate-500 mt-0.5 leading-tight">{meta.label || group.label}</p>
+                            <p className="text-xl font-bold text-foreground">{group.count}</p>
+                            <p className="text-xs text-muted-foreground mt-0.5 leading-tight">{meta.label || group.label}</p>
                         </button>
                     );
                 })}
             </div>
 
             {selectedGroupId && detailItems.length > 0 && (
-                <div className="rounded-2xl border border-slate-200/60 bg-white/70 dark:bg-slate-900/50 overflow-hidden">
-                    <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-slate-800">
-                        <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                <div className="rounded-xl border border-border bg-card overflow-hidden">
+                    <div className="flex items-center justify-between px-4 py-3 border-b border-border">
+                        <p className="text-sm font-semibold text-foreground">
                             {selectedGroupId === "all" ? `All Expiry Items (${detailItems.length})` : `${GROUP_META[selectedGroupId]?.label || selectedGroupId} — ${detailItems.length} items`}
                         </p>
-                        <button onClick={clearSelection} className="h-6 w-6 flex items-center justify-center rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600">
+                        <button onClick={clearSelection} className="h-6 w-6 flex items-center justify-center rounded-md hover:bg-muted text-muted-foreground hover:text-foreground">
                             <X className="h-3.5 w-3.5" />
                         </button>
                     </div>
 
                     {/* ── Mobile card list (< md) ── */}
-                    <div className="block md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                    <div className="block md:hidden divide-y divide-border">
                         {detailItems.map((item, idx) => {
                             const urgency = URGENCY_CONFIG[item.urgency] || URGENCY_CONFIG.upcoming;
                             const expDate = item.expiry && isValid(new Date(item.expiry)) ? format(new Date(item.expiry), "dd MMM yyyy") : "-";
                             const daysLabel = item.daysLeft < 0 ? `${Math.abs(item.daysLeft)}d ago` : `${item.daysLeft}d`;
                             return (
-                                <div key={`${item.id}-${idx}`} className="p-4 space-y-1.5 hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors">
+                                <div key={`${item.id}-${idx}`} className="p-4 space-y-1.5 hover:bg-muted/50 transition-colors">
                                     <div className="flex items-start justify-between gap-2">
                                         <div>
-                                            <p className="font-semibold text-slate-800 dark:text-slate-200 text-sm">{item.name}</p>
-                                            {item.subLabel && <p className="text-xs text-slate-400">{item.subLabel}</p>}
+                                            <p className="font-semibold text-foreground text-sm">{item.name}</p>
+                                            {item.subLabel && <p className="text-xs text-muted-foreground">{item.subLabel}</p>}
                                         </div>
                                         <span className={cn("inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium border shrink-0", urgency.className)}>
                                             {urgency.label}
                                         </span>
                                     </div>
                                     <div className="flex items-center gap-3 flex-wrap">
-                                        <span className="font-mono text-xs text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">{item.code}</span>
-                                        {selectedGroupId === "all" && <span className="text-xs text-slate-500">{item.type}</span>}
-                                        <span className="text-xs text-slate-500">{expDate}</span>
+                                        <span className="font-mono text-xs text-muted-foreground bg-muted px-1.5 py-0.5 rounded">{item.code}</span>
+                                        {selectedGroupId === "all" && <span className="text-xs text-muted-foreground">{item.type}</span>}
+                                        <span className="text-xs text-muted-foreground">{expDate}</span>
                                         <span className={cn("font-semibold text-xs", item.urgency === "expired" ? "text-red-600" : item.urgency === "critical" ? "text-orange-600" : item.urgency === "warning" ? "text-amber-600" : "text-blue-600")}>
                                             {daysLabel}
                                         </span>
@@ -156,31 +156,31 @@ export function ExpiryOverview() {
                     <div className="hidden md:block overflow-x-auto">
                         <table className="w-full text-sm">
                             <thead>
-                                <tr className="bg-slate-50/80 dark:bg-slate-900/30">
-                                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase">Code</th>
-                                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase">Name / Description</th>
-                                    {selectedGroupId === "all" && <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase">Type</th>}
-                                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase">Expiry Date</th>
-                                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase">Days Left</th>
-                                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase">Status</th>
-                                    <th className="text-right px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase">View</th>
+                                <tr className="bg-muted/40">
+                                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-muted-foreground uppercase">Code</th>
+                                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-muted-foreground uppercase">Name / Description</th>
+                                    {selectedGroupId === "all" && <th className="text-left px-4 py-2.5 text-xs font-semibold text-muted-foreground uppercase">Type</th>}
+                                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-muted-foreground uppercase">Expiry Date</th>
+                                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-muted-foreground uppercase">Days Left</th>
+                                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-muted-foreground uppercase">Status</th>
+                                    <th className="text-right px-4 py-2.5 text-xs font-semibold text-muted-foreground uppercase">View</th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                            <tbody className="divide-y divide-border">
                                 {detailItems.map((item, idx) => {
                                     const urgency = URGENCY_CONFIG[item.urgency] || URGENCY_CONFIG.upcoming;
                                     const expDate = item.expiry && isValid(new Date(item.expiry)) ? format(new Date(item.expiry), "dd MMM yyyy") : "-";
                                     const daysLabel = item.daysLeft < 0 ? `${Math.abs(item.daysLeft)}d ago` : `${item.daysLeft}d`;
 
                                     return (
-                                        <tr key={`${item.id}-${idx}`} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors">
-                                            <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400 font-medium">{item.code}</td>
+                                        <tr key={`${item.id}-${idx}`} className="hover:bg-muted/50 transition-colors">
+                                            <td className="px-4 py-3 font-mono text-xs text-muted-foreground font-medium">{item.code}</td>
                                             <td className="px-4 py-3">
-                                                <p className="font-medium text-slate-800 dark:text-slate-200 text-sm">{item.name}</p>
-                                                {item.subLabel && <p className="text-xs text-slate-400">{item.subLabel}</p>}
+                                                <p className="font-medium text-foreground text-sm">{item.name}</p>
+                                                {item.subLabel && <p className="text-xs text-muted-foreground">{item.subLabel}</p>}
                                             </td>
-                                            {selectedGroupId === "all" && <td className="px-4 py-3 text-xs text-slate-500">{item.type}</td>}
-                                            <td className="px-4 py-3 text-sm text-slate-600 dark:text-slate-400">{expDate}</td>
+                                            {selectedGroupId === "all" && <td className="px-4 py-3 text-xs text-muted-foreground">{item.type}</td>}
+                                            <td className="px-4 py-3 text-sm text-muted-foreground">{expDate}</td>
                                             <td className="px-4 py-3">
                                                 <span className={cn("font-semibold text-sm", item.urgency === "expired" ? "text-red-600" : item.urgency === "critical" ? "text-orange-600" : item.urgency === "warning" ? "text-amber-600" : "text-blue-600")}>
                                                     {daysLabel}

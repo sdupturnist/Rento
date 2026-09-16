@@ -476,7 +476,7 @@ export function TimesheetDetail({ timesheet }) {
                     <h2 className="text-3xl font-bold tracking-tight">{timesheet.timesheetCode}</h2>
                     <div className="flex items-center gap-2 text-muted-foreground mt-1 flex-wrap">
                         {timesheet.isInternal
-                            ? <Badge variant="secondary" className="bg-slate-100 text-slate-700">Internal</Badge>
+                            ? <Badge variant="secondary" className="bg-muted text-muted-foreground">Internal</Badge>
                             : (
                                 <>
                                     <span>{timesheet.customer?.companyName ?? "—"}</span>
@@ -574,7 +574,7 @@ export function TimesheetDetail({ timesheet }) {
         </Alert>)}
 
         <div className="grid gap-4 md:grid-cols-4">
-            <Card className="bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm border border-slate-200/60 dark:border-slate-800/60">
+            <Card className="shadow-xs">
                 <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                     <CardTitle className="text-sm font-medium">Total Hours</CardTitle>
                 </CardHeader>
@@ -582,7 +582,7 @@ export function TimesheetDetail({ timesheet }) {
                     <div className="text-2xl font-bold">{timesheet.totalHours.toFixed(1)}</div>
                 </CardContent>
             </Card>
-            <Card className="bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm border border-slate-200/60 dark:border-slate-800/60 col-span-2">
+            <Card className="shadow-xs col-span-2">
                 <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                     <CardTitle className="text-sm font-medium">Breakdown</CardTitle>
                 </CardHeader>
@@ -592,18 +592,18 @@ export function TimesheetDetail({ timesheet }) {
                             <span className="text-xs text-muted-foreground uppercase tracking-wider block">Regular</span>
                             <span className="font-semibold">{timesheet.totalRegularHours?.toFixed(1) || "0.0"}</span>
                         </div>
-                        <div className="border-l pl-4 border-slate-200 dark:border-slate-700">
+                        <div className="border-l pl-4 border-border">
                             <span className="text-xs text-muted-foreground uppercase tracking-wider block">Overtime</span>
                             <span className="font-semibold text-amber-600 dark:text-amber-500">{timesheet.totalOvertimeHours?.toFixed(1) || "0.0"}</span>
                         </div>
-                        <div className="border-l pl-4 border-slate-200 dark:border-slate-700">
+                        <div className="border-l pl-4 border-border">
                             <span className="text-xs text-muted-foreground uppercase tracking-wider block">Holiday</span>
                             <span className="font-semibold text-red-600 dark:text-red-500">{timesheet.totalHolidayHours?.toFixed(1) || "0.0"}</span>
                         </div>
                     </div>
                 </CardContent>
             </Card>
-            <Card className="bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm border border-slate-200/60 dark:border-slate-800/60">
+            <Card className="shadow-xs">
                 <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                     <CardTitle className="text-sm font-medium">Standard Logic</CardTitle>
                 </CardHeader>
@@ -616,7 +616,7 @@ export function TimesheetDetail({ timesheet }) {
         </div>
 
         <div className="grid gap-4 md:grid-cols-2">
-            <Card className="bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm border border-slate-200/60 dark:border-slate-800/60">
+            <Card className="shadow-xs">
                 <CardHeader className="flex flex-row items-center justify-between pb-3">
                     <CardTitle className="text-sm font-medium">Notes</CardTitle>
                     {!editingNotes && !timesheet.approvedAt && timesheet.status !== "INVOICED" && (
@@ -655,17 +655,17 @@ export function TimesheetDetail({ timesheet }) {
             </Card>
 
             {timesheet.lpoNumber || timesheet.lpoAttachmentPath ? (
-                <Card className="bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm border border-slate-200/60 dark:border-slate-800/60">
+                <Card className="shadow-xs">
                     <CardHeader className="pb-3">
                         <CardTitle className="text-sm font-medium flex items-center gap-2">
-                            <FileText className="h-4 w-4 text-slate-400" />
+                            <FileText className="h-4 w-4 text-muted-foreground/70" />
                             LPO Reference
                         </CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-3">
                         <div className="space-y-1">
                             <span className="text-xs text-muted-foreground block">LPO Number</span>
-                            <span className="text-sm font-medium text-slate-800 dark:text-slate-200">
+                            <span className="text-sm font-medium text-foreground">
                                 {timesheet.lpoNumber || "—"}
                             </span>
                         </div>
@@ -687,14 +687,14 @@ export function TimesheetDetail({ timesheet }) {
                     </CardContent>
                 </Card>
             ) : (
-                <Card className="bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm border border-slate-200/60 dark:border-slate-800/60 opacity-50">
+                <Card className="shadow-xs opacity-50">
                     <CardHeader className="pb-3">
-                        <CardTitle className="text-sm font-medium flex items-center gap-2 text-slate-400">
+                        <CardTitle className="text-sm font-medium flex items-center gap-2 text-muted-foreground/70">
                             <FileText className="h-4 w-4" />
                             LPO Reference
                         </CardTitle>
                     </CardHeader>
-                    <CardContent className="p-6 flex items-center justify-center text-slate-400 text-sm italic">
+                    <CardContent className="p-6 flex items-center justify-center text-muted-foreground/70 text-sm italic">
                         No LPO reference provided.
                     </CardContent>
                 </Card>
@@ -702,16 +702,16 @@ export function TimesheetDetail({ timesheet }) {
         </div>
 
         {(timesheet.isSignedTimesheet || timesheet.attachmentPath) && (
-            <Card className="bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm border border-slate-200/60 dark:border-slate-800/60">
+            <Card className="shadow-xs">
                 <CardHeader className="pb-3">
                     <CardTitle className="text-sm font-medium flex items-center gap-2">
-                        <FileCheck className="h-4 w-4 text-slate-400" />
+                        <FileCheck className="h-4 w-4 text-muted-foreground/70" />
                         Signed Timesheet
                     </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3">
                     <div className="flex items-center gap-2">
-                        <div className={`h-2 w-2 rounded-full ${timesheet.isSignedTimesheet ? 'bg-green-500' : 'bg-slate-300 dark:bg-slate-700'}`} />
+                        <div className={`h-2 w-2 rounded-full ${timesheet.isSignedTimesheet ? 'bg-green-500' : 'bg-muted-foreground/30'}`} />
                         <span className="text-sm text-muted-foreground">
                             {timesheet.isSignedTimesheet && timesheet.signatureDate
                                 ? `Signed and verified on ${format(new Date(timesheet.signatureDate), "MMM d, yyyy")}`
@@ -736,7 +736,7 @@ export function TimesheetDetail({ timesheet }) {
             </Card>
         )}
 
-        <Card className="bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm border border-slate-200/60 dark:border-slate-800/60">
+        <Card className="shadow-xs">
             <CardHeader className="flex flex-row items-center justify-between">
                 <CardTitle>Timesheet Lines</CardTitle>
                 <div className="flex items-center gap-4">
@@ -828,7 +828,7 @@ export function TimesheetDetail({ timesheet }) {
                                     <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
                                         {line._dateLabel}
                                         {line._shiftLabel && (
-                                            <div className="text-[10px] text-slate-400 dark:text-slate-500">{line._shiftLabel}</div>
+                                            <div className="text-[10px] text-muted-foreground/70">{line._shiftLabel}</div>
                                         )}
                                     </TableCell>
                                     <TableCell>
@@ -885,7 +885,7 @@ export function TimesheetDetail({ timesheet }) {
         </Card>
         
         {/* Activity Log */}
-        <Card className="bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm border border-slate-200/60 dark:border-slate-800/60">
+        <Card className="shadow-xs">
             <CardHeader>
                 <CardTitle className="text-sm font-medium">Activity Log</CardTitle>
             </CardHeader>

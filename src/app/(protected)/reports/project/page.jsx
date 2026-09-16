@@ -436,7 +436,7 @@ function ProjectsIncludedCard({ projects }) {
 
 function ReportBody({ assignments, timesheets, invoices, expenses, summary, currencySymbol, showProject }) {
     const tiles = [
-        showProject && summary.totalProjects != null && { label: "Projects", value: summary.totalProjects, icon: Building2, color: "text-indigo-600 dark:text-indigo-400" },
+        showProject && summary.totalProjects != null && { label: "Projects", value: summary.totalProjects, icon: Building2, color: "text-primary" },
         { label: "Assignments", value: summary.totalAssignments, icon: ClipboardList, color: "text-blue-600 dark:text-blue-400" },
         { label: "Timesheets", value: summary.totalTimesheets, icon: FileText, color: "text-purple-600 dark:text-purple-400" },
         { label: "Actual Hours", value: `${fmtHours(summary.totalActualHours)} h`, icon: Clock, color: "text-cyan-600 dark:text-cyan-400" },

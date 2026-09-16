@@ -42,7 +42,7 @@ export default async function DashboardLayout({ children, }) {
         <div className="flex h-screen overflow-hidden bg-background overflow-x-hidden">
             <Sidebar branding={brandingData} />
             <div className="flex-1 flex flex-col h-full overflow-hidden min-w-0">
-                <header className="flex h-16 items-center gap-4 px-3 md:px-6 py-4 bg-white/60 dark:bg-slate-900/60 backdrop-blur-xl border-b border-border/70 z-10">
+                <header className="flex h-16 items-center gap-4 px-3 md:px-6 py-4 bg-background/85 backdrop-blur-md border-b border-border z-10">
                     <div className="flex items-center gap-3 lg:hidden">
                         <Sheet>
                             <SheetTrigger asChild>
@@ -51,8 +51,8 @@ export default async function DashboardLayout({ children, }) {
                                     <span className="sr-only">Open navigation</span>
                                 </Button>
                             </SheetTrigger>
-                            <SheetContent side="left" className="w-[18rem] px-0 pt-2 flex flex-col h-full bg-white/95 dark:bg-slate-950/95 backdrop-blur-xl">
-                                <div className="px-4 py-4 border-b border-border/70 shrink-0">
+                            <SheetContent side="left" className="w-[18rem] px-0 pt-2 flex flex-col h-full bg-sidebar">
+                                <div className="px-4 py-4 border-b border-border shrink-0">
                                     <BrandingChip branding={brandingData} href="/" />
                                 </div>
                                 <div className="px-2 py-4 flex-1 overflow-y-auto">
@@ -65,8 +65,8 @@ export default async function DashboardLayout({ children, }) {
                     <div className="flex items-center gap-3 ml-auto">
                         <ExpiryNotificationBell />
                         <Link href="/knowledge-base" title="Knowledge Base (User Manual)">
-                            <Button variant="ghost" size="icon" className="h-9 w-9 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 transition-all duration-300">
-                                <HelpCircle className="h-5 w-5 text-slate-500 hover:text-primary dark:text-slate-400 dark:hover:text-primary transition-colors" />
+                            <Button variant="ghost" size="icon" className="h-9 w-9 rounded-full">
+                                <HelpCircle className="h-5 w-5 text-muted-foreground hover:text-primary transition-colors duration-150" />
                             </Button>
                         </Link>
                         <UserNav />
@@ -75,8 +75,8 @@ export default async function DashboardLayout({ children, }) {
                 <main className="relative flex-1 overflow-y-auto px-3 pb-4 md:px-8 md:pb-10 pt-3 md:pt-6">
                     <PageLoadingOverlay />
                     <div className="mx-auto max-w-7xl w-full space-y-6">{children}</div>
-                    <footer className="mx-auto max-w-7xl w-full mt-10 pt-4 border-t border-border/50">
-                        <p className="text-center text-xs text-slate-400 dark:text-slate-600 tracking-wide">
+                    <footer className="mx-auto max-w-7xl w-full mt-10 pt-4 border-t border-border">
+                        <p className="text-center text-xs text-muted-foreground/70 tracking-wide">
                             © {new Date().getFullYear()} UPTURNIST Rental Management Operation. All rights reserved. · v{packageJson.version}
                         </p>
                     </footer>

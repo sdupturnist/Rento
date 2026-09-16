@@ -15,7 +15,7 @@ function DaysRemainingBadge({ days }) {
     if (days <= 0) return <Badge className="bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400 border-0">Today</Badge>;
     if (days <= 2) return <Badge className="bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400 border-0 font-semibold">{days}d left</Badge>;
     if (days <= 4) return <Badge className="bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 border-0">{days}d left</Badge>;
-    return <Badge variant="outline" className="text-slate-600 border-slate-200 dark:border-slate-700">{days}d left</Badge>;
+    return <Badge variant="outline" className="text-muted-foreground border-input">{days}d left</Badge>;
 }
 
 export function AssignmentsEndingSoon({ data = [] }) {
@@ -28,14 +28,14 @@ export function AssignmentsEndingSoon({ data = [] }) {
     if (!can("Assignment", "List View")) return null;
     return (
         <>
-        <Card className="animate-slide-up-fade backdrop-blur-sm bg-white/80 dark:bg-slate-800/60 border-slate-200/60 dark:border-slate-700/50 shadow-sm w-full min-w-0 overflow-hidden" style={{ animationDelay: "200ms" }}>
-            <CardHeader className="flex flex-col gap-2 border-b border-slate-100 dark:border-slate-700/50 pb-4 overflow-hidden">
+        <Card className="animate-slide-up-fade shadow-xs w-full min-w-0 overflow-hidden" style={{ animationDelay: "200ms" }}>
+            <CardHeader className="flex flex-col gap-2 border-b border-border pb-4 overflow-hidden">
                 <div className="flex items-center justify-between gap-2">
-                    <CardTitle className="text-base sm:text-lg font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                    <CardTitle className="text-base sm:text-lg font-bold text-foreground flex items-center gap-2">
                         <CalendarX className="h-5 w-5 text-rose-500 shrink-0" />
                         Assignment Ending This Week
                     </CardTitle>
-                    <Button variant="outline" size="sm" asChild className="rounded-lg hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-900/20 border-slate-200 dark:border-slate-700 shrink-0">
+                    <Button variant="outline" size="sm" asChild className="rounded-lg hover:bg-accent hover:text-primary border-input shrink-0">
                         <Link href="/assignments">View All</Link>
                     </Button>
                 </div>
@@ -47,14 +47,14 @@ export function AssignmentsEndingSoon({ data = [] }) {
                 {data.length === 0 ? (
                     <div className="py-10 flex flex-col items-center justify-center gap-2 text-center">
                         <CheckCircle2 className="h-8 w-8 text-emerald-500" />
-                        <p className="text-sm text-slate-500 dark:text-slate-400 italic">No assignments ending in the next 7 days.</p>
+                        <p className="text-sm text-muted-foreground italic">No assignments ending in the next 7 days.</p>
                     </div>
                 ) : (
                     <>
                         {/* Mobile card list */}
-                        <div className="block md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                        <div className="block md:hidden divide-y divide-border">
                             {data.map((a) => (
-                                <div key={a.id} className="p-4 space-y-2 hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors">
+                                <div key={a.id} className="p-4 space-y-2 hover:bg-muted/50 transition-colors">
                                     <div className="flex items-start justify-between gap-2">
                                         <button type="button" onClick={() => setQuickViewAssignmentId(a.id)} className="font-semibold text-sm text-primary hover:underline">
                                             {a.assignmentCode}
@@ -62,14 +62,14 @@ export function AssignmentsEndingSoon({ data = [] }) {
                                         <DaysRemainingBadge days={a.daysRemaining} />
                                     </div>
                                     {a.isInternal ? (
-                                        <p className="text-sm font-semibold text-indigo-600 dark:text-indigo-400 italic">Internal Assignment</p>
+                                        <p className="text-sm font-semibold text-primary italic">Internal Assignment</p>
                                     ) : (
                                         <>
-                                            <p className="text-sm font-medium text-slate-700 dark:text-slate-300">{a.customerName || "—"}</p>
-                                            <p className="text-xs text-slate-500 dark:text-slate-400">{a.projectName || "—"}</p>
+                                            <p className="text-sm font-medium text-foreground">{a.customerName || "—"}</p>
+                                            <p className="text-xs text-muted-foreground">{a.projectName || "—"}</p>
                                         </>
                                     )}
-                                    <p className="text-xs text-slate-400">Ends {format(new Date(a.endDate), "dd MMM yyyy")}</p>
+                                    <p className="text-xs text-muted-foreground">Ends {format(new Date(a.endDate), "dd MMM yyyy")}</p>
                                 </div>
                             ))}
                         </div>
@@ -77,42 +77,42 @@ export function AssignmentsEndingSoon({ data = [] }) {
                         {/* Desktop table */}
                         <div className="hidden md:block overflow-x-auto">
                             <Table>
-                                <TableHeader className="bg-slate-50/50 dark:bg-slate-900/20">
-                                    <TableRow className="border-b border-slate-100 dark:border-slate-700/50 hover:bg-transparent">
-                                        <TableHead className="font-semibold text-slate-500 dark:text-slate-400">Assignment</TableHead>
-                                        <TableHead className="font-semibold text-slate-500 dark:text-slate-400">Customer</TableHead>
-                                        <TableHead className="font-semibold text-slate-500 dark:text-slate-400">Project</TableHead>
-                                        <TableHead className="font-semibold text-slate-500 dark:text-slate-400">End Date</TableHead>
-                                        <TableHead className="text-right font-semibold text-slate-500 dark:text-slate-400">Remaining</TableHead>
-                                        <TableHead className="text-right font-semibold text-slate-500 dark:text-slate-400"></TableHead>
+                                <TableHeader className="bg-muted/40">
+                                    <TableRow className="border-b border-border hover:bg-transparent">
+                                        <TableHead className="font-semibold text-muted-foreground">Assignment</TableHead>
+                                        <TableHead className="font-semibold text-muted-foreground">Customer</TableHead>
+                                        <TableHead className="font-semibold text-muted-foreground">Project</TableHead>
+                                        <TableHead className="font-semibold text-muted-foreground">End Date</TableHead>
+                                        <TableHead className="text-right font-semibold text-muted-foreground">Remaining</TableHead>
+                                        <TableHead className="text-right font-semibold text-muted-foreground"></TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
                                     {data.map((a) => (
-                                        <TableRow key={a.id} className="border-b border-slate-50 dark:border-slate-800 hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors">
-                                            <TableCell className="font-semibold text-slate-700 dark:text-slate-200">
+                                        <TableRow key={a.id} className="border-b border-border hover:bg-muted/50 transition-colors">
+                                            <TableCell className="font-semibold text-foreground">
                                                 <button type="button" onClick={() => setQuickViewAssignmentId(a.id)} className="text-primary hover:underline">
                                                     {a.assignmentCode}
                                                 </button>
                                             </TableCell>
-                                            <TableCell className="text-slate-700 dark:text-slate-300">
+                                            <TableCell className="text-foreground">
                                                 {a.isInternal ? (
-                                                    <span className="font-semibold text-indigo-600 dark:text-indigo-400 italic text-sm">Internal</span>
+                                                    <span className="font-semibold text-primary italic text-sm">Internal</span>
                                                 ) : (
                                                     truncateString(a.customerName, 22) || "—"
                                                 )}
                                             </TableCell>
-                                            <TableCell className="text-slate-500 dark:text-slate-400 text-sm">
+                                            <TableCell className="text-muted-foreground text-sm">
                                                 {a.isInternal ? "—" : (truncateString(a.projectName, 22) || "—")}
                                             </TableCell>
-                                            <TableCell className="text-sm text-slate-600 dark:text-slate-400">
+                                            <TableCell className="text-sm text-muted-foreground">
                                                 {format(new Date(a.endDate), "dd MMM yyyy")}
                                             </TableCell>
                                             <TableCell className="text-right">
                                                 <DaysRemainingBadge days={a.daysRemaining} />
                                             </TableCell>
                                             <TableCell className="text-right">
-                                                <Button size="xs" variant="ghost" onClick={() => setQuickViewAssignmentId(a.id)} className="h-7 text-xs px-2 rounded-lg text-slate-500 hover:text-slate-800 flex items-center gap-0.5">
+                                                <Button size="xs" variant="ghost" onClick={() => setQuickViewAssignmentId(a.id)} className="h-7 text-xs px-2 rounded-lg text-muted-foreground hover:text-foreground flex items-center gap-0.5">
                                                     View<ArrowRight className="h-3 w-3" />
                                                 </Button>
                                             </TableCell>

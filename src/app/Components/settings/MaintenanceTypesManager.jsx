@@ -174,7 +174,7 @@ export function MaintenanceTypesManager() {
                                     </TableCell>
                                     <TableCell>
                                         {type.isRoutine
-                                            ? <Badge variant="outline" className="text-indigo-600 border-indigo-200">Every {type.intervalDays}d</Badge>
+                                            ? <Badge variant="outline" className="text-primary border-primary/30">Every {type.intervalDays}d</Badge>
                                             : <span className="text-xs text-slate-400">One-off</span>}
                                     </TableCell>
                                     <TableCell className="text-right">

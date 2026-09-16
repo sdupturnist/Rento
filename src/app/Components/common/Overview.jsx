@@ -25,29 +25,29 @@ export function OverviewSection({ title, description, children, className, }) {
 }
 export function InfoGrid({ children, cols = 2 }) {
     const gridClass = cols === 3 ? "md:grid-cols-2 lg:grid-cols-3" : cols === 2 ? "md:grid-cols-2" : "";
-    return <div className={cn("grid gap-3", gridClass)}>{children}</div>;
+    return <div className={cn("grid gap-3 items-start", gridClass)}>{children}</div>;
 }
 export function InfoField({ label, value, muted, }) {
     if (value === undefined || value === null || value === "")
         return null;
-    return (<div className="flex items-start justify-between gap-3 rounded-lg border border-border/60 px-3 py-2 bg-white/40 dark:bg-slate-900/40">
-      <span className="text-sm text-muted-foreground">{label}</span>
-      <span className={cn("text-sm font-medium text-right", muted && "text-muted-foreground")}>{value}</span>
+    return (<div className="rounded-lg border border-border bg-muted/30 px-3 py-2.5">
+      <div className="text-xs font-medium text-muted-foreground">{label}</div>
+      <div className={cn("text-sm font-semibold text-foreground mt-0.5 break-words", muted && "text-muted-foreground font-medium")}>{value}</div>
     </div>);
 }
 export function SectionGrid({ children }) {
-    return <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">{children}</div>;
+    return <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 items-start">{children}</div>;
 }
 export function FileList({ files }) {
     if (!files || files.length === 0)
-        return <div className="text-center py-6 text-muted-foreground">No documents attached.</div>;
-    return (<div className="rounded-xl border border-border/70 divide-y">
-      {files.map((f, idx) => (<div key={f.id ?? idx} className="flex items-center justify-between p-4 hover:bg-muted/40">
-          <div>
-            <p className="font-medium text-sm">{f.name}</p>
-            {f.expiryDate && (<p className="text-xs text-muted-foreground">Expires: {new Date(f.expiryDate).toLocaleDateString()}</p>)}
+        return <div className="text-center py-6 text-muted-foreground text-sm">No documents attached.</div>;
+    return (<div className="rounded-xl border border-border divide-y divide-border overflow-hidden">
+      {files.map((f, idx) => (<div key={f.id ?? idx} className="flex items-center justify-between p-4 hover:bg-muted/40 transition-colors duration-150">
+          <div className="min-w-0">
+            <p className="font-medium text-sm text-foreground truncate">{f.name}</p>
+            {f.expiryDate && (<p className="text-xs text-muted-foreground mt-0.5">Expires: {new Date(f.expiryDate).toLocaleDateString()}</p>)}
           </div>
-          <a className="text-sm font-medium text-primary hover:underline" href={f.url} target="_blank" rel="noopener noreferrer">
+          <a className="text-sm font-medium text-primary hover:underline shrink-0 ml-3" href={f.url} target="_blank" rel="noopener noreferrer">
             View
           </a>
         </div>))}
