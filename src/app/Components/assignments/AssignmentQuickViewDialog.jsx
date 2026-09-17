@@ -35,7 +35,7 @@ function childLabel(child) {
  * once the dialog is actually open. Mirrors the full detail page's Overview +
  * Blocks + Attachments tabs (minus edit actions and the Activity Log tab).
  */
-export function AssignmentQuickViewDialog({ assignmentId, open, onOpenChange }) {
+export function AssignmentQuickViewDialog({ assignmentId, open, onOpenChange, hideBlocks = false }) {
     const { data: assignment, isLoading, isError } = useQuery({
         queryKey: ["assignment-quick-view", assignmentId],
         queryFn: async () => {
@@ -92,7 +92,7 @@ export function AssignmentQuickViewDialog({ assignmentId, open, onOpenChange }) 
                                 </div>
                             </div>
 
-                            {assignment.blocks?.length > 0 && (
+                            {!hideBlocks && assignment.blocks?.length > 0 && (
                                 <div>
                                     <div className="text-xs text-muted-foreground mb-1.5">Blocks ({assignment.blocks.length})</div>
                                     <div className="space-y-2">

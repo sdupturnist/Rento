@@ -13,6 +13,8 @@ import { OverviewPage, OverviewSection, SectionGrid, InfoGrid, InfoField } from 
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { Forbidden } from "@/app/Components/common/Forbidden";
 import { formatShiftLabel } from "@/app/lib/shift-utils";
+import { CustomerLink } from "@/app/Components/customers/CustomerLink";
+import { ProjectLink } from "@/app/Components/projects/ProjectLink";
 
 export default async function DailyTimeLogViewPage({ params }) {
     const session = await verifySession();
@@ -106,15 +108,15 @@ export default async function DailyTimeLogViewPage({ params }) {
                             {/* Dynamic Resource Fields based on blockType */}
                             {log.blockType === "VEHICLE" && log.vehicle && (
                                 <>
-                                    <InfoField label="Vehicle" value={<Link href={`/vehicles/${log.vehicle.id}`} className="text-primary hover:underline">{`${log.vehicle.vehicleCode || "—"} - ${log.vehicle.vehicleType?.name || "—"}`}</Link>} />
-                                    <InfoField label="Registration" value={<Link href={`/vehicles/${log.vehicle.id}`} className="text-primary hover:underline">{log.vehicle.regNo || "No Reg No"}</Link>} />
+                                    <InfoField label="Vehicle" value={`${log.vehicle.vehicleCode || "—"} - ${log.vehicle.vehicleType?.name || "—"}`} />
+                                    <InfoField label="Registration" value={log.vehicle.regNo || "No Reg No"} />
                                 </>
                             )}
-                            
+
                             {(log.blockType === "VEHICLE" || log.blockType === "OPERATOR") && log.operator && (
                                 <>
-                                    <InfoField label="Operator" value={<Link href={`/operators/${log.operator.id}`} className="text-primary hover:underline">{log.operator.name}</Link>} />
-                                    <InfoField label="Operator Code" value={<Link href={`/operators/${log.operator.id}`} className="text-primary hover:underline">{log.operator.operatorCode}</Link>} />
+                                    <InfoField label="Operator" value={log.operator.name} />
+                                    <InfoField label="Operator Code" value={log.operator.operatorCode} />
                                 </>
                             )}
 
@@ -126,8 +128,12 @@ export default async function DailyTimeLogViewPage({ params }) {
                                 <InfoField label="Labour Type" value={log.labour.labourType} />
                             )}
 
-                            <InfoField label="Customer" value={log.customer?.companyName || "Internal"} />
-                            <InfoField label="Project" value={log.project?.name || "N/A"} />
+                            <InfoField label="Customer" value={log.customer ? (
+                                <CustomerLink customerId={log.customerId}>{log.customer.companyName}</CustomerLink>
+                            ) : "Internal"} />
+                            <InfoField label="Project" value={log.project ? (
+                                <ProjectLink projectId={log.projectId}>{log.project.name}</ProjectLink>
+                            ) : "N/A"} />
                             <InfoField label="Assignment" value={log.assignment.assignmentCode} />
                             <InfoField label="Status Flags" value={<div className="flex flex-wrap gap-2 justify-end">
                                 {log.isWeekend && <Badge variant="secondary">Weekend</Badge>}

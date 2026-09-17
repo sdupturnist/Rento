@@ -22,6 +22,13 @@ import { usePermissions } from "@/app/Components/auth/PermissionsProvider";
 import { shiftInterval, intervalsOverlap, isValidShiftDuration, isValidShiftTimeString, computeShiftStartAt, formatShiftLabel } from "@/app/lib/shift-utils";
 import { useUploadCleanup } from "@/app/lib/hooks/useUploadCleanup";
 import { MasterConfigNotice } from "@/app/Components/common/MasterConfigNotice";
+import { CustomerLink } from "@/app/Components/customers/CustomerLink";
+import { ProjectLink } from "@/app/Components/projects/ProjectLink";
+import { VehicleLink } from "@/app/Components/vehicles/VehicleLink";
+import { OperatorLink } from "@/app/Components/operators/OperatorLink";
+import { MaterialLink } from "@/app/Components/materials/MaterialLink";
+import { LabourLink } from "@/app/Components/labours/LabourLink";
+import { DetourTemplateLink } from "@/app/Components/detour-templates/DetourTemplateLink";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -291,22 +298,49 @@ export function AssignmentForm({ initialData, canSplit = false }) {
     const blockRefs = useRef([]);
     const prevBlockLengthRef = useRef(null);
     useEffect(() => {
-        if (prevBlockLengthRef.current !== null && blockFields.length > prevBlockLengthRef.current) {
+        const prevLength = prevBlockLengthRef.current;
+        prevBlockLengthRef.current = blockFields.length;
+        // Keep in sync with blockFields — a remove() shifts every ref after the
+        // removed index, and without truncating here a stale/detached node could
+        // otherwise linger at the tail past the current length.
+        blockRefs.current.length = blockFields.length;
+        if (prevLength !== null && blockFields.length > prevLength) {
             const newIndex = blockFields.length - 1;
             // A newly-added block's conditional fields (withOperator/operatorId,
-            // enableAutoTimeLogs's overtime+weekends pair, etc.) mount a frame after
-            // this effect runs, growing the block's real height — scrolling
-            // immediately computes "start" against that shorter, pre-growth layout,
-            // so the resting scroll position lands past the block's actual top.
-            // Two rAFs wait for that layout to settle (mount + reflow) before scrolling.
-            requestAnimationFrame(() => {
-                requestAnimationFrame(() => {
-                    const newEl = blockRefs.current[newIndex];
-                    if (newEl) newEl.scrollIntoView({ behavior: "smooth", block: "start" });
-                });
-            });
+            // enableAutoTimeLogs's overtime+weekends pair, etc.) can still be growing
+            // across several renders after this effect first fires — scrolling too
+            // early computes "start" against that shorter, pre-growth layout, so the
+            // resting scroll position lands past the block's actual top. Instead of
+            // guessing a fixed number of frames to wait, poll the block's own height
+            // every frame and only scroll once it's stayed unchanged for a few frames
+            // in a row (i.e. layout has actually settled), with a bounded number of
+            // attempts so this can't spin forever if something keeps the block resizing.
+            let rafId;
+            let lastHeight = -1;
+            let stableFrames = 0;
+            let attempts = 0;
+            const STABLE_FRAMES_NEEDED = 4;
+            const MAX_ATTEMPTS = 90; // ~1.5s at 60fps, well past any realistic settle time
+            const tick = () => {
+                const el = blockRefs.current[newIndex];
+                if (!el) return;
+                const height = el.getBoundingClientRect().height;
+                if (height === lastHeight) {
+                    stableFrames++;
+                } else {
+                    stableFrames = 0;
+                    lastHeight = height;
+                }
+                attempts++;
+                if (stableFrames >= STABLE_FRAMES_NEEDED || attempts >= MAX_ATTEMPTS) {
+                    el.scrollIntoView({ behavior: "smooth", block: "start" });
+                    return;
+                }
+                rafId = requestAnimationFrame(tick);
+            };
+            rafId = requestAnimationFrame(tick);
+            return () => cancelAnimationFrame(rafId);
         }
-        prevBlockLengthRef.current = blockFields.length;
     }, [blockFields.length]);
     const { fields: attachmentFields, append: appendAttachment, remove: removeAttachment } = useFieldArray({
         control: form.control,
@@ -780,7 +814,7 @@ export function AssignmentForm({ initialData, canSplit = false }) {
                             </FormItem>
                         )} />
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
                             {!watchIsInternal && (
                                 <FormField control={form.control} name="customerId" render={({ field }) => (
                                     <FormItem>
@@ -804,6 +838,13 @@ export function AssignmentForm({ initialData, canSplit = false }) {
                                                 </Button>
                                             )}
                                         </div>
+                                        {field.value && (
+                                            <p className="text-xs text-muted-foreground mt-1.5">
+                                                Selected: <CustomerLink customerId={field.value}>
+                                                    {customers.find(c => c.id === field.value)?.companyName || "View details"}
+                                                </CustomerLink>
+                                            </p>
+                                        )}
                                         <FormMessage />
                                     </FormItem>
                                 )} />
@@ -821,6 +862,13 @@ export function AssignmentForm({ initialData, canSplit = false }) {
                                                 {projects.map(p => <SelectItem key={p.id} value={p.id.toString()}>{p.name}</SelectItem>)}
                                             </SelectContent>
                                         </Select>
+                                        {field.value && (
+                                            <p className="text-xs text-muted-foreground mt-1.5">
+                                                Selected: <ProjectLink projectId={field.value}>
+                                                    {projects.find(p => p.id === field.value)?.name || "View details"}
+                                                </ProjectLink>
+                                            </p>
+                                        )}
                                         <FormMessage />
                                     </FormItem>
                                 )} />
@@ -918,7 +966,7 @@ export function AssignmentForm({ initialData, canSplit = false }) {
                                     <Plus className="mr-2 h-4 w-4" /> Add Block <ChevronDown className="ml-2 h-4 w-4" />
                                 </Button>
                             </DropdownMenuTrigger>
-                            <DropdownMenuContent align="start">
+                            <DropdownMenuContent align="start" onCloseAutoFocus={(e) => e.preventDefault()}>
                                 {Object.entries(BLOCK_TYPE_META).map(([type, meta]) => {
                                     const Icon = meta.icon;
                                     return (
@@ -1013,6 +1061,14 @@ function VehicleBlockFields({ blockIndex, form, vehicles, operators, workTypes, 
                                     return <SelectItem key={v.id} value={v.id.toString()} className={busy ? "text-orange-600 dark:text-orange-400" : ""}>{busy ? "⚠ " : ""}{v.vehicleCode} ({v.regNo || "No Reg"}) — {v.model?.name ?? ""}{busy ? " (Busy)" : ""}</SelectItem>;
                                 })}</SelectContent>
                         </Select>
+                        {field.value && (() => {
+                            const selectedVehicle = vehicles.find(v => v.id === field.value);
+                            return selectedVehicle ? (
+                                <p className="text-xs text-muted-foreground mt-1.5">
+                                    Selected: <VehicleLink vehicleId={selectedVehicle.id}>{selectedVehicle.vehicleCode} ({selectedVehicle.regNo || "No Reg"})</VehicleLink>
+                                </p>
+                            ) : null;
+                        })()}
                         <FormMessage />
                     </FormItem>
                 )} />
@@ -1041,6 +1097,14 @@ function VehicleBlockFields({ blockIndex, form, vehicles, operators, workTypes, 
                                         return <SelectItem key={o.id} value={o.id.toString()} className={busy ? "text-orange-600 dark:text-orange-400" : ""}>{busy ? "⚠ " : ""}{o.name} ({o.operatorCode}){busy ? " (Busy)" : ""}</SelectItem>;
                                     })}</SelectContent>
                             </Select>
+                            {field.value && (() => {
+                                const selectedOperator = operators.find(o => o.id === field.value);
+                                return selectedOperator ? (
+                                    <p className="text-xs text-muted-foreground mt-1.5">
+                                        Selected: <OperatorLink operatorId={selectedOperator.id}>{selectedOperator.name} ({selectedOperator.operatorCode})</OperatorLink>
+                                    </p>
+                                ) : null;
+                            })()}
                             <FormMessage />
                         </FormItem>
                     )} />
@@ -1101,6 +1165,14 @@ function OperatorBlockFields({ blockIndex, form, operators, workTypes, watchStar
                                     return <SelectItem key={o.id} value={o.id.toString()} className={busy ? "text-orange-600 dark:text-orange-400" : ""}>{busy ? "⚠ " : ""}{o.name} ({o.operatorCode}){busy ? " (Busy)" : ""}</SelectItem>;
                                 })}</SelectContent>
                         </Select>
+                        {field.value && (() => {
+                            const selectedOperator = operators.find(o => o.id === field.value);
+                            return selectedOperator ? (
+                                <p className="text-xs text-muted-foreground mt-1.5">
+                                    Selected: <OperatorLink operatorId={selectedOperator.id}>{selectedOperator.name} ({selectedOperator.operatorCode})</OperatorLink>
+                                </p>
+                            ) : null;
+                        })()}
                         <FormMessage />
                     </FormItem>
                 )} />
@@ -1167,6 +1239,11 @@ function MaterialBlockFields({ blockIndex, form, materials, watchStartDate: prop
                                 ))}
                             </SelectContent>
                         </Select>
+                        {selectedMaterial && (
+                            <p className="text-xs text-muted-foreground mt-1.5">
+                                Selected: <MaterialLink materialId={selectedMaterial.id}>{selectedMaterial.name}</MaterialLink>
+                            </p>
+                        )}
                         <FormMessage />
                     </FormItem>
                 )} />
@@ -1241,6 +1318,11 @@ function LabourBlockFields({ blockIndex, form, labours, watchStartDate: propStar
                                 ))}
                             </SelectContent>
                         </Select>
+                        {selectedLabour && (
+                            <p className="text-xs text-muted-foreground mt-1.5">
+                                Selected: <LabourLink labourId={selectedLabour.id}>{selectedLabour.labourType}</LabourLink>
+                            </p>
+                        )}
                         <FormMessage />
                     </FormItem>
                 )} />
@@ -1390,6 +1472,11 @@ function DetourBlockFields({ blockIndex, form, detourTemplates, vehicles, operat
                                 {detourTemplates.map(t => <SelectItem key={t.id} value={t.id.toString()}>{t.templateCode} — {t.name}</SelectItem>)}
                             </SelectContent>
                         </Select>
+                        {selectedTemplate && (
+                            <p className="text-xs text-muted-foreground mt-1.5">
+                                Selected: <DetourTemplateLink templateId={selectedTemplate.id}>{selectedTemplate.templateCode} — {selectedTemplate.name}</DetourTemplateLink>
+                            </p>
+                        )}
                         <FormMessage />
                     </FormItem>
                 )} />

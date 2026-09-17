@@ -15,6 +15,8 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { usePermissions } from "@/app/Components/auth/PermissionsProvider";
 import { PaginationControls } from "@/app/Components/common/PaginationControls";
 import { AssignmentQuickViewDialog } from "@/app/Components/assignments/AssignmentQuickViewDialog";
+import { CustomerLink } from "@/app/Components/customers/CustomerLink";
+import { ProjectLink } from "@/app/Components/projects/ProjectLink";
 
 /** Renders each linked assignment's code as its own clickable link (comma-separated),
  * opening the assignment quick-view popup instead of navigating away. */
@@ -107,7 +109,9 @@ export function TimesheetTable({ data, total, page, pageSize, filterParams = {} 
                                 <div className="font-semibold text-foreground text-sm truncate">
                                     {item.isInternal
                                         ? <span className="text-muted-foreground italic text-xs">Internal</span>
-                                        : item.customer?.companyName || "—"
+                                        : item.customer ? (
+                                            <CustomerLink customerId={item.customerId} className="hover:underline text-left">{item.customer.companyName}</CustomerLink>
+                                        ) : "—"
                                     }
                                 </div>
                                 <div className="text-xs text-muted-foreground mt-0.5 font-mono">
@@ -132,7 +136,7 @@ export function TimesheetTable({ data, total, page, pageSize, filterParams = {} 
                             {item.project?.name && (
                                 <div>
                                     <span className="text-muted-foreground font-normal">Project:</span>{" "}
-                                    <span className="font-medium text-foreground">{item.project.name}</span>
+                                    <ProjectLink projectId={item.projectId} className="font-medium text-blue-600 dark:text-blue-400 hover:underline">{item.project.name}</ProjectLink>
                                 </div>
                             )}
                             {item.assignments?.length > 0 && (
@@ -218,10 +222,16 @@ export function TimesheetTable({ data, total, page, pageSize, filterParams = {} 
                         <TableCell title={item.customer?.companyName ?? "Internal"}>
                             {item.isInternal
                                 ? <span className="text-muted-foreground italic text-xs">Internal</span>
-                                : truncateString(item.customer?.companyName, 20) || "—"
+                                : item.customer ? (
+                                    <CustomerLink customerId={item.customerId}>{truncateString(item.customer.companyName, 20)}</CustomerLink>
+                                ) : "—"
                             }
                         </TableCell>
-                        <TableCell title={item.project?.name}>{truncateString(item.project?.name, 20) || "-"}</TableCell>
+                        <TableCell title={item.project?.name}>
+                            {item.project ? (
+                                <ProjectLink projectId={item.projectId}>{truncateString(item.project.name, 20)}</ProjectLink>
+                            ) : "-"}
+                        </TableCell>
                         <TableCell title={item.assignmentCodes}>
                             <AssignmentCodeLinks assignments={item.assignments} onSelect={setQuickViewAssignmentId} />
                         </TableCell>

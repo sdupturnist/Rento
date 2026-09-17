@@ -18,6 +18,8 @@ import { CurrencySymbol } from "@/app/Components/ui/CurrencySymbol";
 import { useSettings } from "@/app/Components/providers/SettingsProvider";
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import { TimesheetQuickViewDialog } from "@/app/Components/timesheets/TimesheetQuickViewDialog";
+import { CustomerLink } from "@/app/Components/customers/CustomerLink";
+import { ProjectLink } from "@/app/Components/projects/ProjectLink";
 
 export function InvoiceList() {
     const queryClient = useQueryClient();
@@ -130,7 +132,9 @@ export function InvoiceList() {
                                 <div className="flex items-start justify-between gap-2">
                                     <div className="min-w-0">
                                         <div className="font-semibold text-foreground text-sm truncate flex items-center gap-1.5">
-                                            {invoice.customer?.companyName || <span className="italic text-muted-foreground">Internal</span>}
+                                            {invoice.customer ? (
+                                                <CustomerLink customerId={invoice.customerId} className="hover:underline text-left">{invoice.customer.companyName}</CustomerLink>
+                                            ) : <span className="italic text-muted-foreground">Internal</span>}
                                             {invoice.sentAt && (
                                                 <Badge variant="outline" className="border-green-600 text-green-700 dark:text-green-400">Sent</Badge>
                                             )}
@@ -147,7 +151,7 @@ export function InvoiceList() {
                                     {invoice.project?.name && (
                                         <div>
                                             <span className="text-muted-foreground">Project:</span>{" "}
-                                            <span className="font-medium text-foreground">{invoice.project.name}</span>
+                                            <ProjectLink projectId={invoice.projectId} className="font-medium text-blue-600 dark:text-blue-400 hover:underline">{invoice.project.name}</ProjectLink>
                                         </div>
                                     )}
                                     {(invoice.timesheets?.length > 0 || invoice.timesheet) && (
@@ -253,8 +257,16 @@ export function InvoiceList() {
                                             </div>
                                         </TableCell>
                                         <TableCell>{format(new Date(invoice.date), "MMM d, yyyy")}</TableCell>
-                                        <TableCell title={invoice.customer?.companyName}>{truncateString(invoice.customer?.companyName, 20) || "—"}</TableCell>
-                                        <TableCell title={invoice.project?.name}>{truncateString(invoice.project?.name, 20) || "-"}</TableCell>
+                                        <TableCell title={invoice.customer?.companyName}>
+                                            {invoice.customer ? (
+                                                <CustomerLink customerId={invoice.customerId}>{truncateString(invoice.customer.companyName, 20)}</CustomerLink>
+                                            ) : "—"}
+                                        </TableCell>
+                                        <TableCell title={invoice.project?.name}>
+                                            {invoice.project ? (
+                                                <ProjectLink projectId={invoice.projectId}>{truncateString(invoice.project.name, 20)}</ProjectLink>
+                                            ) : "-"}
+                                        </TableCell>
                                         <TableCell title={(invoice.timesheets?.length > 0 ? invoice.timesheets : [invoice.timesheet].filter(Boolean)).map(t => t.timesheetCode).join(", ")}>
                                             {(invoice.timesheets?.length > 0 || invoice.timesheet) ? (
                                                 (invoice.timesheets?.length > 0 ? invoice.timesheets : [invoice.timesheet]).map((ts, i, arr) => (

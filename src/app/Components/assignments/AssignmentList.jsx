@@ -16,6 +16,8 @@ import { PaginationControls } from "@/app/Components/common/PaginationControls";
 import { StatusBadge } from "@/app/Components/common/StatusBadge";
 import { TimesheetCoverageRing } from "@/app/Components/common/TimesheetCoverageRing";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { CustomerLink } from "@/app/Components/customers/CustomerLink";
+import { ProjectLink } from "@/app/Components/projects/ProjectLink";
 
 export function AssignmentList({ onEdit, canEdit = true, canDelete = true }) {
     const queryClient = useQueryClient();
@@ -128,9 +130,11 @@ export function AssignmentList({ onEdit, canEdit = true, canDelete = true }) {
                             <div className="min-w-0">
                                 <div className="font-semibold text-foreground text-sm truncate">
                                     {assignment.customer ? (
-                                        <span title={assignment.customer.companyName}>
-                                            {assignment.customer.companyName}
-                                        </span>
+                                        <CustomerLink customerId={assignment.customerId} className="hover:underline text-left">
+                                            <span title={assignment.customer.companyName}>
+                                                {assignment.customer.companyName}
+                                            </span>
+                                        </CustomerLink>
                                     ) : (
                                         <span className="text-muted-foreground italic text-xs">Internal</span>
                                     )}
@@ -153,9 +157,9 @@ export function AssignmentList({ onEdit, canEdit = true, canDelete = true }) {
                             {assignment.project && (
                                 <div>
                                     <span className="text-muted-foreground">Project:</span>{" "}
-                                    <span className="font-medium">
+                                    <ProjectLink projectId={assignment.projectId} className="font-medium text-blue-600 dark:text-blue-400 hover:underline">
                                         {assignment.project.name}
-                                    </span>
+                                    </ProjectLink>
                                 </div>
                             )}
                             <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1">
@@ -228,17 +232,23 @@ export function AssignmentList({ onEdit, canEdit = true, canDelete = true }) {
                             </TableCell>
                             <TableCell className="font-medium">
                                 {assignment.customer ? (
-                                    <span title={assignment.customer.companyName}>
-                                        {truncateString(assignment.customer.companyName, 20)}
-                                    </span>
+                                    <CustomerLink customerId={assignment.customerId}>
+                                        <span title={assignment.customer.companyName}>
+                                            {truncateString(assignment.customer.companyName, 20)}
+                                        </span>
+                                    </CustomerLink>
                                 ) : (
                                     <span className="text-muted-foreground italic text-xs">Internal</span>
                                 )}
                             </TableCell>
                             <TableCell>
-                                {assignment.project ? (<span title={assignment.project.name}>
-                                    {truncateString(assignment.project.name, 20)}
-                                </span>) : (<span className="text-muted-foreground">-</span>)}
+                                {assignment.project ? (
+                                    <ProjectLink projectId={assignment.projectId}>
+                                        <span title={assignment.project.name}>
+                                            {truncateString(assignment.project.name, 20)}
+                                        </span>
+                                    </ProjectLink>
+                                ) : (<span className="text-muted-foreground">-</span>)}
                             </TableCell>
                             <TableCell>{format(new Date(assignment.startDate), "dd MMM yyyy")}</TableCell>
                             <TableCell>{format(new Date(assignment.endDate), "dd MMM yyyy")}</TableCell>

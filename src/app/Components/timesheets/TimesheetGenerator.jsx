@@ -12,6 +12,9 @@ import { Checkbox } from "@/app/Components/ui/checkbox";
 import { toast } from "sonner";
 import { startOfMonth, endOfMonth, format } from "date-fns";
 import { usePermissions } from "@/app/Components/auth/PermissionsProvider";
+import { CustomerLink } from "@/app/Components/customers/CustomerLink";
+import { ProjectLink } from "@/app/Components/projects/ProjectLink";
+import { AssignmentLink } from "@/app/Components/assignments/AssignmentLink";
 export function TimesheetGenerator({ currentUserRole }) {
     const router = useRouter();
     const queryClient = useQueryClient();
@@ -319,6 +322,14 @@ export function TimesheetGenerator({ currentUserRole }) {
                                 {customers.map(c => (<SelectItem key={c.id} value={c.id.toString()}>{c.companyName}</SelectItem>))}
                             </SelectContent>
                         </Select>
+                        {customerId && (() => {
+                            const selectedCustomer = customers.find(c => String(c.id) === String(customerId));
+                            return selectedCustomer ? (
+                                <p className="text-xs text-muted-foreground">
+                                    Selected: <CustomerLink customerId={selectedCustomer.id}>{selectedCustomer.companyName}</CustomerLink>
+                                </p>
+                            ) : null;
+                        })()}
                     </div>
 
                     <div className="space-y-2">
@@ -331,6 +342,14 @@ export function TimesheetGenerator({ currentUserRole }) {
                                 {filteredProjects.map(p => (<SelectItem key={p.id} value={p.id.toString()}>{p.name}</SelectItem>))}
                             </SelectContent>
                         </Select>
+                        {projectId && projectId !== "0" && (() => {
+                            const selectedProject = projects.find(p => String(p.id) === String(projectId));
+                            return selectedProject ? (
+                                <p className="text-xs text-muted-foreground">
+                                    Selected: <ProjectLink projectId={selectedProject.id}>{selectedProject.name}</ProjectLink>
+                                </p>
+                            ) : null;
+                        })()}
                     </div>
                     </>)}
 
@@ -361,9 +380,12 @@ export function TimesheetGenerator({ currentUserRole }) {
                                                 />
                                                 <label
                                                     htmlFor={`assign-${a.id}`}
-                                                    className="text-xs font-medium leading-none cursor-pointer select-none"
+                                                    className="text-xs font-medium leading-none cursor-pointer select-none flex items-center gap-1 flex-wrap"
                                                 >
-                                                    {code} <span className="text-muted-foreground">({range})</span>
+                                                    <AssignmentLink assignmentId={a.id} className="text-blue-600 dark:text-blue-400 hover:underline">
+                                                        {code}
+                                                    </AssignmentLink>
+                                                    <span className="text-muted-foreground">({range})</span>
                                                 </label>
                                             </div>
                                         );

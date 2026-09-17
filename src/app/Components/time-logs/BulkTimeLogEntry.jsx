@@ -12,6 +12,7 @@ import { Label } from "@/app/Components/ui/label";
 import { cn } from "@/app/lib/utils";
 import { toLocalDateStr } from "@/app/lib/date-utils";
 import { isValidShiftTimeString } from "@/app/lib/shift-utils";
+import { AssignmentBlockLink } from "@/app/Components/assignments/AssignmentBlockLink";
 
 // Mirrors the per-block defaulting logic in TimeLogForm's single-entry mode —
 // a row should look sensible before the user touches it.
@@ -23,6 +24,7 @@ function buildRow(block, fullDayHours) {
             blockId: block.id,
             blockType: block.blockType,
             label: block.label,
+            raw,
             isQtyBased,
             quantity: raw.quantity || 1,
             workedHours: 0,
@@ -39,6 +41,7 @@ function buildRow(block, fullDayHours) {
         blockId: block.id,
         blockType: block.blockType,
         label: block.label,
+        raw,
         isQtyBased,
         quantity: 1,
         workedHours,
@@ -235,7 +238,11 @@ export const BulkTimeLogEntry = forwardRef(function BulkTimeLogEntry(
                             {row.status === "saving" && <Loader2 className="h-4 w-4 animate-spin shrink-0" />}
                             {row.status === "error" && <XCircle className="h-4 w-4 text-destructive shrink-0" />}
                             <div className="min-w-0">
-                                <p className="text-sm font-medium truncate">{row.label}</p>
+                                <p className="text-sm font-medium truncate">
+                                    <AssignmentBlockLink block={row.raw} label={row.label} className="text-blue-600 dark:text-blue-400 hover:underline text-left truncate">
+                                        {row.label}
+                                    </AssignmentBlockLink>
+                                </p>
                                 {alreadyLogged && <Badge variant="secondary" className="mt-1">Already logged</Badge>}
                                 {row.status === "error" && <p className="text-xs text-destructive mt-1">{row.errorMessage}</p>}
                             </div>

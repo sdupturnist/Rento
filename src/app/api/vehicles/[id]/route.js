@@ -80,6 +80,25 @@ async function fetchVehicleById(id) {
     };
 }
 
+export async function GET(request, props) {
+    const params = await props.params;
+    const session = await getSession();
+    if (!session)
+        return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+    const canView = await verifySessionPermission(session, "Vehicles", "View");
+    if (!canView)
+        return NextResponse.json({ message: "Forbidden" }, { status: 403 });
+
+    const id = parseInt(params.id);
+    if (isNaN(id))
+        return NextResponse.json({ message: "Invalid ID" }, { status: 400 });
+
+    const vehicle = await fetchVehicleById(id);
+    if (!vehicle)
+        return NextResponse.json({ message: "Vehicle not found" }, { status: 404 });
+    return NextResponse.json(vehicle);
+}
+
 export async function PUT(request, props) {
     try {
         const params = await props.params;

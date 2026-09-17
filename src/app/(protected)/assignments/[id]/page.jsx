@@ -13,6 +13,8 @@ import Link from "next/link";
 import { AssignmentBlockStopButton } from "@/app/Components/assignments/AssignmentBlockStopButton";
 import { OverviewPage, OverviewSection, InfoGrid, InfoField, FileList } from "@/app/Components/common/Overview";
 import { StatusBadge } from "@/app/Components/common/StatusBadge";
+import { CustomerLink } from "@/app/Components/customers/CustomerLink";
+import { ProjectLink } from "@/app/Components/projects/ProjectLink";
 import { ReplaceVehicleModal } from "@/app/Components/assignments/ReplaceVehicleModal";
 import { ChangeOperatorModal } from "@/app/Components/assignments/ChangeOperatorModal";
 import { getSession } from "@/app/lib/auth";
@@ -182,7 +184,9 @@ export default async function AssignmentViewPage({ params }) {
                             <div className="flex items-center justify-between py-2 first:pt-0">
                                 <span className="text-sm text-muted-foreground">Company Name</span>
                                 <span className="text-sm font-medium">
-                                    {assignment.customer.companyName}
+                                    <CustomerLink customerId={assignment.customer.id}>
+                                        {assignment.customer.companyName}
+                                    </CustomerLink>
                                 </span>
                             </div>
                             {assignment.customer.contacts && assignment.customer.contacts.length > 0 && (<div className="flex items-center justify-between py-2 last:pb-0">
@@ -203,7 +207,9 @@ export default async function AssignmentViewPage({ params }) {
 
                     <OverviewSection title="Project">
                         <InfoGrid>
-                            <InfoField label="Project Name" value={assignment.project ? assignment.project.name : ("-")} />
+                            <InfoField label="Project Name" value={assignment.project ? (
+                                <ProjectLink projectId={assignment.project.id}>{assignment.project.name}</ProjectLink>
+                            ) : ("-")} />
                             <InfoField label="Billing Cycle" value={<Badge variant="outline">{assignment.billingCycle}</Badge>} />
                         </InfoGrid>
                     </OverviewSection>

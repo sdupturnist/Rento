@@ -25,6 +25,9 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { CurrencySymbol } from "@/app/Components/ui/CurrencySymbol";
 import { useSettings } from "@/app/Components/providers/SettingsProvider";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { CustomerLink } from "@/app/Components/customers/CustomerLink";
+import { ProjectLink } from "@/app/Components/projects/ProjectLink";
+import { TimesheetLink } from "@/app/Components/timesheets/TimesheetLink";
 
 const invoiceSchema = z.object({
     timesheetIds: z.array(z.string()).min(1, "Select at least one timesheet"),
@@ -461,6 +464,14 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
                                         )}
                                     </SelectContent>
                                 </Select>
+                                {customerId && (() => {
+                                    const selectedCustomer = displayCustomers.find(c => c.id.toString() === customerId);
+                                    return selectedCustomer ? (
+                                        <p className="text-xs text-muted-foreground">
+                                            Selected: <CustomerLink customerId={selectedCustomer.id}>{selectedCustomer.companyName}</CustomerLink>
+                                        </p>
+                                    ) : null;
+                                })()}
                             </div>
 
                             <div className="space-y-2">
@@ -479,6 +490,14 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
                                         ))}
                                     </SelectContent>
                                 </Select>
+                                {projectId && projectId !== "all" && (() => {
+                                    const selectedProject = displayProjects.find(p => p.id.toString() === projectId);
+                                    return selectedProject ? (
+                                        <p className="text-xs text-muted-foreground">
+                                            Selected: <ProjectLink projectId={selectedProject.id}>{selectedProject.name}</ProjectLink>
+                                        </p>
+                                    ) : null;
+                                })()}
                             </div>
 
                             <FormField control={form.control} name="timesheetIds" render={({ field }) => {
@@ -537,6 +556,18 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
                                                 </div>
                                             </PopoverContent>
                                         </Popover>
+                                        {selectedCount > 0 && (
+                                            <p className="text-xs text-muted-foreground">
+                                                Selected: {displayTimesheets
+                                                    .filter((ts) => (field.value || []).includes(ts.id.toString()))
+                                                    .map((ts, i, arr) => (
+                                                        <span key={ts.id}>
+                                                            <TimesheetLink timesheetId={ts.id}>{ts.timesheetCode}</TimesheetLink>
+                                                            {i < arr.length - 1 ? ", " : ""}
+                                                        </span>
+                                                    ))}
+                                            </p>
+                                        )}
                                         {mode === "create" && (
                                             <FormDescription>
                                                 Only approved timesheets that are not yet invoiced are shown. Select one or more from the

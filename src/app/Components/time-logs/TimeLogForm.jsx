@@ -19,6 +19,8 @@ import { StickyFooter } from "@/app/Components/ui/sticky-footer";
 import { computeShiftStartAt, formatShiftLabel, isValidShiftTimeString } from "@/app/lib/shift-utils";
 import { toLocalDateStr } from "@/app/lib/date-utils";
 import { BulkTimeLogEntry } from "@/app/Components/time-logs/BulkTimeLogEntry";
+import { AssignmentLink } from "@/app/Components/assignments/AssignmentLink";
+import { AssignmentBlockLink } from "@/app/Components/assignments/AssignmentBlockLink";
 const timeLogSchema = z.object({
     date: z.date({ message: "Date is required" }),
     assignmentId: z.coerce.number().min(1, "Assignment is required"),
@@ -303,6 +305,16 @@ export function TimeLogForm({ initialData }) {
                                                 </SelectItem>))}
                                         </SelectContent>
                                     </Select>
+                                    {field.value ? (() => {
+                                        const selectedAssignment = assignments.find(a => String(a.id) === String(field.value));
+                                        return selectedAssignment ? (
+                                            <p className="text-xs text-muted-foreground mt-1.5">
+                                                Selected: <AssignmentLink assignmentId={selectedAssignment.id} hideBlocks>
+                                                    {selectedAssignment.assignmentCode} - {selectedAssignment.project?.name || "No Project"} - {selectedAssignment.customer?.companyName || "Internal"}
+                                                </AssignmentLink>
+                                            </p>
+                                        ) : null;
+                                    })() : null}
                                     <FormMessage />
                                 </FormItem>)}/>
                         </div>
@@ -328,6 +340,13 @@ export function TimeLogForm({ initialData }) {
                                                 )}
                                             </SelectContent>
                                         </Select>
+                                        {selectedBlock && (
+                                            <p className="text-xs text-muted-foreground mt-1.5">
+                                                Selected: <AssignmentBlockLink block={selectedBlock.raw} label={selectedBlock.label}>
+                                                    {selectedBlock.label}
+                                                </AssignmentBlockLink>
+                                            </p>
+                                        )}
                                         <FormMessage />
                                     </FormItem>)}/>
                             </div>

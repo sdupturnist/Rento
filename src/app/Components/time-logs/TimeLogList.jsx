@@ -17,6 +17,8 @@ import { FormattedDatePicker } from "@/app/Components/ui/formatted-date-picker";
 import { PaginationControls } from "@/app/Components/common/PaginationControls";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { AssignmentQuickViewDialog } from "@/app/Components/assignments/AssignmentQuickViewDialog";
+import { CustomerLink } from "@/app/Components/customers/CustomerLink";
+import { ProjectLink } from "@/app/Components/projects/ProjectLink";
 
 function ShiftTimeBadge({ log, className = "" }) {
     if (!log.isTimedShift || !log.shiftStartAt) return null;
@@ -381,8 +383,15 @@ export function TimeLogList() {
 
                                     {/* Customer / Project */}
                                     <div className="text-xs text-foreground mt-2 font-medium">
-                                        {log.customer ? log.customer.companyName : <span className="italic text-muted-foreground">Internal</span>}
-                                        {log.project && <span className="text-muted-foreground font-normal"> · {log.project.name}</span>}
+                                        {log.customer ? (
+                                            <CustomerLink customerId={log.customerId} className="hover:underline text-left">{log.customer.companyName}</CustomerLink>
+                                        ) : <span className="italic text-muted-foreground">Internal</span>}
+                                        {log.project && (
+                                            <span className="text-muted-foreground font-normal">
+                                                {" · "}
+                                                <ProjectLink projectId={log.projectId} className="hover:underline text-left">{log.project.name}</ProjectLink>
+                                            </span>
+                                        )}
                                     </div>
 
                                     {/* Resource display details */}
@@ -531,9 +540,18 @@ export function TimeLogList() {
                                         </TableCell>
                                         <TableCell className="max-w-[150px] truncate">
                                             {log.customer ? (
-                                                <span title={log.customer.companyName}>{truncateString(log.customer.companyName, 20)}</span>
+                                                <CustomerLink customerId={log.customerId}>
+                                                    <span title={log.customer.companyName}>{truncateString(log.customer.companyName, 20)}</span>
+                                                </CustomerLink>
                                             ) : (
                                                 <span className="text-muted-foreground italic text-xs">Internal</span>
+                                            )}
+                                            {log.project && (
+                                                <div className="text-[11px] text-muted-foreground truncate">
+                                                    <ProjectLink projectId={log.projectId}>
+                                                        <span title={log.project.name}>{truncateString(log.project.name, 20)}</span>
+                                                    </ProjectLink>
+                                                </div>
                                             )}
                                         </TableCell>
                                         <TableCell className="max-w-[200px] min-w-0">
