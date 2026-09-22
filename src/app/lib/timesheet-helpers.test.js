@@ -449,7 +449,7 @@ describe("timesheet helpers - aggregateLogsIntoLines", () => {
                 isTimedShift: true, shiftStartAt: new Date(2026, 6, 18, 22, 0, 0),
             }];
             const results = aggregateLogsIntoLines(logs, shiftSettings);
-            expect(results[0].resourceNameSnapshot).toBe("Ali [22:00–06:00 (+1)]");
+            expect(results[0].resourceNameSnapshot).toBe("Ali [10:00 PM–06:00 AM (+1)]");
         });
 
         it("a VEHICLE+operator timed shift pair splits into a distinctly-keyed vehicle line and operator line", () => {

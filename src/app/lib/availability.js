@@ -230,9 +230,11 @@ export async function checkVehicleAvailability(vehicleId, startDate, endDate, in
     if (excludeAssignmentId) params.push(excludeAssignmentId);
 
     const [blocks] = await dbTenant(`
-        SELECT b.startDate, b.endDate, b.includeWeekendsForAutoLogs,
+        SELECT b.id AS blockId, b.startDate, b.endDate, b.includeWeekendsForAutoLogs,
                b.isTimedShift, b.shiftStartTime, b.shiftDurationHours,
-               a.id AS assignmentId, a.assignmentCode, c.companyName, p.name AS projectName
+               a.id AS assignmentId, a.assignmentCode, c.companyName, p.name AS projectName,
+               (SELECT COUNT(*) FROM \`assignment_blocks\` b2 WHERE b2.assignmentId = b.assignmentId
+                 AND (b2.startDate < b.startDate OR (b2.startDate = b.startDate AND b2.id <= b.id))) AS blockPosition
         FROM \`assignment_blocks\` b
         JOIN \`assignments\` a ON a.id = b.assignmentId
         LEFT JOIN \`customers\` c ON c.id = a.customerId
@@ -248,6 +250,8 @@ export async function checkVehicleAvailability(vehicleId, startDate, endDate, in
         if (blockConflictsWithProposed(startDate, endDate, includeWeekends, shiftOptions, block, weekendNumbers)) {
             conflicts.push({
                 assignmentId: block.assignmentId,
+                assignmentBlockId: block.blockId,
+                blockPosition: block.blockPosition,
                 assignmentCode: block.assignmentCode,
                 customer: block.companyName || "Internal",
                 project: block.projectName || "N/A",
@@ -274,9 +278,11 @@ export async function checkOperatorAvailability(operatorId, startDate, endDate, 
     if (excludeAssignmentId) params.push(excludeAssignmentId);
 
     const [blocks] = await dbTenant(`
-        SELECT b.startDate, b.endDate, b.includeWeekendsForAutoLogs,
+        SELECT b.id AS blockId, b.startDate, b.endDate, b.includeWeekendsForAutoLogs,
                b.isTimedShift, b.shiftStartTime, b.shiftDurationHours,
-               a.id AS assignmentId, a.assignmentCode, c.companyName, p.name AS projectName
+               a.id AS assignmentId, a.assignmentCode, c.companyName, p.name AS projectName,
+               (SELECT COUNT(*) FROM \`assignment_blocks\` b2 WHERE b2.assignmentId = b.assignmentId
+                 AND (b2.startDate < b.startDate OR (b2.startDate = b.startDate AND b2.id <= b.id))) AS blockPosition
         FROM \`assignment_blocks\` b
         JOIN \`assignments\` a ON a.id = b.assignmentId
         LEFT JOIN \`customers\` c ON c.id = a.customerId
@@ -293,6 +299,8 @@ export async function checkOperatorAvailability(operatorId, startDate, endDate, 
         if (blockConflictsWithProposed(startDate, endDate, includeWeekends, shiftOptions, block, weekendNumbers)) {
             conflicts.push({
                 assignmentId: block.assignmentId,
+                assignmentBlockId: block.blockId,
+                blockPosition: block.blockPosition,
                 assignmentCode: block.assignmentCode,
                 customer: block.companyName || "Internal",
                 project: block.projectName || "N/A",
@@ -340,9 +348,16 @@ export async function checkTimeLogShiftConflict({ excludeLogId = -1, vehicleId, 
     const findConflict = async (column, resourceId) => {
         if (!resourceId) return null;
         const [rows] = await dbTenant(`
-            SELECT id, date, isTimedShift, shiftStartAt, workedHours, resourceNameSnapshot
-            FROM \`daily_time_logs\`
-            WHERE \`${column}\` = ? AND id != ? AND date IN (?, ?, ?)
+            SELECT dtl.id, dtl.date, dtl.isTimedShift, dtl.shiftStartAt, dtl.workedHours, dtl.resourceNameSnapshot,
+                   dtl.assignmentId, dtl.assignmentBlockId, a.assignmentCode, c.companyName, p.name AS projectName,
+                   (SELECT COUNT(*) FROM \`assignment_blocks\` b2 WHERE b2.assignmentId = dtl.assignmentId
+                     AND (b2.startDate < eb.startDate OR (b2.startDate = eb.startDate AND b2.id <= eb.id))) AS blockPosition
+            FROM \`daily_time_logs\` dtl
+            JOIN \`assignments\` a ON a.id = dtl.assignmentId
+            LEFT JOIN \`customers\` c ON c.id = a.customerId
+            LEFT JOIN \`projects\` p ON p.id = a.projectId
+            LEFT JOIN \`assignment_blocks\` eb ON eb.id = dtl.assignmentBlockId
+            WHERE dtl.\`${column}\` = ? AND dtl.id != ? AND dtl.date IN (?, ?, ?)
         `, [resourceId, excludeLogId, prevDateStr, dateStr, nextDateStr]);
         for (const row of rows || []) {
             const { start, end } = logInterval(row);
@@ -384,9 +399,14 @@ export async function checkFutureBlockShiftConflict({ excludeBlockId, vehicleId,
         if (!resourceId) return null;
         const [blocks] = await dbTenant(`
             SELECT b.id, b.startDate, b.endDate, b.isTimedShift, b.shiftStartTime, b.shiftDurationHours,
-                   b.includeWeekendsForAutoLogs
+                   b.includeWeekendsForAutoLogs,
+                   a.id AS assignmentId, a.assignmentCode, c.companyName, p.name AS projectName,
+                   (SELECT COUNT(*) FROM \`assignment_blocks\` b2 WHERE b2.assignmentId = b.assignmentId
+                     AND (b2.startDate < b.startDate OR (b2.startDate = b.startDate AND b2.id <= b.id))) AS blockPosition
             FROM \`assignment_blocks\` b
             JOIN \`assignments\` a ON a.id = b.assignmentId
+            LEFT JOIN \`customers\` c ON c.id = a.customerId
+            LEFT JOIN \`projects\` p ON p.id = a.projectId
             WHERE b.\`${column}\` = ? AND b.id != ?
               AND b.status != 'STOPPED'
               AND b.enableAutoTimeLogs = 1
@@ -444,9 +464,14 @@ export async function checkMaterialAvailability(materialId, startDate, endDate, 
     if (excludeAssignmentId) params.push(excludeAssignmentId);
 
     const [rows] = await dbTenant(`
-        SELECT COALESCE(SUM(b.quantity), 0) AS committed
+        SELECT b.id AS blockId, b.quantity, a.id AS assignmentId, a.assignmentCode, c.companyName, p.name AS projectName,
+               b.startDate, b.endDate,
+               (SELECT COUNT(*) FROM \`assignment_blocks\` b2 WHERE b2.assignmentId = b.assignmentId
+                 AND (b2.startDate < b.startDate OR (b2.startDate = b.startDate AND b2.id <= b.id))) AS blockPosition
         FROM \`assignment_blocks\` b
         JOIN \`assignments\` a ON a.id = b.assignmentId
+        LEFT JOIN \`customers\` c ON c.id = a.customerId
+        LEFT JOIN \`projects\` p ON p.id = a.projectId
         WHERE b.materialId = ?
           AND b.blockType = 'MATERIAL'
           AND b.status != 'STOPPED'
@@ -455,9 +480,20 @@ export async function checkMaterialAvailability(materialId, startDate, endDate, 
           ${excludeAssignmentId ? "AND a.id != ?" : ""}
     `, params);
 
-    const committed = Number(rows?.[0]?.committed || 0);
+    const contributors = (rows || []).map(r => ({
+        assignmentId: r.assignmentId,
+        assignmentBlockId: r.blockId,
+        blockPosition: r.blockPosition,
+        assignmentCode: r.assignmentCode,
+        customer: r.companyName || "Internal",
+        project: r.projectName || "N/A",
+        quantity: Number(r.quantity) || 0,
+        startDate: r.startDate,
+        endDate: r.endDate,
+    }));
+    const committed = contributors.reduce((sum, c) => sum + c.quantity, 0);
     const available = Math.max(0, total - committed);
-    return { available: available >= requestedQty, totalQuantity: total, committedQuantity: committed, availableQuantity: available };
+    return { available: available >= requestedQty, totalQuantity: total, committedQuantity: committed, availableQuantity: available, contributors };
 }
 
 export async function checkLabourAvailability(labourTypeId, startDate, endDate, requestedQty, excludeAssignmentId = null) {
@@ -469,9 +505,14 @@ export async function checkLabourAvailability(labourTypeId, startDate, endDate, 
     if (excludeAssignmentId) params.push(excludeAssignmentId);
 
     const [rows] = await dbTenant(`
-        SELECT COALESCE(SUM(b.quantity), 0) AS committed
+        SELECT b.id AS blockId, b.quantity, a.id AS assignmentId, a.assignmentCode, c.companyName, p.name AS projectName,
+               b.startDate, b.endDate,
+               (SELECT COUNT(*) FROM \`assignment_blocks\` b2 WHERE b2.assignmentId = b.assignmentId
+                 AND (b2.startDate < b.startDate OR (b2.startDate = b.startDate AND b2.id <= b.id))) AS blockPosition
         FROM \`assignment_blocks\` b
         JOIN \`assignments\` a ON a.id = b.assignmentId
+        LEFT JOIN \`customers\` c ON c.id = a.customerId
+        LEFT JOIN \`projects\` p ON p.id = a.projectId
         WHERE b.labourTypeId = ?
           AND b.blockType = 'LABOUR'
           AND b.status != 'STOPPED'
@@ -480,9 +521,20 @@ export async function checkLabourAvailability(labourTypeId, startDate, endDate, 
           ${excludeAssignmentId ? "AND a.id != ?" : ""}
     `, params);
 
-    const committed = Number(rows?.[0]?.committed || 0);
+    const contributors = (rows || []).map(r => ({
+        assignmentId: r.assignmentId,
+        assignmentBlockId: r.blockId,
+        blockPosition: r.blockPosition,
+        assignmentCode: r.assignmentCode,
+        customer: r.companyName || "Internal",
+        project: r.projectName || "N/A",
+        quantity: Number(r.quantity) || 0,
+        startDate: r.startDate,
+        endDate: r.endDate,
+    }));
+    const committed = contributors.reduce((sum, c) => sum + c.quantity, 0);
     const available = Math.max(0, total - committed);
-    return { available: available >= requestedQty, totalQuantity: total, committedQuantity: committed, availableQuantity: available };
+    return { available: available >= requestedQty, totalQuantity: total, committedQuantity: committed, availableQuantity: available, contributors };
 }
 
 export function dateRangesOverlap(aStart, aEnd, bStart, bEnd) {
@@ -776,7 +828,7 @@ export async function validateAssignmentBlocks(blocks, excludeAssignmentId = nul
             const check = await checkVehicleAvailability(a.id, a.startDate, a.endDate, a.includeWeekends, excludeAssignmentId, a.shiftOptions);
             if (!check.available) {
                 const conf = check.conflicts[0];
-                throw new AppError(`Double Booking Conflict: Vehicle is already active/assigned to another assignment (${conf.assignmentCode}, Customer: ${conf.customer}) during the period ${new Date(conf.startDate).toLocaleDateString()} to ${new Date(conf.endDate).toLocaleDateString()}.`, 409);
+                throw new AppError(`Double Booking Conflict: Vehicle is already active/assigned to another assignment (${conf.assignmentCode}, Project: ${conf.project}, Customer: ${conf.customer}, Block #${conf.blockPosition}) during the period ${new Date(conf.startDate).toLocaleDateString()} to ${new Date(conf.endDate).toLocaleDateString()}.`, 409);
             }
             if (a.shiftOptions) {
                 await checkTimedShiftWeekendConsistency("VEHICLE", a.id, a.startDate, a.endDate, a.includeWeekends, excludeAssignmentId);
@@ -785,7 +837,7 @@ export async function validateAssignmentBlocks(blocks, excludeAssignmentId = nul
             const check = await checkOperatorAvailability(a.id, a.startDate, a.endDate, a.includeWeekends, excludeAssignmentId, a.shiftOptions);
             if (!check.available) {
                 const conf = check.conflicts[0];
-                throw new AppError(`Double Booking Conflict: Operator is already active/assigned to another assignment (${conf.assignmentCode}, Customer: ${conf.customer}) during the period ${new Date(conf.startDate).toLocaleDateString()} to ${new Date(conf.endDate).toLocaleDateString()}.`, 409);
+                throw new AppError(`Double Booking Conflict: Operator is already active/assigned to another assignment (${conf.assignmentCode}, Project: ${conf.project}, Customer: ${conf.customer}, Block #${conf.blockPosition}) during the period ${new Date(conf.startDate).toLocaleDateString()} to ${new Date(conf.endDate).toLocaleDateString()}.`, 409);
             }
             if (a.shiftOptions) {
                 await checkTimedShiftWeekendConsistency("OPERATOR", a.id, a.startDate, a.endDate, a.includeWeekends, excludeAssignmentId);
@@ -798,12 +850,18 @@ export async function validateAssignmentBlocks(blocks, excludeAssignmentId = nul
         if (q.type === "MATERIAL") {
             const check = await checkMaterialAvailability(q.id, q.startDate, q.endDate, q.quantity, excludeAssignmentId);
             if (!check.available) {
-                throw new AppError(`Insufficient Material Quantity: ${q.source} requests ${q.quantity}, but only ${check.availableQuantity} of ${check.totalQuantity} total is available during this period.`, 409);
+                const breakdown = (check.contributors || [])
+                    .map(c => `${c.quantity} on ${c.assignmentCode} (${c.project}, ${c.customer}, block #${c.blockPosition})`)
+                    .join("; ");
+                throw new AppError(`Insufficient Material Quantity: ${q.source} requests ${q.quantity}, but only ${check.availableQuantity} of ${check.totalQuantity} total is available during this period${breakdown ? ` — already committed: ${breakdown}` : ""}.`, 409);
             }
         } else if (q.type === "LABOUR") {
             const check = await checkLabourAvailability(q.id, q.startDate, q.endDate, q.quantity, excludeAssignmentId);
             if (!check.available) {
-                throw new AppError(`Insufficient Labour Quantity: ${q.source} requests ${q.quantity}, but only ${check.availableQuantity} of ${check.totalQuantity} total is available during this period.`, 409);
+                const breakdown = (check.contributors || [])
+                    .map(c => `${c.quantity} on ${c.assignmentCode} (${c.project}, ${c.customer}, block #${c.blockPosition})`)
+                    .join("; ");
+                throw new AppError(`Insufficient Labour Quantity: ${q.source} requests ${q.quantity}, but only ${check.availableQuantity} of ${check.totalQuantity} total is available during this period${breakdown ? ` — already committed: ${breakdown}` : ""}.`, 409);
             }
         }
     }

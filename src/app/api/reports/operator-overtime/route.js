@@ -152,7 +152,7 @@ export async function GET(request) {
 
         const shiftLabel = (row) =>
             row.isTimedShift
-                ? `${format(new Date(row.shiftStartAt), "HH:mm")} (${row.workedHours.toFixed(1)}h)`
+                ? `${format(new Date(row.shiftStartAt), "hh:mm a")} (${row.workedHours.toFixed(1)}h)`
                 : `Full Day (${row.workedHours.toFixed(1)}h)`;
 
         const computedRows = (rawRows || []).map((r) => {

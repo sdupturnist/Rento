@@ -380,6 +380,15 @@ export async function POST(request) {
                     : `a full-day entry on ${toLocalDateStr(other.date)}`;
                 return NextResponse.json({
                     message: `This would overlap with another ${conflict.resourceType} booking — ${other.resourceNameSnapshot || `log #${other.id}`} has ${otherLabel}. Adjust the time or resolve the other entry first.`,
+                    conflict: {
+                        logId: other.id,
+                        assignmentId: other.assignmentId,
+                        assignmentBlockId: other.assignmentBlockId,
+                        blockPosition: other.blockPosition,
+                        assignmentCode: other.assignmentCode,
+                        project: other.projectName || "N/A",
+                        customer: other.companyName || "Internal",
+                    },
                 }, { status: 409 });
             }
 
@@ -393,8 +402,17 @@ export async function POST(request) {
                 intervalEnd,
             });
             if (futureConflict.conflict) {
+                const fb = futureConflict.block;
                 return NextResponse.json({
                     message: `This would overlap with a planned ${futureConflict.resourceType} booking on ${futureConflict.date} that hasn't generated its time log yet. Adjust the time or resolve the other booking first.`,
+                    conflict: {
+                        assignmentId: fb.assignmentId,
+                        assignmentBlockId: fb.id,
+                        blockPosition: fb.blockPosition,
+                        assignmentCode: fb.assignmentCode,
+                        project: fb.projectName || "N/A",
+                        customer: fb.companyName || "Internal",
+                    },
                 }, { status: 409 });
             }
         }

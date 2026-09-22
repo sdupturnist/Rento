@@ -98,12 +98,14 @@ export function intervalsOverlap(aStart, aEnd, bStart, bEnd) {
 }
 
 function formatClock(d) {
-    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    const period = d.getHours() >= 12 ? "PM" : "AM";
+    const hours12 = d.getHours() % 12 || 12;
+    return `${String(hours12).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")} ${period}`;
 }
 
 /**
- * Human-readable shift label, e.g. "22:00–06:00 (+1)" for an overnight
- * shift, or "06:00–14:00" for a same-day one.
+ * Human-readable shift label, e.g. "10:00 PM–06:00 AM (+1)" for an overnight
+ * shift, or "06:00 AM–02:00 PM" for a same-day one.
  */
 export function formatShiftLabel(shiftStartAt, durationHours) {
     const startAt = shiftStartAt instanceof Date ? shiftStartAt : new Date(shiftStartAt);
@@ -112,10 +114,12 @@ export function formatShiftLabel(shiftStartAt, durationHours) {
     return `${formatClock(startAt)}–${formatClock(endAt)}${dayDiff > 0 ? ` (+${dayDiff})` : ""}`;
 }
 
-const SHIFT_LABEL_SUFFIX_PATTERN = /\[(\d{1,2}:\d{2}–\d{1,2}:\d{2}(?: \(\+\d+\))?)\]\s*$/;
+// The AM/PM suffix is optional so this still matches snapshots written before
+// formatShiftLabel switched from 24-hour to 12-hour clock formatting.
+const SHIFT_LABEL_SUFFIX_PATTERN = /\[(\d{1,2}:\d{2}(?: ?[AP]M)?–\d{1,2}:\d{2}(?: ?[AP]M)?(?: \(\+\d+\))?)\]\s*$/;
 
 /**
- * Pulls the trailing "[06:00–14:00]" shift-time suffix back out of a
+ * Pulls the trailing "[06:00 AM–02:00 PM]" shift-time suffix back out of a
  * timesheet line's resourceNameSnapshot (appended by
  * timesheet-helpers.js's appendShiftLabel at generation time). There is no
  * dedicated shift-time column on timesheet_lines — the snapshot text is the

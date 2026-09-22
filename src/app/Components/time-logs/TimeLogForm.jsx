@@ -46,6 +46,7 @@ export function TimeLogForm({ initialData }) {
     const [entryMode, setEntryMode] = useState("single");
     const [bulkSubmitting, setBulkSubmitting] = useState(false);
     const bulkRef = useRef(null);
+    const [conflictDetail, setConflictDetail] = useState(null);
 
     const form = useForm({
         resolver: zodResolver(timeLogSchema),
@@ -241,7 +242,9 @@ export function TimeLogForm({ initialData }) {
             });
             const data = await res.json();
             if (res.status === 409) {
-                throw new Error(data.message || "Duplicate time log exists");
+                const err = new Error(data.message || "Duplicate time log exists");
+                err.conflict = data.conflict || null;
+                throw err;
             }
             if (!res.ok) {
                 throw new Error(data.message || "Something went wrong");
@@ -249,6 +252,7 @@ export function TimeLogForm({ initialData }) {
             return data;
         },
         onSuccess: async () => {
+            setConflictDetail(null);
             toast.success(initialData ? "Time log updated" : "Time log created");
             // Invalidate and wait for refetch to complete BEFORE navigating,
             // so the list page has fresh data the moment it mounts.
@@ -260,10 +264,12 @@ export function TimeLogForm({ initialData }) {
             router.push("/time-logs");
         },
         onError: (error) => {
+            setConflictDetail(error.conflict ? { ...error.conflict, message: error.message } : null);
             toast.error(error.message);
         },
     });
     const onSubmit = (values) => {
+        setConflictDetail(null);
         const payload = {
             ...values,
             workedHours: isQtyBased ? 0 : Number(values.workedHours || 0),
@@ -482,6 +488,20 @@ export function TimeLogForm({ initialData }) {
                                             </FormControl>
                                             <FormMessage />
                                         </FormItem>)}/>
+                            </div>
+                        )}
+
+                        {entryMode === "single" && conflictDetail?.assignmentId && (
+                            <div className="md:col-span-2 bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 rounded p-3 text-sm text-red-800 dark:text-red-300">
+                                {conflictDetail.message && <p>{conflictDetail.message}</p>}
+                                <p className="mt-1">
+                                    Conflicting entry:{" "}
+                                    <AssignmentLink assignmentId={conflictDetail.assignmentId} className="underline font-medium">
+                                        {conflictDetail.assignmentCode || `Assignment #${conflictDetail.assignmentId}`}
+                                    </AssignmentLink>
+                                    {" "}({conflictDetail.project} — {conflictDetail.customer})
+                                    {conflictDetail.blockPosition ? `, block #${conflictDetail.blockPosition}` : ""}
+                                </p>
                             </div>
                         )}
 

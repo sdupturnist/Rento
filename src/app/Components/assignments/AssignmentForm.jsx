@@ -29,6 +29,7 @@ import { OperatorLink } from "@/app/Components/operators/OperatorLink";
 import { MaterialLink } from "@/app/Components/materials/MaterialLink";
 import { LabourLink } from "@/app/Components/labours/LabourLink";
 import { DetourTemplateLink } from "@/app/Components/detour-templates/DetourTemplateLink";
+import { AssignmentLink } from "@/app/Components/assignments/AssignmentLink";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -1845,15 +1846,35 @@ function WeekendsField({ blockIndex, form, settings }) {
     );
 }
 
+function ConflictDetailLine({ label, c }) {
+    return (
+        <p>
+            {label} already booked on{" "}
+            <AssignmentLink assignmentId={c.assignmentId} className="underline font-medium">
+                {c.assignmentCode || `Assignment #${c.assignmentId}`}
+            </AssignmentLink>
+            {" "}({c.project || "N/A"} — {c.customer || "Internal"}){c.blockPosition ? `, block #${c.blockPosition}` : ""}, {new Date(c.startDate).toLocaleDateString()} to {new Date(c.endDate).toLocaleDateString()}.
+        </p>
+    );
+}
+
 function ConflictWarning({ conflict }) {
     return (
         <div className="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 rounded p-3">
             <div className="flex items-start gap-2">
                 <AlertTriangle className="h-4 w-4 text-red-600 mt-0.5" />
-                <div className="text-sm text-red-800">
+                <div className="text-sm text-red-800 space-y-1">
                     <p className="font-medium">Availability Conflict Detected</p>
-                    {conflict.vehicleAvailable === false && <p>Vehicle is already assigned during this period</p>}
-                    {conflict.operatorAvailable === false && <p>Operator is already assigned during this period</p>}
+                    {conflict.vehicleAvailable === false && (
+                        (conflict.vehicleConflicts || []).length > 0
+                            ? conflict.vehicleConflicts.map((c, i) => <ConflictDetailLine key={`v-${i}`} label="Vehicle is" c={c} />)
+                            : <p>Vehicle is already assigned during this period</p>
+                    )}
+                    {conflict.operatorAvailable === false && (
+                        (conflict.operatorConflicts || []).length > 0
+                            ? conflict.operatorConflicts.map((c, i) => <ConflictDetailLine key={`o-${i}`} label="Operator is" c={c} />)
+                            : <p>Operator is already assigned during this period</p>
+                    )}
                 </div>
             </div>
         </div>

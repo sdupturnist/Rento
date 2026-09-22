@@ -13,6 +13,7 @@ import { cn } from "@/app/lib/utils";
 import { toLocalDateStr } from "@/app/lib/date-utils";
 import { isValidShiftTimeString } from "@/app/lib/shift-utils";
 import { AssignmentBlockLink } from "@/app/Components/assignments/AssignmentBlockLink";
+import { AssignmentLink } from "@/app/Components/assignments/AssignmentLink";
 
 // Mirrors the per-block defaulting logic in TimeLogForm's single-entry mode —
 // a row should look sensible before the user touches it.
@@ -32,6 +33,7 @@ function buildRow(block, fullDayHours) {
             shiftStartTime: null,
             status: "idle",
             errorMessage: null,
+            errorConflict: null,
         };
     }
     const workedHours = raw.isTimedShift
@@ -49,6 +51,7 @@ function buildRow(block, fullDayHours) {
         shiftStartTime: raw.shiftStartTime ? String(raw.shiftStartTime).slice(0, 5) : null,
         status: "idle",
         errorMessage: null,
+        errorConflict: null,
     };
 }
 
@@ -139,7 +142,7 @@ export const BulkTimeLogEntry = forwardRef(function BulkTimeLogEntry(
         // Sequential on purpose: each POST re-checks shift-overlap against rows already
         // inserted this pass — running these in parallel would race the same read-then-write check.
         for (const r of eligible) {
-            updateRow(r.blockId, { status: "saving", errorMessage: null });
+            updateRow(r.blockId, { status: "saving", errorMessage: null, errorConflict: null });
             const payload = {
                 date: dateStr,
                 assignmentId: Number(assignmentId),
@@ -160,11 +163,15 @@ export const BulkTimeLogEntry = forwardRef(function BulkTimeLogEntry(
                     body: JSON.stringify(payload),
                 });
                 const data = await res.json();
-                if (!res.ok) throw new Error(data.message || "Failed to save");
-                updateRow(r.blockId, { status: "success", errorMessage: null });
+                if (!res.ok) {
+                    const err = new Error(data.message || "Failed to save");
+                    err.conflict = data.conflict || null;
+                    throw err;
+                }
+                updateRow(r.blockId, { status: "success", errorMessage: null, errorConflict: null });
                 successCount++;
             } catch (err) {
-                updateRow(r.blockId, { status: "error", errorMessage: err.message });
+                updateRow(r.blockId, { status: "error", errorMessage: err.message, errorConflict: err.conflict || null });
                 failCount++;
             }
         }
@@ -244,7 +251,21 @@ export const BulkTimeLogEntry = forwardRef(function BulkTimeLogEntry(
                                     </AssignmentBlockLink>
                                 </p>
                                 {alreadyLogged && <Badge variant="secondary" className="mt-1">Already logged</Badge>}
-                                {row.status === "error" && <p className="text-xs text-destructive mt-1">{row.errorMessage}</p>}
+                                {row.status === "error" && (
+                                    <div className="mt-1">
+                                        <p className="text-xs text-destructive">{row.errorMessage}</p>
+                                        {row.errorConflict?.assignmentId && (
+                                            <p className="text-xs mt-0.5">
+                                                Conflicting entry:{" "}
+                                                <AssignmentLink assignmentId={row.errorConflict.assignmentId} className="text-xs underline text-destructive font-medium">
+                                                    {row.errorConflict.assignmentCode || `Assignment #${row.errorConflict.assignmentId}`}
+                                                </AssignmentLink>
+                                                {" "}({row.errorConflict.project} — {row.errorConflict.customer})
+                                                {row.errorConflict.blockPosition ? `, block #${row.errorConflict.blockPosition}` : ""}
+                                            </p>
+                                        )}
+                                    </div>
+                                )}
                             </div>
                         </div>
 

@@ -131,12 +131,12 @@ describe("shift-utils - intervalsOverlap (strict, end-exclusive)", () => {
 describe("shift-utils - formatShiftLabel", () => {
     it("formats a same-day shift with no day offset", () => {
         const startAt = computeShiftStartAt("2026-07-18", "06:00");
-        expect(formatShiftLabel(startAt, 8)).toBe("06:00–14:00");
+        expect(formatShiftLabel(startAt, 8)).toBe("06:00 AM–02:00 PM");
     });
 
     it("formats an overnight shift with a (+1) day offset", () => {
         const startAt = computeShiftStartAt("2026-07-18", "22:00");
-        expect(formatShiftLabel(startAt, 8)).toBe("22:00–06:00 (+1)");
+        expect(formatShiftLabel(startAt, 8)).toBe("10:00 PM–06:00 AM (+1)");
     });
 });
 
@@ -147,6 +147,14 @@ describe("shift-utils - extractShiftLabel", () => {
 
     it("pulls the shift range out of an operator resourceNameSnapshot with a vehicle suffix", () => {
         expect(extractShiftLabel("Dinesh Perera (on DXB-K1122) [16:00–08:00 (+1)]")).toBe("16:00–08:00 (+1)");
+    });
+
+    it("pulls a 12-hour AM/PM shift range out of a snapshot (current formatShiftLabel format)", () => {
+        expect(extractShiftLabel("DXB-K1122 [08:00 AM–04:00 PM]")).toBe("08:00 AM–04:00 PM");
+    });
+
+    it("pulls a 12-hour AM/PM overnight shift range with a (+1) day offset", () => {
+        expect(extractShiftLabel("Dinesh Perera (on DXB-K1122) [04:00 PM–08:00 AM (+1)]")).toBe("04:00 PM–08:00 AM (+1)");
     });
 
     it("returns null for a snapshot with no shift suffix", () => {
