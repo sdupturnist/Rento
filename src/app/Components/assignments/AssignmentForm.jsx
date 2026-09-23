@@ -223,8 +223,6 @@ export function AssignmentForm({ initialData, canSplit = false }) {
     const { trackUpload, commit: commitUploads } = useUploadCleanup();
     const [settings, setSettings] = useState(null);
     const [conflicts, setConflicts] = useState({});
-    const [busyVehicleIds, setBusyVehicleIds] = useState(new Set());
-    const [busyOperatorIds, setBusyOperatorIds] = useState(new Set());
 
     const form = useForm({
         resolver: zodResolver(assignmentSchema),
@@ -236,7 +234,7 @@ export function AssignmentForm({ initialData, canSplit = false }) {
             endDate: new Date(initialData.endDate),
             billingCycle: initialData.billingCycle,
             status: initialData.status,
-            enableAutoTimeLogs: initialData.enableAutoTimeLogs ?? true,
+            enableAutoTimeLogs: initialData.enableAutoTimeLogs != null ? !!initialData.enableAutoTimeLogs : true,
             blocks: (initialData.blocks || []).map(b => ({
                 id: b.id,
                 blockType: b.blockType ?? "VEHICLE",
@@ -249,7 +247,7 @@ export function AssignmentForm({ initialData, canSplit = false }) {
                 quantity: b.quantity ?? undefined,
                 detourTemplateId: b.detourTemplateId ?? undefined,
                 defaultHours: b.defaultHours ?? 8,
-                bundleBilling: b.bundleBilling ?? false,
+                bundleBilling: !!b.bundleBilling,
                 bundlePrice: b.bundlePrice ?? null,
                 detourChildren: (b.detourChildren || []).map(c => ({
                     id: c.id,
@@ -262,17 +260,17 @@ export function AssignmentForm({ initialData, canSplit = false }) {
                     labourTypeId: c.labourTypeId ?? undefined,
                     quantity: c.quantity ?? undefined,
                     billingCycle: c.billingCycle ?? undefined,
-                    enableAutoTimeLogs: c.enableAutoTimeLogs ?? true,
+                    enableAutoTimeLogs: c.enableAutoTimeLogs != null ? !!c.enableAutoTimeLogs : true,
                     plannedOvertimeHours: c.plannedOvertimeHours ?? 0,
-                    includeWeekendsForAutoLogs: c.includeWeekendsForAutoLogs ?? false,
+                    includeWeekendsForAutoLogs: !!c.includeWeekendsForAutoLogs,
                 })),
                 startDate: new Date(b.startDate),
                 endDate: new Date(b.endDate),
                 billingCycle: b.billingCycle ?? undefined,
-                enableAutoTimeLogs: b.enableAutoTimeLogs ?? true,
+                enableAutoTimeLogs: b.enableAutoTimeLogs != null ? !!b.enableAutoTimeLogs : true,
                 plannedOvertimeHours: b.plannedOvertimeHours ?? 0,
-                includeWeekendsForAutoLogs: b.includeWeekendsForAutoLogs ?? false,
-                hasTimeLogs: b.hasTimeLogs ?? false,
+                includeWeekendsForAutoLogs: !!b.includeWeekendsForAutoLogs,
+                hasTimeLogs: !!b.hasTimeLogs,
                 status: b.status ?? undefined,
                 isTimedShift: !!b.isTimedShift,
                 // TIME columns can come back from the API as "HH:MM:SS" — <input type="time"> wants "HH:MM".
@@ -419,28 +417,6 @@ export function AssignmentForm({ initialData, canSplit = false }) {
             }
         }
     }, [watchIsInternal, settings, form, initialData]);
-
-    useEffect(() => {
-        if (!watchStartDate || !watchEndDate) return;
-        const fetchBusy = async () => {
-            try {
-                const params = new URLSearchParams({
-                    startDate: watchStartDate.toISOString(),
-                    endDate: watchEndDate.toISOString(),
-                });
-                if (initialData?.id) params.set("excludeAssignmentId", initialData.id);
-                const res = await fetch(`/api/assignments/available-resources?${params}`);
-                if (res.ok) {
-                    const data = await res.json();
-                    setBusyVehicleIds(new Set(data.busyVehicleIds || []));
-                    setBusyOperatorIds(new Set(data.busyOperatorIds || []));
-                }
-            } catch {
-                // non-critical, ignore
-            }
-        };
-        fetchBusy();
-    }, [watchStartDate, watchEndDate, initialData]);
 
     const checkAvailability = useCallback(async (blockIndex) => {
         const block = form.getValues(`blocks.${blockIndex}`);
@@ -955,8 +931,7 @@ export function AssignmentForm({ initialData, canSplit = false }) {
                                     onRemove={() => removeBlock(blockIndex)}
                                     settings={settings}
                                     canSplit={canSplit}
-                                    busyVehicleIds={busyVehicleIds}
-                                    busyOperatorIds={busyOperatorIds}
+                                    excludeAssignmentId={initialData?.id}
                                 />
                             </div>
                         ))}
@@ -999,6 +974,44 @@ export function AssignmentForm({ initialData, canSplit = false }) {
     );
 }
 
+// Soft "Busy" hint shown in vehicle/operator dropdowns before a resource is even
+// selected — scoped to whatever [start, end] window is passed in. Called per-block
+// (with that block's own dates) rather than once per assignment, since an
+// assignment's own overall date span is typically wider than any one block's
+// actual dates (multi-block assignments stagger sub-periods under one envelope),
+// which previously produced false "Busy" flags for resources that were only busy
+// on days outside the block actually being edited.
+function useBusyResources(blockStart, blockEnd, excludeAssignmentId) {
+    const [busyVehicleIds, setBusyVehicleIds] = useState(new Set());
+    const [busyOperatorIds, setBusyOperatorIds] = useState(new Set());
+
+    useEffect(() => {
+        if (!blockStart || !blockEnd) return;
+        let cancelled = false;
+        const fetchBusy = async () => {
+            try {
+                const params = new URLSearchParams({
+                    startDate: new Date(blockStart).toISOString(),
+                    endDate: new Date(blockEnd).toISOString(),
+                });
+                if (excludeAssignmentId) params.set("excludeAssignmentId", excludeAssignmentId);
+                const res = await fetch(`/api/assignments/available-resources?${params}`);
+                if (res.ok && !cancelled) {
+                    const data = await res.json();
+                    setBusyVehicleIds(new Set(data.busyVehicleIds || []));
+                    setBusyOperatorIds(new Set(data.busyOperatorIds || []));
+                }
+            } catch {
+                // non-critical, ignore
+            }
+        };
+        fetchBusy();
+        return () => { cancelled = true; };
+    }, [blockStart, blockEnd, excludeAssignmentId]);
+
+    return { busyVehicleIds, busyOperatorIds };
+}
+
 // ─── Block dispatcher ─────────────────────────────────────────────────────────
 
 function BlockSection({ blockIndex, form, ...props }) {
@@ -1032,7 +1045,7 @@ function BlockSection({ blockIndex, form, ...props }) {
 
 // ─── VEHICLE block fields ────────────────────────────────────────────────────
 
-function VehicleBlockFields({ blockIndex, form, vehicles, operators, workTypes, watchStartDate: propStart, watchEndDate: propEnd, watchBillingCycle, conflict, onCheckAvailability, settings, canSplit, busyVehicleIds, busyOperatorIds }) {
+function VehicleBlockFields({ blockIndex, form, vehicles, operators, workTypes, watchStartDate: propStart, watchEndDate: propEnd, watchBillingCycle, conflict, onCheckAvailability, settings, canSplit, excludeAssignmentId }) {
     const watchStart = form.watch("startDate") || propStart;
     const watchEnd = form.watch("endDate") || propEnd;
     const withOperator = form.watch(`blocks.${blockIndex}.withOperator`);
@@ -1040,6 +1053,7 @@ function VehicleBlockFields({ blockIndex, form, vehicles, operators, workTypes, 
     const hasTimeLogs = form.watch(`blocks.${blockIndex}.hasTimeLogs`);
     const blockStart = form.watch(`blocks.${blockIndex}.startDate`);
     const blockEnd = form.watch(`blocks.${blockIndex}.endDate`);
+    const { busyVehicleIds, busyOperatorIds } = useBusyResources(blockStart, blockEnd, excludeAssignmentId);
 
     useEffect(() => {
         constrainBlockDates(form, blockIndex, watchStart, watchEnd, blockStart, blockEnd);
@@ -1139,12 +1153,13 @@ function VehicleBlockFields({ blockIndex, form, vehicles, operators, workTypes, 
 
 // ─── OPERATOR block fields ────────────────────────────────────────────────────
 
-function OperatorBlockFields({ blockIndex, form, operators, workTypes, watchStartDate: propStart, watchEndDate: propEnd, watchBillingCycle, conflict, onCheckAvailability, settings, busyOperatorIds }) {
+function OperatorBlockFields({ blockIndex, form, operators, workTypes, watchStartDate: propStart, watchEndDate: propEnd, watchBillingCycle, conflict, onCheckAvailability, settings, excludeAssignmentId }) {
     const watchStart = form.watch("startDate") || propStart;
     const watchEnd = form.watch("endDate") || propEnd;
     const enableAuto = form.watch(`blocks.${blockIndex}.enableAutoTimeLogs`);
     const blockStart = form.watch(`blocks.${blockIndex}.startDate`);
     const blockEnd = form.watch(`blocks.${blockIndex}.endDate`);
+    const { busyOperatorIds } = useBusyResources(blockStart, blockEnd, excludeAssignmentId);
 
     useEffect(() => {
         constrainBlockDates(form, blockIndex, watchStart, watchEnd, blockStart, blockEnd);
@@ -1364,13 +1379,16 @@ function LabourBlockFields({ blockIndex, form, labours, watchStartDate: propStar
 
 // ─── DETOUR block fields ─────────────────────────────────────────────────────
 
-function DetourBlockFields({ blockIndex, form, detourTemplates, vehicles, operators, materials, labours, workTypes, watchStartDate: propStart, watchEndDate: propEnd, watchBillingCycle, settings, busyVehicleIds, busyOperatorIds, detourTemplatesLoading }) {
+function DetourBlockFields({ blockIndex, form, detourTemplates, vehicles, operators, materials, labours, workTypes, watchStartDate: propStart, watchEndDate: propEnd, watchBillingCycle, settings, excludeAssignmentId, detourTemplatesLoading }) {
     const watchStart = form.watch("startDate") || propStart;
     const watchEnd = form.watch("endDate") || propEnd;
     const templateId = form.watch(`blocks.${blockIndex}.detourTemplateId`);
     const bundleBilling = form.watch(`blocks.${blockIndex}.bundleBilling`);
     const enableAuto = form.watch(`blocks.${blockIndex}.enableAutoTimeLogs`);
     const withOperator = form.watch(`blocks.${blockIndex}.withOperator`);
+    const blockStart = form.watch(`blocks.${blockIndex}.startDate`);
+    const blockEnd = form.watch(`blocks.${blockIndex}.endDate`);
+    const { busyVehicleIds, busyOperatorIds } = useBusyResources(blockStart, blockEnd, excludeAssignmentId);
     const isFirstRun = useRef(true);
 
     const selectedTemplate = detourTemplates.find(t => t.id === templateId) || null;
