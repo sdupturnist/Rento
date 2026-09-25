@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ImportExportButtons } from "@/app/Components/common/ImportExportButtons";
 import { Plus } from "lucide-react";
 import { Button } from "@/app/Components/ui/button";
 import { VehicleList } from "@/app/Components/vehicles/VehicleList";
@@ -22,6 +23,7 @@ export default async function VehiclesPage() {
     return (
         <div className="space-y-8">
             <PageHeader title="Vehicles" description="Manage vehicle fleet, registrations, and documents.">
+                <ImportExportButtons entity="vehicles" module="Vehicles" createAction="Edit" label="Vehicles" />
                 {canAdd && (
                     <Button asChild>
                         <Link href="/vehicles/new">

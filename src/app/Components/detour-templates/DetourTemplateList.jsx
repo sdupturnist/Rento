@@ -1,5 +1,6 @@
 "use client";
 import { Fragment, useState, useEffect } from "react";
+import { ImportExportButtons } from "@/app/Components/common/ImportExportButtons";
 import { Edit, Trash2, Search, Filter, Plus, ChevronDown, ChevronRight, Eye } from "lucide-react";
 import { Button } from "@/app/Components/ui/button";
 import { Input } from "@/app/Components/ui/input";
@@ -77,7 +78,8 @@ export function DetourTemplateList({ currencySymbol = "AED" }) {
 
     return (
         <>
-            <div className="flex justify-end mb-4">
+            <div className="flex justify-end gap-2 mb-4">
+                <ImportExportButtons entity="detour-services" module="Detour Services" createAction="Add" label="Detour Services" />
                 {canAdd && (
                     <Button asChild>
                         <Link href="/detour-services/new"><Plus className="mr-2 h-4 w-4" /> Add Template</Link>

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ImportExportButtons } from "@/app/Components/common/ImportExportButtons";
 import { Plus } from "lucide-react";
 import { Button } from "@/app/Components/ui/button";
 import { OperatorList } from "@/app/Components/operators/OperatorList";
@@ -22,6 +23,7 @@ export default async function OperatorsPage() {
     return (
         <div className="space-y-8">
             <PageHeader title="Operators" description="Manage your heavy equipment operators and drivers.">
+                <ImportExportButtons entity="operators" module="Operators" createAction="Edit" label="Operators" />
                 {canAdd && (
                     <Button asChild>
                         <Link href="/operators/new">

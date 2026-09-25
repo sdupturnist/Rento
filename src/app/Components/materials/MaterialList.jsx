@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { ImportExportButtons } from "@/app/Components/common/ImportExportButtons";
 import { Edit, Trash2, Search, Filter, Plus, Eye } from "lucide-react";
 import { Button } from "@/app/Components/ui/button";
 import { Input } from "@/app/Components/ui/input";
@@ -89,7 +90,8 @@ export function MaterialList({ currencySymbol = "AED" }) {
 
     return (
         <>
-            <div className="flex justify-end mb-4">
+            <div className="flex justify-end gap-2 mb-4">
+                <ImportExportButtons entity="materials" module="Materials" createAction="Add" label="Materials" />
                 {canAdd && (
                     <Button onClick={openCreate}>
                         <Plus className="mr-2 h-4 w-4" /> Add Material

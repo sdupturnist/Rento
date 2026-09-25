@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { ImportExportButtons } from "@/app/Components/common/ImportExportButtons";
 import { Plus } from "lucide-react";
 import { Button } from "@/app/Components/ui/button";
 import { ProjectList } from "@/app/Components/projects/ProjectList";
@@ -18,6 +19,7 @@ export default function ProjectsPage() {
     }
     return (<div className="space-y-8">
             <PageHeader title="Projects" description="Manage projects and billing configurations.">
+                <ImportExportButtons entity="projects" module="Projects" createAction="Edit" label="Projects" />
                 {canAdd && (<Button asChild>
                         <Link href="/projects/new">
                             <Plus className="mr-2 h-4 w-4"/> Add Project
