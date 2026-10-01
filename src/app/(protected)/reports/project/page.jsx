@@ -109,7 +109,7 @@ function buildExportSections({ projects, grandSummary, combined, currencySymbol 
             r.status || "-",
             r.quantity != null ? String(r.quantity) : "-",
             r.actual ? String(r.actual.days) : "-",
-            r.actual ? (type === "Material" || type === "Labour" ? r.actual.quantity : r.actual.workedHours).toFixed(1) : "-",
+            r.actual ? (type === "Material" || (type === "Labour" && r.labourMode !== "PERSON") ? r.actual.quantity : r.actual.workedHours).toFixed(1) : "-",
             r.actual ? r.actual.overtimeHours.toFixed(1) : "-",
             r.actual && r.actual.estimatedCost > 0 ? r.actual.estimatedCost.toFixed(2) : "-",
         ]);
@@ -329,9 +329,17 @@ function AssignmentRow({ assignment, currencySymbol, showProject }) {
                                         {resources.labours.map((lab, i) => (
                                             <div key={i} className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-xs">
                                                 <span>{lab.labourType}</span>
-                                                {lab.quantity != null && <span className="text-muted-foreground">Planned Qty: {lab.quantity}</span>}
+                                                {lab.labourMode !== "PERSON" && lab.quantity != null && <span className="text-muted-foreground">Planned Qty: {lab.quantity}</span>}
                                                 {lab.status && <Badge variant={statusColors[lab.status] || "outline"} className="text-[10px] px-1.5 py-0">{lab.status}</Badge>}
-                                                {lab.actual && lab.actual.quantity > 0 && (
+                                                {/* Person-mode labourer: hours / OT / cost, exactly like an operator. */}
+                                                {lab.labourMode === "PERSON" && lab.actual && lab.actual.days > 0 && (
+                                                    <span className="text-muted-foreground">
+                                                        {lab.actual.days}d worked · {fmtHours(lab.actual.workedHours)}h
+                                                        {lab.actual.overtimeHours > 0 ? ` (${fmtHours(lab.actual.overtimeHours)}h OT)` : ""}
+                                                        {lab.actual.estimatedCost > 0 && <> · <CurrencySymbol symbol={currencySymbol} />{lab.actual.estimatedCost.toLocaleString(undefined, { maximumFractionDigits: 0 })}</>}
+                                                    </span>
+                                                )}
+                                                {lab.labourMode !== "PERSON" && lab.actual && lab.actual.quantity > 0 && (
                                                     <span className="text-muted-foreground">
                                                         Delivered: {lab.actual.quantity} over {lab.actual.days}d
                                                         {lab.actual.estimatedCost > 0 && <> · <CurrencySymbol symbol={currencySymbol} />{lab.actual.estimatedCost.toLocaleString(undefined, { maximumFractionDigits: 0 })}</>}

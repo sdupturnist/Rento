@@ -28,7 +28,7 @@ export default async function InvoiceEditPage({ params }) {
         SELECT i.*,
                c.companyName as customer_companyName, c.id as customer_id, c.email as customer_email,
                p.name as project_name,
-               t.timesheetCode, t.periodStart, t.periodEnd
+               t.timesheetCode, t.periodStart, t.periodEnd, t.overtimeMultiplier, t.holidayMultiplier
         FROM \`invoices\` i
         LEFT JOIN \`customers\` c ON c.id = i.customerId
         LEFT JOIN \`projects\` p ON p.id = i.projectId
@@ -71,6 +71,8 @@ export default async function InvoiceEditPage({ params }) {
             timesheetCode: iRow.timesheetCode,
             periodStart: iRow.periodStart,
             periodEnd: iRow.periodEnd,
+            overtimeMultiplier: iRow.overtimeMultiplier,
+            holidayMultiplier: iRow.holidayMultiplier,
             customer: customerForDisplay,
             project: projectForDisplay
         } : null,

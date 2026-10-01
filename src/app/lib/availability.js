@@ -314,6 +314,60 @@ export async function checkOperatorAvailability(operatorId, startDate, endDate, 
 }
 
 /**
+ * Per-person availability for PERSON-mode labour. Same semantics as
+ * checkOperatorAvailability (one named person, date/shift overlap), but keyed on
+ * assignment_blocks.labourTypeId for blockType='LABOUR' blocks.
+ */
+export async function checkLabourPersonAvailability(labourId, startDate, endDate, includeWeekends = true, excludeAssignmentId = null, shiftOptions = null) {
+    const [lRows] = await dbTenant("SELECT status, labourMode FROM `labours` WHERE id = ? LIMIT 1", [labourId]);
+    if (!lRows?.[0] || lRows[0].status !== "ACTIVE") {
+        return { available: false, conflicts: [] };
+    }
+
+    const weekendNumbers = await getWeekendNumbers();
+    const proposedDates = generateDateSet(startDate, endDate, includeWeekends, weekendNumbers);
+    if (proposedDates.size === 0) return { available: true, conflicts: [] };
+
+    const params = [labourId];
+    if (excludeAssignmentId) params.push(excludeAssignmentId);
+
+    const [blocks] = await dbTenant(`
+        SELECT b.id AS blockId, b.startDate, b.endDate, b.includeWeekendsForAutoLogs,
+               b.isTimedShift, b.shiftStartTime, b.shiftDurationHours,
+               a.id AS assignmentId, a.assignmentCode, c.companyName, p.name AS projectName,
+               (SELECT COUNT(*) FROM \`assignment_blocks\` b2 WHERE b2.assignmentId = b.assignmentId
+                 AND (b2.startDate < b.startDate OR (b2.startDate = b.startDate AND b2.id <= b.id))) AS blockPosition
+        FROM \`assignment_blocks\` b
+        JOIN \`assignments\` a ON a.id = b.assignmentId
+        LEFT JOIN \`customers\` c ON c.id = a.customerId
+        LEFT JOIN \`projects\` p ON p.id = a.projectId
+        WHERE b.labourTypeId = ?
+          AND b.blockType = 'LABOUR'
+          AND b.status != 'STOPPED'
+          AND a.status IN ('ACTIVE', 'DRAFT')
+          ${excludeAssignmentId ? "AND a.id != ?" : ""}
+    `, params);
+
+    const conflicts = [];
+    for (const block of blocks || []) {
+        if (blockConflictsWithProposed(startDate, endDate, includeWeekends, shiftOptions, block, weekendNumbers)) {
+            conflicts.push({
+                assignmentId: block.assignmentId,
+                assignmentBlockId: block.blockId,
+                blockPosition: block.blockPosition,
+                assignmentCode: block.assignmentCode,
+                customer: block.companyName || "Internal",
+                project: block.projectName || "N/A",
+                startDate: block.startDate,
+                endDate: block.endDate,
+            });
+        }
+    }
+
+    return { available: conflicts.length === 0, conflicts };
+}
+
+/**
  * Real interval a persisted daily_time_logs row actually occupies: a timed
  * shift's concrete [shiftStartAt, shiftStartAt + workedHours) instant range,
  * or — for a legacy (non-timed) row — the full calendar day it claims
@@ -340,7 +394,7 @@ function logInterval(row) {
  * different blocks (or a block's default vs. a hand-corrected log) can only
  * be caught by comparing stored data, not the block config.
  */
-export async function checkTimeLogShiftConflict({ excludeLogId = -1, vehicleId, operatorId, dateStr, intervalStart, intervalEnd }) {
+export async function checkTimeLogShiftConflict({ excludeLogId = -1, vehicleId, operatorId, labourId, dateStr, intervalStart, intervalEnd }) {
     const [y, m, d] = dateStr.split("-").map(Number);
     const prevDateStr = toLocalDateStr(new Date(y, m - 1, d - 1));
     const nextDateStr = toLocalDateStr(new Date(y, m - 1, d + 1));
@@ -370,6 +424,9 @@ export async function checkTimeLogShiftConflict({ excludeLogId = -1, vehicleId, 
     if (vehicleConflict) return { conflict: true, resourceType: "vehicle", conflictingLog: vehicleConflict };
     const operatorConflict = await findConflict("operatorId", operatorId);
     if (operatorConflict) return { conflict: true, resourceType: "operator", conflictingLog: operatorConflict };
+    // labourId is only ever passed for PERSON-mode labour (a named individual); quantity pools never overlap-check.
+    const labourConflict = await findConflict("labourTypeId", labourId);
+    if (labourConflict) return { conflict: true, resourceType: "labourer", conflictingLog: labourConflict };
     return { conflict: false };
 }
 
@@ -388,7 +445,7 @@ export async function checkTimeLogShiftConflict({ excludeLogId = -1, vehicleId, 
  * checkTimeLogShiftConflict instead, since it may have been manually corrected away from
  * the block's default pattern.
  */
-export async function checkFutureBlockShiftConflict({ excludeBlockId, vehicleId, operatorId, dateStr, intervalStart, intervalEnd }) {
+export async function checkFutureBlockShiftConflict({ excludeBlockId, vehicleId, operatorId, labourId, dateStr, intervalStart, intervalEnd }) {
     const [y, m, d] = dateStr.split("-").map(Number);
     const prevDateStr = toLocalDateStr(new Date(y, m - 1, d - 1));
     const nextDateStr = toLocalDateStr(new Date(y, m - 1, d + 1));
@@ -452,6 +509,8 @@ export async function checkFutureBlockShiftConflict({ excludeBlockId, vehicleId,
     if (vehicleConflict) return { conflict: true, resourceType: "vehicle", ...vehicleConflict };
     const operatorConflict = await findConflict("operatorId", operatorId);
     if (operatorConflict) return { conflict: true, resourceType: "operator", ...operatorConflict };
+    const labourConflict = await findConflict("labourTypeId", labourId);
+    if (labourConflict) return { conflict: true, resourceType: "labourer", ...labourConflict };
     return { conflict: false };
 }
 
@@ -551,7 +610,7 @@ export function dateRangesOverlap(aStart, aEnd, bStart, bEnd) {
 // the whole point of timed shifts, so they'd never reach that function's
 // conflict list — this check exists precisely for that non-conflicting case.
 async function checkTimedShiftWeekendConsistency(type, id, startDate, endDate, includeWeekends, excludeAssignmentId) {
-    const column = type === "VEHICLE" ? "vehicleId" : "operatorId";
+    const column = type === "VEHICLE" ? "vehicleId" : type === "LABOUR_PERSON" ? "labourTypeId" : "operatorId";
     const params = [id];
     if (excludeAssignmentId) params.push(excludeAssignmentId);
 
@@ -560,6 +619,7 @@ async function checkTimedShiftWeekendConsistency(type, id, startDate, endDate, i
         FROM \`assignment_blocks\` b
         JOIN \`assignments\` a ON a.id = b.assignmentId
         WHERE b.${column} = ? AND b.isTimedShift = 1
+          ${type === "LABOUR_PERSON" ? "AND b.blockType = 'LABOUR'" : ""}
           AND b.status != 'STOPPED' AND a.status IN ('ACTIVE', 'DRAFT')
           ${type === "OPERATOR" ? `AND ${operatorLiveSql()}` : ""}
           ${excludeAssignmentId ? "AND a.id != ?" : ""}
@@ -640,6 +700,27 @@ export async function validateAssignmentBlocks(blocks, excludeAssignmentId = nul
     const allocations = [];
     const quantityAllocations = [];
 
+    // The server decides quantity vs person from the referenced labour ROW (never from the
+    // live global setting or the client payload), so an old quantity block stays a quantity
+    // block after the global mode is switched.
+    const labourIdsInPayload = new Set();
+    for (const b of blocks) {
+        if (b.blockType === "LABOUR" && b.labourTypeId) labourIdsInPayload.add(Number(b.labourTypeId));
+        for (const c of b.detourChildren || []) {
+            if (c.blockType === "LABOUR" && c.labourTypeId) labourIdsInPayload.add(Number(c.labourTypeId));
+        }
+    }
+    const labourModeById = new Map();
+    if (labourIdsInPayload.size) {
+        const ids = [...labourIdsInPayload];
+        const [mRows] = await dbTenant(
+            `SELECT id, labourMode FROM \`labours\` WHERE id IN (${ids.map(() => "?").join(",")})`,
+            ids
+        );
+        for (const r of mRows || []) labourModeById.set(Number(r.id), r.labourMode === "PERSON" ? "PERSON" : "QUANTITY");
+    }
+    const isPersonLabourId = (id) => labourModeById.get(Number(id)) === "PERSON";
+
     // Collect all allocations and check required fields
     for (let blockIndex = 0; blockIndex < blocks.length; blockIndex++) {
         const block = blocks[blockIndex];
@@ -716,7 +797,18 @@ export async function validateAssignmentBlocks(blocks, excludeAssignmentId = nul
                     if (!child.labourTypeId) {
                         throw new AppError(`Resource selection is required: Detour Service #${blockIndex + 1} slot #${childIndex + 1} (Labour) has no labour type selected.`, 400);
                     }
-                    if (!isInactiveBlock) quantityAllocations.push({
+                    if (isPersonLabourId(child.labourTypeId)) {
+                        if (!isInactiveBlock) allocations.push({
+                            type: "LABOUR",
+                            person: true,
+                            id: Number(child.labourTypeId),
+                            startDate: block.startDate,
+                            endDate: block.endDate,
+                            includeWeekends: child.includeWeekendsForAutoLogs || block.includeWeekendsForAutoLogs || false,
+                            shiftOptions: shiftOptionsFor(block),
+                            source: `Detour Service #${blockIndex + 1} -> Labour Slot #${childIndex + 1}`
+                        });
+                    } else if (!isInactiveBlock) quantityAllocations.push({
                         type: "LABOUR",
                         id: Number(child.labourTypeId),
                         startDate: block.startDate,
@@ -782,7 +874,18 @@ export async function validateAssignmentBlocks(blocks, excludeAssignmentId = nul
             if (!block.labourTypeId) {
                 throw new AppError(`Resource selection is required: Labour Block #${blockIndex + 1} has no labour type selected.`, 400);
             }
-            if (!isInactiveBlock) quantityAllocations.push({
+            if (isPersonLabourId(block.labourTypeId)) {
+                if (!isInactiveBlock) allocations.push({
+                    type: "LABOUR",
+                    person: true,
+                    id: Number(block.labourTypeId),
+                    startDate: block.startDate,
+                    endDate: block.endDate,
+                    includeWeekends: block.includeWeekendsForAutoLogs || false,
+                    shiftOptions: shiftOptionsFor(block),
+                    source: `Labour Block #${blockIndex + 1}`
+                });
+            } else if (!isInactiveBlock) quantityAllocations.push({
                 type: "LABOUR",
                 id: Number(block.labourTypeId),
                 startDate: block.startDate,
@@ -799,7 +902,7 @@ export async function validateAssignmentBlocks(blocks, excludeAssignmentId = nul
 
         for (let j = i + 1; j < allocations.length; j++) {
             const b = allocations[j];
-            if (a.type === b.type && a.id === b.id) {
+            if (a.type === b.type && a.id === b.id && !!a.person === !!b.person) {
                 if (allocationsOverlap(a, b, weekendNumbers)) {
                     // Both legacy (date-only): keep the original exact-dates message. Either
                     // side timed: dates alone don't tell the whole story (a shift can share a
@@ -832,6 +935,16 @@ export async function validateAssignmentBlocks(blocks, excludeAssignmentId = nul
             }
             if (a.shiftOptions) {
                 await checkTimedShiftWeekendConsistency("VEHICLE", a.id, a.startDate, a.endDate, a.includeWeekends, excludeAssignmentId);
+            }
+        } else if (a.type === "LABOUR" && a.person) {
+            const check = await checkLabourPersonAvailability(a.id, a.startDate, a.endDate, a.includeWeekends, excludeAssignmentId, a.shiftOptions);
+            if (!check.available) {
+                const conf = check.conflicts[0];
+                if (!conf) throw new AppError(`Labourer is not available: ${a.source} references a labourer that is not ACTIVE.`, 409);
+                throw new AppError(`Double Booking Conflict: Labourer is already active/assigned to another assignment (${conf.assignmentCode}, Project: ${conf.project}, Customer: ${conf.customer}, Block #${conf.blockPosition}) during the period ${new Date(conf.startDate).toLocaleDateString()} to ${new Date(conf.endDate).toLocaleDateString()}.`, 409);
+            }
+            if (a.shiftOptions) {
+                await checkTimedShiftWeekendConsistency("LABOUR_PERSON", a.id, a.startDate, a.endDate, a.includeWeekends, excludeAssignmentId);
             }
         } else if (a.type === "OPERATOR") {
             const check = await checkOperatorAvailability(a.id, a.startDate, a.endDate, a.includeWeekends, excludeAssignmentId, a.shiftOptions);

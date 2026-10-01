@@ -19,12 +19,14 @@ export async function GET(request, { params }) {
                    et.name as expenseType_name, 
                    v.vehicleCode as vehicle_vehicleCode,
                    o.name as operator_name, o.operatorCode as operator_operatorCode,
+                   lb.labourType as labour_name, lb.labourCode as labour_labourCode,
                    p.name as project_name, p.projectCode as project_projectCode,
                    a.assignmentCode as assignment_assignmentCode
             FROM \`expenses\` e
             LEFT JOIN \`expense_types\` et ON et.id = e.expenseTypeId
             LEFT JOIN \`vehicles\` v ON v.id = e.vehicleId
             LEFT JOIN \`operators\` o ON o.id = e.operatorId
+            LEFT JOIN \`labours\` lb ON lb.id = e.labourId
             LEFT JOIN \`projects\` p ON p.id = e.projectId
             LEFT JOIN \`assignments\` a ON a.id = e.assignmentId
             WHERE e.id = ? LIMIT 1
@@ -38,6 +40,7 @@ export async function GET(request, { params }) {
             expenseType: { name: e.expenseType_name },
             vehicle: e.vehicleId ? { vehicleCode: e.vehicle_vehicleCode } : null,
             operator: e.operatorId ? { name: e.operator_name, operatorCode: e.operator_operatorCode } : null,
+            labour: e.labourId ? { name: e.labour_name, labourCode: e.labour_labourCode } : null,
             project: e.projectId ? { name: e.project_name, projectCode: e.project_projectCode } : null,
             assignment: e.assignmentId ? { assignmentCode: e.assignment_assignmentCode } : null
         };
@@ -60,7 +63,7 @@ export async function PUT(request, { params }) {
         const body = await request.json();
         const {
             expenseTypeId, date, amount, status,
-            vehicleId, operatorId, projectId, assignmentId,
+            vehicleId, operatorId, labourId, projectId, assignmentId,
             description, attachmentUrl
         } = body;
 
@@ -72,7 +75,7 @@ export async function PUT(request, { params }) {
         // type, or associations would silently invalidate anything already treated as final
         // (reports/exports). Require reverting to Draft (in this same call or a prior one)
         // before any other field can change.
-        const otherFieldsChanged = [expenseTypeId, date, amount, vehicleId, operatorId, projectId, assignmentId, description, attachmentUrl]
+        const otherFieldsChanged = [expenseTypeId, date, amount, vehicleId, operatorId, labourId, projectId, assignmentId, description, attachmentUrl]
             .some((v) => v !== undefined);
         if (existingStatus === "CONFIRMED" && otherFieldsChanged && status !== "DRAFT") {
             return NextResponse.json({ message: "Cannot edit a confirmed expense. Revert it to Draft first." }, { status: 400 });
@@ -93,6 +96,7 @@ export async function PUT(request, { params }) {
         if (status !== undefined) { fields.push("status = ?"); values.push(status); }
         if (vehicleId !== undefined) { fields.push("vehicleId = ?"); values.push(vehicleId ? parseInt(vehicleId) : null); }
         if (operatorId !== undefined) { fields.push("operatorId = ?"); values.push(operatorId ? parseInt(operatorId) : null); }
+        if (labourId !== undefined) { fields.push("labourId = ?"); values.push(labourId ? parseInt(labourId) : null); }
         if (projectId !== undefined) { fields.push("projectId = ?"); values.push(projectId ? parseInt(projectId) : null); }
         if (assignmentId !== undefined) { fields.push("assignmentId = ?"); values.push(assignmentId ? parseInt(assignmentId) : null); }
         if (description !== undefined) { fields.push("description = ?"); values.push(description); }

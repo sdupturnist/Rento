@@ -82,6 +82,9 @@ const USAGE_RULES = {
     labour: [
         { table: "assignment_blocks",            col: "labourTypeId", label: "Assignments" },
         { table: "daily_time_logs",              col: "labourTypeId", label: "Daily Time Logs" },
+        { table: "timesheet_lines",              col: "labourTypeId", label: "Timesheets" },
+        { table: "quote_items",                  col: "labourTypeId", label: "Quotes" },
+        { table: "expenses",                     col: "labourId",     label: "Expenses" },
         { table: "detour_template_requirements", col: "resourceId",   label: "Detour Templates",
           extra: "AND resourceType = 'LABOUR'" },
     ],
@@ -129,10 +132,15 @@ const USAGE_RULES = {
 
     nationality: [
         { table: "operators", col: "nationalityId", label: "Operators" },
+        { table: "labours",   col: "nationalityId", label: "Labours" },
     ],
 
     operatorDocType: [
         { table: "operator_documents", col: "documentTypeId", label: "Operator Documents" },
+    ],
+
+    labourDocType: [
+        { table: "labour_documents", col: "documentTypeId", label: "Labour Documents" },
     ],
 
     documentType: [

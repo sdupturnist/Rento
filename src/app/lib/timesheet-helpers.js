@@ -1,7 +1,7 @@
 import { dbTenant } from "@/app/lib/db";
 import { format } from "date-fns";
 import { formatShiftLabel } from "@/app/lib/shift-utils";
-import { splitOperatorHours } from "@/app/lib/hour-split";
+import { splitOperatorHours, splitLabourHours } from "@/app/lib/hour-split";
 
 /**
  * Appended to a grouping key for a timed-shift DTL row so two different
@@ -72,7 +72,7 @@ export function buildDTLQuery({ isInternal, customerId, projectId, periodStart, 
             v.baseRentAmount, v.baseRentType, v.defaultRentCycle, v.regNo as vehicle_regNo,
             o.hourlyRate, o.name as operator_name,
             mat.costPerDay as material_costPerDay, mat.name as material_name,
-            lab.costPerDay as labour_costPerDay, lab.labourType as labour_type_name,
+            lab.costPerDay as labour_costPerDay, lab.hourlyRate as labour_hourlyRate, lab.labourType as labour_type_name,
             ab.billingCycle as block_billingCycle, a.billingCycle as assignment_billingCycle
         FROM \`daily_time_logs\` l
         JOIN \`assignments\` a ON a.id = l.assignmentId
@@ -111,7 +111,12 @@ export function buildDTLQuery({ isInternal, customerId, projectId, periodStart, 
  * Aggregate daily_time_log rows into grouped timesheet line entries (one per resource per day).
  * Used by: generate/route.js, regenerate/route.js
  */
-export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter, overtimeMultiplier, holidayMultiplier, weekendTreatedAs = "OVERTIME" }) {
+/**
+ * `labourOtEnabled` only affects PERSON-mode labour logs (decided per log by its own
+ * `labourMode` snapshot, never a live setting). When false their would-be overtime hours are
+ * billed as regular hours; holiday hours keep the holiday multiplier.
+ */
+export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter, overtimeMultiplier, holidayMultiplier, weekendTreatedAs = "OVERTIME", labourOtEnabled = true }) {
     const groupedLines = new Map();
     const otStarts = overtimeStartsAfter ?? fullDayHours;
 
@@ -233,10 +238,12 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
 
         } else {
             // Process normally (VEHICLE without operator, OPERATOR, MATERIAL, LABOUR)
+            const isPersonLabour = blockType === "LABOUR" && log.labourMode === "PERSON";
             let key;
             if (blockType === "VEHICLE") key = `V-${dateStr}-${log.vehicleId}-0${shiftKeySuffix(log)}`;
             else if (blockType === "OPERATOR") key = `O-${dateStr}-${log.operatorId}${shiftKeySuffix(log)}`;
             else if (blockType === "MATERIAL") key = `M-${dateStr}-${log.materialId}`;
+            else if (isPersonLabour) key = `LP-${dateStr}-${log.labourTypeId}${shiftKeySuffix(log)}`;
             else key = `L-${dateStr}-${log.labourTypeId}`;
 
             if (!groupedLines.has(key)) {
@@ -244,6 +251,7 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
                 if (blockType === "VEHICLE") { resourceNameSnapshot = log.vehicle_regNo; rateSnapshot = log.rateSnapshot ?? log.baseRentAmount; }
                 else if (blockType === "OPERATOR") { resourceNameSnapshot = log.operator_name; rateSnapshot = log.rateSnapshot ?? log.hourlyRate; }
                 else if (blockType === "MATERIAL") { resourceNameSnapshot = log.material_name; rateSnapshot = log.rateSnapshot ?? log.material_costPerDay; }
+                else if (isPersonLabour) { resourceNameSnapshot = log.labour_type_name; rateSnapshot = log.rateSnapshot ?? log.labour_hourlyRate; }
                 else { resourceNameSnapshot = log.labour_type_name; rateSnapshot = log.rateSnapshot ?? log.labour_costPerDay; }
 
                 // MATERIAL/LABOUR blocks are never timed shifts (quantity-based, not
@@ -259,7 +267,8 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
                     materialId: blockType === "MATERIAL" ? (log.materialId || null) : null,
                     labourTypeId: blockType === "LABOUR" ? (log.labourTypeId || null) : null,
                     regularHours: 0, overtimeHours: 0, holidayHours: 0, billedHours: null,
-                    quantity: 0, calculatedAmount: 0,
+                    quantity: isPersonLabour ? 1 : 0, calculatedAmount: 0,
+                    labourMode: blockType === "LABOUR" ? (isPersonLabour ? "PERSON" : "QUANTITY") : null,
                     detourBlockId: log.detourBlockId ?? null,
                     assignmentBlockId: log.assignmentBlockId ?? null,
                     resourceNameSnapshot,
@@ -270,7 +279,19 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
             const entry = groupedLines.get(key);
             const worked = Number(log.workedHours || 0);
 
-            if (blockType === "MATERIAL" || blockType === "LABOUR") {
+            if (isPersonLabour) {
+                // Person labour: hours-based exactly like an operator, with the OT switch.
+                const { regularHours: pReg, overtimeHours: pOt, holidayHours: pHol } = splitLabourHours(worked, {
+                    isWeekend: !!(log.isHoliday || log.isWeekend),
+                    weekendTreatedAs: log.isHoliday ? "HOLIDAY" : weekendTreatedAs,
+                    otLimit: otStarts,
+                }, labourOtEnabled);
+                entry.regularHours += pReg;
+                entry.overtimeHours += pOt;
+                entry.holidayHours += pHol;
+                const pRate = Number(log.rateSnapshot ?? log.labour_hourlyRate ?? 0);
+                entry.calculatedAmount += pReg * pRate + pOt * pRate * overtimeMultiplier + pHol * pRate * holidayMultiplier;
+            } else if (blockType === "MATERIAL" || blockType === "LABOUR") {
                 const qty = Number(log.quantity || 0);
                 const liveRate = blockType === "MATERIAL" ? log.material_costPerDay : log.labour_costPerDay;
                 const rate = Number(log.rateSnapshot ?? liveRate ?? 0);
@@ -377,9 +398,9 @@ export async function insertTimesheetLines(tx, timesheetId, lines) {
                 vehicleId, operatorId, materialId, labourTypeId,
                 regularHours, overtimeHours, holidayHours, totalHours, billedHours,
                 quantity, calculatedAmount,
-                detourBlockId, assignmentBlockId, resourceNameSnapshot, rateSnapshot,
+                detourBlockId, assignmentBlockId, resourceNameSnapshot, rateSnapshot, labourMode,
                 createdAt, updatedAt
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
         `, [
             timesheetId, line.date,
             line.blockType, line.isBillable,
@@ -387,6 +408,7 @@ export async function insertTimesheetLines(tx, timesheetId, lines) {
             line.regularHours, line.overtimeHours, line.holidayHours, totalHours, line.billedHours ?? null,
             line.quantity || null, line.calculatedAmount,
             line.detourBlockId, line.assignmentBlockId ?? null, line.resourceNameSnapshot, line.rateSnapshot,
+            line.labourMode ?? null,
         ]);
     }
 }

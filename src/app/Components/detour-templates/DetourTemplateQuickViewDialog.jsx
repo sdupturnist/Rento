@@ -56,6 +56,12 @@ export function DetourTemplateQuickViewDialog({ templateId, open, onOpenChange }
                                     <div className="text-xs text-muted-foreground">Operators</div>
                                     <div className="font-medium">{template.operatorCount ?? 0}</div>
                                 </div>
+                                {Number(template.labourCount) > 0 && (
+                                    <div>
+                                        <div className="text-xs text-muted-foreground">Labourers</div>
+                                        <div className="font-medium">{template.labourCount}</div>
+                                    </div>
+                                )}
                                 <div>
                                     <div className="text-xs text-muted-foreground">Bundle Billing</div>
                                     <div className="font-medium">

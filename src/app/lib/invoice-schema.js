@@ -36,7 +36,7 @@ export async function ensureInvoiceColumns(request) {
          FROM INFORMATION_SCHEMA.COLUMNS
          WHERE TABLE_SCHEMA = DATABASE()
            AND TABLE_NAME = 'invoice_items'
-           AND COLUMN_NAME IN ('blockType', 'vehicleId', 'detourBlockId', 'billedHours')`
+           AND COLUMN_NAME IN ('blockType', 'vehicleId', 'detourBlockId', 'billedHours', 'labourMode')`
     );
     const existingItemColumns = new Set((itemRows || []).map((row) => row.COLUMN_NAME));
 
@@ -56,6 +56,11 @@ export async function ensureInvoiceColumns(request) {
     // timesheet_lines.billedHours (timesheet-line-columns.js) for the source of this value.
     if (!existingItemColumns.has("billedHours")) {
         await pool.query("ALTER TABLE `invoice_items` ADD COLUMN `billedHours` DOUBLE NULL DEFAULT NULL");
+    }
+    // Snapshot of the labour row's mode (QUANTITY/PERSON) for LABOUR items — the total formula
+    // branches on this, so it must survive the labour row being deleted/changed later.
+    if (!existingItemColumns.has("labourMode")) {
+        await pool.query("ALTER TABLE `invoice_items` ADD COLUMN `labourMode` VARCHAR(10) NULL DEFAULT NULL");
     }
 }
 

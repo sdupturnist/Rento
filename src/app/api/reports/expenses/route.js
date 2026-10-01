@@ -47,12 +47,14 @@ export async function GET(request) {
                    et.name as expenseType_name,
                    v.vehicleCode as vehicle_vehicleCode, v.ownership as vehicle_ownership,
                    o.name as operator_name,
+                   lb.labourType as labour_name,
                    p.name as project_name,
                    a.assignmentCode as assignment_assignmentCode
             FROM \`expenses\` e
             LEFT JOIN \`expense_types\` et ON et.id = e.expenseTypeId
             LEFT JOIN \`vehicles\` v ON v.id = e.vehicleId
             LEFT JOIN \`operators\` o ON o.id = e.operatorId
+            LEFT JOIN \`labours\` lb ON lb.id = e.labourId
             LEFT JOIN \`projects\` p ON p.id = e.projectId
             LEFT JOIN \`assignments\` a ON a.id = e.assignmentId
             ${whereClause}
@@ -79,6 +81,7 @@ export async function GET(request) {
                 expenseType: { name: exp.expenseType_name },
                 vehicle: exp.vehicleId ? { vehicleCode: exp.vehicle_vehicleCode, ownership: exp.vehicle_ownership } : null,
                 operator: exp.operatorId ? { name: exp.operator_name } : null,
+                labour: exp.labourId ? { name: exp.labour_name } : null,
                 project: exp.projectId ? { name: exp.project_name } : null,
                 assignment: exp.assignmentId ? { assignmentCode: exp.assignment_assignmentCode } : null
             };

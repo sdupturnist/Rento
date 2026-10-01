@@ -1,3 +1,4 @@
+import { resolveBlockQuantity } from "@/app/lib/labour-mode";
 import { NextResponse } from "next/server";
 import { dbTenant, withTenantTransaction } from "@/app/lib/db";
 import { z } from "zod";
@@ -169,7 +170,7 @@ export async function GET(request) {
             const placeholders = assignmentIds.map(() => "?").join(",");
             const [allBlocks] = await dbTenant(`
                 SELECT b.*, v.vehicleCode, v.regNo, o.name AS operatorName,
-                       m.name AS materialName, l.labourType, dt.name AS detourTemplateName
+                       m.name AS materialName, l.labourType, l.labourMode, dt.name AS detourTemplateName
                 FROM \`assignment_blocks\` b
                 LEFT JOIN \`vehicles\` v ON b.vehicleId = v.id
                 LEFT JOIN \`operators\` o ON b.operatorId = o.id
@@ -281,7 +282,7 @@ function enrichBlock(b) {
         vehicle: b.vehicleId ? { id: b.vehicleId, vehicleCode: b.vehicleCode, regNo: b.regNo } : null,
         operator: isOperatorLive(b) ? { id: b.operatorId, name: b.operatorName } : null,
         material: b.materialId ? { id: b.materialId, name: b.materialName } : null,
-        labour: b.labourTypeId ? { id: b.labourTypeId, labourType: b.labourType } : null,
+        labour: b.labourTypeId ? { id: b.labourTypeId, labourType: b.labourType, labourMode: b.labourMode } : null,
         detourTemplate: b.detourTemplateId ? { id: b.detourTemplateId, name: b.detourTemplateName } : null,
     };
 }
@@ -448,6 +449,7 @@ async function insertBlock(tx, assignmentId, block, overrideStart, overrideEnd, 
     // (block.isTimedShift etc. are simply undefined for them, per detourChildSchema) — their
     // own row's shift columns stay at defaults; the generator/availability code always looks
     // up the PARENT detour block's shift pattern for children, never the child row's own.
+    const quantity = await resolveBlockQuantity(tx, block);
     const [res] = await tx.execute(`
         INSERT INTO \`assignment_blocks\`
         (assignmentId, blockType, vehicleId, operatorId, withOperator, workType, isBillable,
@@ -465,7 +467,7 @@ async function insertBlock(tx, assignmentId, block, overrideStart, overrideEnd, 
         block.workType ?? null,
         block.materialId ?? null,
         block.labourTypeId ?? null,
-        block.quantity ?? null,
+        quantity,
         detourBlockId ?? null,
         startDate,
         endDate,

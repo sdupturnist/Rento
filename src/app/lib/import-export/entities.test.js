@@ -12,7 +12,7 @@ const { getEntity } = await import("./registry");
 const { parseRows, normalizeHeader } = await import("./core");
 const { buildWorkbook, buildInstructions, workbookToBuffer } = await import("./workbook");
 
-const KEYS = ["vehicles", "operators", "materials", "labours", "detour-services", "customers", "projects"];
+const KEYS = ["vehicles", "operators", "materials", "labours", "labour-persons", "detour-services", "customers", "projects"];
 
 const names = (arr) => ({ names: arr, map: new Map(arr.map((n, i) => [n.toLowerCase(), i + 1])) });
 const ctxFor = {
@@ -24,6 +24,7 @@ const ctxFor = {
     operators: () => ({ nationalities: names(["Indian"]), licenseTypes: names(["Heavy"]) }),
     materials: () => ({}),
     labours: () => ({}),
+    "labour-persons": () => ({ nationalities: names(["Indian"]) }),
     "detour-services": () => ({
         mats: [{ id: 1, code: "MAT-1001", name: "Cone" }], labs: [{ id: 2, code: "LAB-1001", name: "Flagman" }],
         byCode: new Map([["mat-1001", { type: "MATERIAL", id: 1 }], ["lab-1001", { type: "LABOUR", id: 2 }]]),

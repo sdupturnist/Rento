@@ -5,6 +5,7 @@ import { verifySession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { differenceInDays, max, min } from "date-fns";
 import { ensureTimesheetLineColumns } from "@/app/lib/timesheet-line-columns";
+import { getLabourSettings } from "@/app/lib/labour-mode";
 
 function cleanDescription(desc) {
     if (!desc) return "";
@@ -91,6 +92,8 @@ export async function GET(request) {
 
         return NextResponse.json({
             items,
+            overtimeMultiplier,
+            holidayMultiplier,
             subtotal: parseFloat(subtotal.toFixed(4)),
             vatEnabled: useVat,
             vatPercentage: vatPercentage,
@@ -160,6 +163,7 @@ export async function POST(request) {
         const companySettings = settingsRows?.[0] || {};
         const companyFullDayHours = Number(companySettings.fullDayHours || 8);
         const overtimeMultiplier = Number(companySettings.overtimeMultiplier || 1.5);
+        const { labourOtEnabled } = await getLabourSettings();
 
         const [customerRows] = await dbTenant(
             `SELECT id, companyName, email, address, phone, phoneCountryCode, trn FROM \`customers\` WHERE id = ?`,
@@ -188,7 +192,7 @@ export async function POST(request) {
                        v.regNo, v.baseRentAmount, v.baseRentType,
                        o.name as operatorName, o.hourlyRate,
                        mat.name as materialName, mat.costPerDay as materialCostPerDay,
-                       lab.labourType as labourTypeName, lab.costPerDay as labourCostPerDay,
+                       lab.labourType as labourTypeName, lab.costPerDay as labourCostPerDay, lab.hourlyRate as labourHourlyRate, lab.labourMode as labourMode,
                        dt.name as detourTemplateName, dt.bundleCostPerDay, b.bundlePrice,
                        pb.bundleBilling as parentBundleBilling
                 FROM \`assignment_blocks\` b
@@ -340,6 +344,30 @@ export async function POST(request) {
                         }
                     });
                     totalAmount += total;
+                } else if (bt === "LABOUR" && block.labourMode === "PERSON") {
+                    // Person labour = operator maths (planned hours x rate; OT folded into regular
+                    // when the OT switch is off). Decided from the labour row's own mode.
+                    const lRate = Number(block.labourHourlyRate || 0);
+                    const plannedOt = days * (block.plannedOvertimeHours || 0);
+                    const lReg = days * fullDayHours + (labourOtEnabled ? 0 : plannedOt);
+                    const lOt = labourOtEnabled ? plannedOt : 0;
+                    const lTotal = lReg * lRate + lOt * lRate * overtimeMultiplier;
+                    items.push({
+                        description: cleanDescription(`Labour: ${block.labourTypeName || "N/A"}`),
+                        blockType: "LABOUR",
+                        labourMode: "PERSON",
+                        quantity: parseFloat((lReg + lOt).toFixed(2)),
+                        days: days,
+                        unitPrice: parseFloat(lRate.toFixed(2)),
+                        total: parseFloat(lTotal.toFixed(2)),
+                        regularHours: lReg,
+                        overtimeHours: lOt,
+                        holidayHours: 0,
+                        details: {
+                            period: `${effectiveStart.toLocaleDateString()} - ${effectiveEnd.toLocaleDateString()}`
+                        }
+                    });
+                    totalAmount += lTotal;
                 } else if (bt === "LABOUR") {
                     const qty = Number(block.quantity || 1);
                     const unitPrice = Number(block.labourCostPerDay || 0);
@@ -347,6 +375,7 @@ export async function POST(request) {
                     items.push({
                         description: cleanDescription(`Labour: ${block.labourTypeName || "N/A"}`),
                         blockType: "LABOUR",
+                        labourMode: "QUANTITY",
                         quantity: qty,
                         days: days,
                         unitPrice: parseFloat(unitPrice.toFixed(2)),

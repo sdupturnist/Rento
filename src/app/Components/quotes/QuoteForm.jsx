@@ -42,7 +42,7 @@ const quoteSchema = z.object({
     discountValue: z.coerce.number().min(0).optional().default(0),
 });
 
-function blankItem(uid, resourceType) {
+function blankItem(uid, resourceType, genericLabour = false) {
     return {
         _uid: uid, _parentUid: null,
         resourceType,
@@ -52,8 +52,9 @@ function blankItem(uid, resourceType) {
         // operatorId comment in quote-schema.js). Description defaults to "Operator"
         // here so the field isn't blank when there's no picker driving it; still
         // freely editable.
-        description: resourceType === "OPERATOR" ? "Operator" : "", narration: "",
-        unit: resourceType === "OPERATOR" ? "HOUR" : "DAY",
+        description: resourceType === "OPERATOR" ? "Operator" : (genericLabour ? "Labour" : ""), narration: "",
+        // Person-mode labour is quoted like an operator: a generic hourly line, no resource picker.
+        unit: (resourceType === "OPERATOR" || genericLabour) ? "HOUR" : "DAY",
         quantity: 1, unitPrice: 0,
         withOperator: false, operatorRate: 0,
         discountType: "NONE", discountValue: 0,
@@ -139,7 +140,15 @@ export function QuoteForm({ mode = "create", initialData = null }) {
     // picker at all.
     const { data: vehicleModels = [] } = useQuery({ queryKey: ["quote-vehicle-models"], queryFn: () => fetchJson("/api/quotes/vehicle-models") });
     const { data: materials = [] } = useQuery({ queryKey: ["materials-list-all"], queryFn: () => fetchJson("/api/materials") });
-    const { data: labours = [] } = useQuery({ queryKey: ["labours-list-all"], queryFn: () => fetchJson("/api/labours") });
+    // mode=ALL so existing quantity-mode labour lines still resolve after switching to person mode;
+    // person records are never offered as a resource (person-mode labour is a generic hourly line).
+    const { data: labours = [] } = useQuery({ queryKey: ["labours-list-all"], queryFn: () => fetchJson("/api/labours?mode=ALL") });
+    const { data: labourSettings } = useQuery({
+        queryKey: ["labour-settings-public"],
+        queryFn: () => fetch("/api/labours/settings").then((r) => (r.ok ? r.json() : null)),
+        staleTime: 0, refetchOnMount: "always",
+    });
+    const labourPersonMode = labourSettings?.labourMode === "PERSON";
     const { data: detourTemplates = [] } = useQuery({ queryKey: ["detour-templates-list-all"], queryFn: () => fetchJson("/api/detour-templates") });
 
     const defaultVatPct = Number(companySettings?.vatPercentage || 0);
@@ -162,7 +171,7 @@ export function QuoteForm({ mode = "create", initialData = null }) {
 
     const addItem = async (resourceType) => {
         const uid = genUid();
-        setItems((prev) => [...prev, { ...blankItem(uid, resourceType), vatPercentage: applyVat ? defaultVatPct : 0 }]);
+        setItems((prev) => [...prev, { ...blankItem(uid, resourceType, resourceType === "LABOUR" && labourPersonMode), vatPercentage: applyVat ? defaultVatPct : 0 }]);
     };
 
     // Vehicle lines: pick a model purely for identification/description — no rate
@@ -202,7 +211,9 @@ export function QuoteForm({ mode = "create", initialData = null }) {
                         detourTemplateId: Number(resourceId), description: data.description,
                         unit: "DAY", quantity: 0, unitPrice: 0, _isDetourHeader: true,
                     });
-                    const children = (data.children || []).map((c) => ({
+                    // Person mode: the template's labour is a headcount (labourCount), not priced quantity
+                    // rows — those stay in the template but are not turned into quote lines.
+                    const children = (data.children || []).filter((c) => !(labourPersonMode && c.resourceType === "LABOUR")).map((c) => ({
                         ...blankItem(genUid(), c.resourceType),
                         _parentUid: uid,
                         materialId: c.resourceType === "MATERIAL" ? c.resourceId : null,
@@ -211,8 +222,9 @@ export function QuoteForm({ mode = "create", initialData = null }) {
                         vatPercentage: applyVat ? defaultVatPct : 0,
                     }));
                     setItems((prev) => [...prev, ...children]);
-                    if ((data.vehicleCount || data.operatorCount)) {
-                        toast.info(`"${data.description}" also calls for ${data.vehicleCount || 0} vehicle(s) and ${data.operatorCount || 0} operator(s) — add them as separate lines if this quote needs to price them.`);
+                    if ((data.vehicleCount || data.operatorCount || data.labourCount)) {
+                        const labourNote = data.labourCount ? ` and ${data.labourCount} labourer(s)` : "";
+                        toast.info(`"${data.description}" also calls for ${data.vehicleCount || 0} vehicle(s), ${data.operatorCount || 0} operator(s)${labourNote} — add them as separate lines if this quote needs to price them.`);
                     }
                 }
                 return;
@@ -392,7 +404,7 @@ export function QuoteForm({ mode = "create", initialData = null }) {
                                         const computedLine = computed.items[items.findIndex((i) => i._uid === item._uid)];
                                         return (
                                             <QuoteItemRow key={item._uid} item={item} lineTotal={computedLine?.lineTotal ?? 0}
-                                                vehicleModels={vehicleModels} materials={materials} labours={labours} detourTemplates={detourTemplates}
+                                                vehicleModels={vehicleModels} materials={materials} labours={labours} labourPersonMode={labourPersonMode} detourTemplates={detourTemplates}
                                                 currencySymbol={currencySymbol}
                                                 onPatch={(patch) => patchItem(item._uid, patch)}
                                                 onVehicleModelSelect={(modelId) => handleVehicleModelSelect(item._uid, modelId)}
@@ -506,7 +518,7 @@ export function QuoteForm({ mode = "create", initialData = null }) {
 
 function resourceOptions(resourceType, { materials, labours, detourTemplates }) {
     if (resourceType === "MATERIAL") return materials.filter((m) => m.status === "ACTIVE").map((m) => ({ id: m.id, label: `${m.name} (${m.materialCode})` }));
-    if (resourceType === "LABOUR") return labours.filter((l) => l.status === "ACTIVE").map((l) => ({ id: l.id, label: `${l.labourType} (${l.labourCode})` }));
+    if (resourceType === "LABOUR") return labours.filter((l) => l.status === "ACTIVE" && l.labourMode !== "PERSON").map((l) => ({ id: l.id, label: `${l.labourType} (${l.labourCode})` }));
     if (resourceType === "DETOUR") return detourTemplates.filter((d) => d.status === "ACTIVE").map((d) => ({ id: d.id, label: `${d.name} (${d.templateCode})` }));
     return [];
 }
@@ -518,12 +530,15 @@ function selectedResourceId(item) {
     return null;
 }
 
-function QuoteItemRow({ item, lineTotal, vehicleModels, materials, labours, detourTemplates, currencySymbol, onPatch, onVehicleModelSelect, onResourceSelect, onUnitChange, onRemove }) {
+function QuoteItemRow({ item, lineTotal, vehicleModels, materials, labours, labourPersonMode, detourTemplates, currencySymbol, onPatch, onVehicleModelSelect, onResourceSelect, onUnitChange, onRemove }) {
     const meta = RESOURCE_TYPES.find((r) => r.type === item.resourceType) || RESOURCE_TYPES[0];
     const Icon = meta.icon;
     const isChild = !!item._parentUid;
     const isVehicle = item.resourceType === "VEHICLE";
-    const isOperator = item.resourceType === "OPERATOR";
+    // Person-mode labour (new lines) is a generic hourly description line, exactly like an operator.
+    // An older quantity-mode line that already points at a labour type keeps its resource picker.
+    const isGenericLabour = item.resourceType === "LABOUR" && !!labourPersonMode && !item.labourTypeId;
+    const isOperator = item.resourceType === "OPERATOR" || isGenericLabour;
     const options = isVehicle || isOperator ? [] : resourceOptions(item.resourceType, { materials, labours, detourTemplates });
 
     return (
@@ -541,7 +556,7 @@ function QuoteItemRow({ item, lineTotal, vehicleModels, materials, labours, deto
             {isOperator ? (
                 <div className="space-y-1.5">
                     <Label className="text-xs text-muted-foreground">Description</Label>
-                    <Input className="h-9" value={item.description} onChange={(e) => onPatch({ description: e.target.value })} placeholder="e.g. Operator, Crane Operator, Standby Operator..." />
+                    <Input className="h-9" value={item.description} onChange={(e) => onPatch({ description: e.target.value })} placeholder={isGenericLabour ? "e.g. Labour, Helper, Mason..." : "e.g. Operator, Crane Operator, Standby Operator..."} />
                 </div>
             ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

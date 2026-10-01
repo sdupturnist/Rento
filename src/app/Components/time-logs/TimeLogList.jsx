@@ -201,7 +201,7 @@ export function TimeLogList() {
     // Inline Editing Handlers
     const startEditing = (log) => {
         setEditingId(log.id);
-        const isQtyBased = log.blockType === "MATERIAL" || log.blockType === "LABOUR";
+        const isQtyBased = log.blockType === "MATERIAL" || (log.blockType === "LABOUR" && log.labourMode !== "PERSON");
         setEditValue(isQtyBased ? (log.quantity || 0).toString() : log.workedHours.toString());
     };
     const cancelEditing = () => {
@@ -210,7 +210,7 @@ export function TimeLogList() {
     };
     const saveEditing = async (id) => {
         const val = parseFloat(editValue);
-        const isQtyBased = logs.find(l => l.id === id)?.blockType === "MATERIAL" || logs.find(l => l.id === id)?.blockType === "LABOUR";
+        const isQtyBased = (() => { const l = logs.find(x => x.id === id); return l?.blockType === "MATERIAL" || (l?.blockType === "LABOUR" && l?.labourMode !== "PERSON"); })();
         if (isQtyBased) {
             if (isNaN(val) || val < 0) {
                 toast.error("Please enter a valid quantity");
@@ -317,7 +317,7 @@ export function TimeLogList() {
                     ) : logs.length === 0 ? (
                         <div className="py-12 text-center text-muted-foreground text-sm">No time logs found.</div>
                     ) : logs.map((log) => {
-                        const isQtyBased = log.blockType === "MATERIAL" || log.blockType === "LABOUR";
+                        const isQtyBased = log.blockType === "MATERIAL" || (log.blockType === "LABOUR" && log.labourMode !== "PERSON");
                         const canEditThisLog = canEdit;
                         const isSelected = selectedIds.includes(log.id);
 
@@ -506,7 +506,7 @@ export function TimeLogList() {
                         </TableHeader>
                         <TableBody>
                             {loading ? (<TableRow><TableCell colSpan={canDelete ? 10 : 9} className="h-24 text-center">Loading...</TableCell></TableRow>) : logs.length === 0 ? (<TableRow><TableCell colSpan={canDelete ? 10 : 9} className="h-24 text-center">No logs found.</TableCell></TableRow>) : (logs.map((log) => {
-                                const isQtyBased = log.blockType === "MATERIAL" || log.blockType === "LABOUR";
+                                const isQtyBased = log.blockType === "MATERIAL" || (log.blockType === "LABOUR" && log.labourMode !== "PERSON");
                                 const canEditThisLog = canEdit;
                                 return (<TableRow key={log.id} className="group hover:bg-muted/40 border-border transition-colors">
                                         {canDelete && (

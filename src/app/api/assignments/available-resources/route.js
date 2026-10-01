@@ -74,6 +74,18 @@ export async function GET(request) {
               ${excludeClause}
         `, params);
 
+        // PERSON-mode labour is a single bookable resource, so it gets a busy hint like operators.
+        const [lBlocks] = await dbTenant(`
+            SELECT b.labourTypeId, b.startDate, b.endDate, b.includeWeekendsForAutoLogs
+            FROM \`assignment_blocks\` b
+            JOIN \`assignments\` a ON a.id = b.assignmentId
+            JOIN \`labours\` l ON l.id = b.labourTypeId
+            WHERE b.blockType = 'LABOUR' AND b.labourTypeId IS NOT NULL AND l.labourMode = 'PERSON'
+              AND b.status != 'STOPPED'
+              AND a.status IN ('ACTIVE', 'DRAFT')
+              ${excludeClause}
+        `, params);
+
         const busyVehicleIds = new Set();
         for (const block of vBlocks || []) {
             const blockDates = generateDateSet(new Date(block.startDate), new Date(block.endDate));
@@ -90,7 +102,16 @@ export async function GET(request) {
             }
         }
 
+        const busyLabourIds = new Set();
+        for (const block of lBlocks || []) {
+            const blockDates = generateDateSet(new Date(block.startDate), new Date(block.endDate));
+            if (proposedArr.some(d => blockDates.has(d))) {
+                busyLabourIds.add(block.labourTypeId);
+            }
+        }
+
         return NextResponse.json({
+            busyLabourIds: [...busyLabourIds],
             busyVehicleIds: [...busyVehicleIds],
             busyOperatorIds: [...busyOperatorIds],
         });

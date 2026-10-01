@@ -19,6 +19,10 @@ const templateSchema = z.object({
     name: z.string().min(1),
     vehicleCount: z.number().int().min(0).default(0),
     operatorCount: z.number().int().min(0).default(0),
+    // Person-mode labour: number of labourer slots (like operatorCount). Omitted = unchanged on PUT.
+    labourCount: z.number().int().min(0).optional(),
+    // Person-mode form hides labour requirement rows; keep the stored ones untouched on save.
+    keepLabourRequirements: z.boolean().optional().default(false),
     bundleCostEnabled: z.boolean().default(false),
     bundleCostPerDay: z.number().min(0).default(0),
     status: z.enum(["ACTIVE", "INACTIVE"]).default("ACTIVE"),
@@ -120,10 +124,10 @@ export async function POST(req) {
 
             const [result] = await tx.execute(
                 `INSERT INTO \`detour_service_templates\`
-                 (templateCode, name, vehicleCount, operatorCount, bundleCostEnabled, bundleCostPerDay, status, remarks, createdAt, updatedAt)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())`,
+                 (templateCode, name, vehicleCount, operatorCount, labourCount, bundleCostEnabled, bundleCostPerDay, status, remarks, createdAt, updatedAt)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())`,
                 [
-                    code, data.name, data.vehicleCount, data.operatorCount,
+                    code, data.name, data.vehicleCount, data.operatorCount, data.labourCount ?? 0,
                     data.bundleCostEnabled ? 1 : 0, data.bundleCostPerDay,
                     data.status, data.remarks ?? null
                 ]

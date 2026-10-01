@@ -1,5 +1,5 @@
 "use client";
-import { useState, Suspense } from "react";
+import { useState, useEffect, Suspense } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/app/Components/ui/card";
 import { Button } from "@/app/Components/ui/button";
@@ -19,6 +19,7 @@ import { RegistrationAuthoritiesManager } from "@/app/Components/settings/Regist
 import { VehicleSettings } from "@/app/Components/settings/VehicleSettings";
 import { OperatorSettings } from "@/app/Components/settings/OperatorSettings";
 import { OperatorMasterConfig } from "@/app/Components/settings/OperatorMasterConfig";
+import { LabourMasterConfig } from "@/app/Components/settings/LabourMasterConfig";
 import { ProjectSettings } from "@/app/Components/settings/ProjectSettings";
 import { CustomerSettings } from "@/app/Components/settings/CustomerSettings";
 import { AssignmentSettings } from "@/app/Components/settings/AssignmentSettings";
@@ -100,7 +101,19 @@ function SettingsContent() {
     const router = useRouter();
     const pathname = usePathname();
     const currentTab = searchParams.get("tab") || "company";
-    const currentSub = searchParams.get("sub") || "vehicle";
+    // Labour master data (nationalities, document types) only applies to person-mode labour.
+    const [labourPersonMode, setLabourPersonMode] = useState(false);
+    useEffect(() => {
+        fetch("/api/labours/settings")
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => setLabourPersonMode(d?.labourMode === "PERSON"))
+            .catch(() => {});
+        const onChange = (e) => setLabourPersonMode(e.detail?.labourMode === "PERSON");
+        window.addEventListener("labour-mode-changed", onChange);
+        return () => window.removeEventListener("labour-mode-changed", onChange);
+    }, []);
+    const requestedSub = searchParams.get("sub") || "vehicle";
+    const currentSub = requestedSub === "labour" && !labourPersonMode ? "vehicle" : requestedSub;
     const currentSubtab = searchParams.get("subtab") || undefined;
     const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
     const [alertOpen, setAlertOpen] = useState(false);
@@ -284,9 +297,10 @@ function SettingsContent() {
                     {activeTab === "master" && (
                         <div className="space-y-4">
                             <Tabs value={currentSub} onValueChange={(v) => updateTab("master", { sub: v, subtab: null })} className="w-full">
-                                <TabsList className="grid grid-cols-4 w-full">
+                                <TabsList className={`grid w-full ${labourPersonMode ? "grid-cols-5" : "grid-cols-4"}`}>
                                     <TabsTrigger value="vehicle">Vehicle</TabsTrigger>
                                     <TabsTrigger value="operator">Operator</TabsTrigger>
+                                    {labourPersonMode && <TabsTrigger value="labour">Labour</TabsTrigger>}
                                     <TabsTrigger value="maintenance">Maintenance</TabsTrigger>
                                     <TabsTrigger value="expense">Expense</TabsTrigger>
                                 </TabsList>
@@ -365,6 +379,13 @@ function SettingsContent() {
                                         onTabChange={(v) => updateTab("master", { sub: "operator", subtab: v })}
                                     />
                                 </TabsContent>
+
+                                {labourPersonMode && <TabsContent value="labour" className="mt-4">
+                                    <LabourMasterConfig
+                                        initialTab={currentSub === "labour" ? currentSubtab : undefined}
+                                        onTabChange={(v) => updateTab("master", { sub: "labour", subtab: v })}
+                                    />
+                                </TabsContent>}
 
                                 <TabsContent value="maintenance" className="mt-4">
                                     <Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">

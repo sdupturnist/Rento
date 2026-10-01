@@ -27,6 +27,23 @@ export function splitOperatorHours(workedHours, { isWeekend, weekendTreatedAs, o
 }
 
 /**
+ * Person-mode labour uses the operator split, with an optional "OT disabled" switch.
+ * When OT is off, every would-be overtime hour (daily over-limit, or a weekend treated as
+ * OVERTIME) is billed as a regular hour. Holiday hours keep their holiday premium.
+ */
+export function splitLabourHours(workedHours, opts, otEnabled = true) {
+    const split = splitOperatorHours(workedHours, opts);
+    if (otEnabled === false || otEnabled === 0) {
+        return {
+            ...split,
+            regularHours: split.regularHours + split.overtimeHours,
+            overtimeHours: 0,
+        };
+    }
+    return split;
+}
+
+/**
  * Resolves the effective full-day-hours / overtime-starts-after limits for a project,
  * falling back to global company settings. Mirrors the resolution order used across
  * the generator/backfill/edit paths: project.overtimeStartsAfter ?? project.fullDayHours

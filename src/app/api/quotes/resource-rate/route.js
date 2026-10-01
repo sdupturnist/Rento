@@ -107,9 +107,21 @@ export async function GET(request) {
         }
 
         if (type === "LABOUR") {
-            const [rows] = await dbTenant("SELECT labourCode, labourType, costPerDay FROM `labours` WHERE id = ? LIMIT 1", [id]);
+            const [rows] = await dbTenant("SELECT labourCode, labourType, costPerDay, labourMode, hourlyRate FROM `labours` WHERE id = ? LIMIT 1", [id]);
             const l = rows?.[0];
             if (!l) return NextResponse.json({ error: "Labour not found" }, { status: 404 });
+            if (l.labourMode === "PERSON") {
+                // Person-mode labour prices like an operator: per hour, qty = hours.
+                const hourlyRate = Number(l.hourlyRate || 0);
+                return NextResponse.json({
+                    description: `Labour: ${l.labourType}${l.labourCode ? ` (${l.labourCode})` : ""}`,
+                    unit: "HOUR",
+                    labourMode: "PERSON",
+                    hourlyRate,
+                    dailyRate: Math.round(hourlyRate * fullDayHours * 100) / 100,
+                    fullDayHours,
+                });
+            }
             const dailyRate = Number(l.costPerDay || 0);
             return NextResponse.json({
                 description: `Labour: ${l.labourType}${l.labourCode ? ` (${l.labourCode})` : ""}`,
@@ -122,7 +134,7 @@ export async function GET(request) {
 
         // DETOUR
         const [tplRows] = await dbTenant(
-            "SELECT templateCode, name, bundleCostEnabled, bundleCostPerDay, vehicleCount, operatorCount FROM `detour_service_templates` WHERE id = ? LIMIT 1",
+            "SELECT templateCode, name, bundleCostEnabled, bundleCostPerDay, vehicleCount, operatorCount, labourCount FROM `detour_service_templates` WHERE id = ? LIMIT 1",
             [id]
         );
         const tpl = tplRows?.[0];
@@ -133,6 +145,7 @@ export async function GET(request) {
             unit: "DAY",
             vehicleCount: Number(tpl.vehicleCount || 0),
             operatorCount: Number(tpl.operatorCount || 0),
+            labourCount: Number(tpl.labourCount || 0),
             fullDayHours,
         };
 
@@ -150,7 +163,7 @@ export async function GET(request) {
         const [reqRows] = await dbTenant(`
             SELECT r.resourceType, r.resourceId, r.quantity,
                    mat.name as materialName, mat.costPerDay as materialCostPerDay,
-                   lab.labourType as labourTypeName, lab.costPerDay as labourCostPerDay
+                   lab.labourType as labourTypeName, lab.costPerDay as labourCostPerDay, lab.labourMode as labourMode
             FROM \`detour_template_requirements\` r
             LEFT JOIN \`materials\` mat ON mat.id = r.resourceId AND r.resourceType = 'MATERIAL'
             LEFT JOIN \`labours\` lab ON lab.id = r.resourceId AND r.resourceType = 'LABOUR'

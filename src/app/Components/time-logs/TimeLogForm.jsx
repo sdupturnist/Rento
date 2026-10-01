@@ -165,7 +165,12 @@ export function TimeLogForm({ initialData }) {
 
     const selectedBlock = availableBlocks.find(b => b.id === Number(watchedBlockId));
     const blockType = selectedBlock?.blockType || initialData?.blockType || "VEHICLE";
-    const isQtyBased = blockType === "MATERIAL" || blockType === "LABOUR";
+    // Person-mode labour is hours-based (like an operator). The mode is read from the labour
+    // row / saved log snapshot, never the live global setting.
+    const isPersonLabour = blockType === "LABOUR" && (selectedBlock
+        ? selectedBlock.raw?.labour?.labourMode === "PERSON"
+        : initialData?.labourMode === "PERSON");
+    const isQtyBased = blockType === "MATERIAL" || (blockType === "LABOUR" && !isPersonLabour);
 
     const watchedIsTimedShift = form.watch("isTimedShift");
     const watchedShiftStartTime = form.watch("shiftStartTime");
@@ -205,7 +210,7 @@ export function TimeLogForm({ initialData }) {
         if (watchedBlockId && availableBlocks.length > 0 && !initialData) {
             const block = availableBlocks.find(b => b.id === Number(watchedBlockId));
             if (block) {
-                if (block.blockType === "VEHICLE" || block.blockType === "OPERATOR") {
+                if (block.blockType === "VEHICLE" || block.blockType === "OPERATOR" || (block.blockType === "LABOUR" && block.raw?.labour?.labourMode === "PERSON")) {
                     // A timed-shift block's hours ARE its defined shift duration — the legacy
                     // "planned overtime hours" concept doesn't apply to it.
                     const hours = block.raw?.isTimedShift

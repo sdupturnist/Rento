@@ -12,7 +12,7 @@ import { Card, CardContent } from "@/app/Components/ui/card";
 import { toast } from "sonner";
 import { generateReportPDF, generateReportExcel, formatDataForExport } from "@/app/lib/export-utils";
 
-export default function LabourReportPage() {
+function LabourDeploymentInner() {
     const [dateFrom, setDateFrom] = useState(undefined);
     const [dateTo, setDateTo] = useState(undefined);
     const [customerId, setCustomerId] = useState("all");
@@ -52,6 +52,7 @@ export default function LabourReportPage() {
     });
 
     const rows = reportData?.rows || [];
+    const personRows = reportData?.personRows || [];
 
     const clearFilters = () => {
         setDateFrom(undefined);
@@ -70,9 +71,26 @@ export default function LabourReportPage() {
         { key: "lastDate", header: "Last Date", format: (v) => v ? format(new Date(v), "dd MMM yyyy") : "-" },
     ];
 
+    const personExportColumns = [
+        { key: "labourName", header: "Labourer" },
+        { key: "companyName", header: "Customer", format: (v) => v || "Internal" },
+        { key: "projectName", header: "Project", format: (v) => v || "-" },
+        { key: "deployedDays", header: "Days" },
+        { key: "totalHours", header: "Total Hrs", format: (v) => Number(v || 0).toFixed(2) },
+        { key: "regularHours", header: "Regular Hrs", format: (v) => Number(v || 0).toFixed(2) },
+        { key: "overtimeHours", header: "OT Hrs", format: (v) => Number(v || 0).toFixed(2) },
+        { key: "holidayHours", header: "Holiday Hrs", format: (v) => Number(v || 0).toFixed(2) },
+        { key: "estimatedCost", header: "Est. Cost", format: (v) => Number(v || 0).toFixed(2) },
+    ];
+    // Quantity deployments and per-person hours have different columns, so the export carries
+    // whichever table has data (person mode first, since that is the active mode when present).
+    const usePersonExport = personRows.length > 0 && rows.length === 0;
+    const activeRows = usePersonExport ? personRows : rows;
+    const activeColumns = usePersonExport ? personExportColumns : exportColumns;
+
     const handleExportPDF = async () => {
         try {
-            const { headers, rows: exportedRows } = formatDataForExport(rows, exportColumns);
+            const { headers, rows: exportedRows } = formatDataForExport(activeRows, activeColumns);
             await generateReportPDF("Labour Deployment Report", headers, exportedRows, `labour-report-${format(new Date(), "yyyy-MM-dd")}`);
             toast.success("PDF exported successfully");
         } catch (error) {
@@ -83,7 +101,7 @@ export default function LabourReportPage() {
 
     const handleExportExcel = async () => {
         try {
-            const { headers, rows: exportedRows } = formatDataForExport(rows, exportColumns);
+            const { headers, rows: exportedRows } = formatDataForExport(activeRows, activeColumns);
             generateReportExcel("Labour Deployment Report", headers, exportedRows, `labour-report-${format(new Date(), "yyyy-MM-dd")}`);
             toast.success("Excel exported successfully");
         } catch (error) {
@@ -133,6 +151,50 @@ export default function LabourReportPage() {
                 </div>
             </ReportFilterPanel>
 
+            {personRows.length > 0 && (
+                <Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
+                    <CardContent className="p-0">
+                        <div className="px-4 py-3 text-sm font-medium">Per-person labour (hours)</div>
+                        <div className="rounded-xl border border-border overflow-hidden">
+                            <Table>
+                                <TableHeader className="bg-muted/40">
+                                    <TableRow className="hover:bg-transparent border-border">
+                                        <TableHead className="h-10">Labourer</TableHead>
+                                        <TableHead className="h-10">Customer</TableHead>
+                                        <TableHead className="h-10">Project</TableHead>
+                                        <TableHead className="h-10 text-center">Days</TableHead>
+                                        <TableHead className="h-10 text-center">Total Hrs</TableHead>
+                                        <TableHead className="h-10 text-center">Regular</TableHead>
+                                        <TableHead className="h-10 text-center">OT</TableHead>
+                                        <TableHead className="h-10 text-center">Holiday</TableHead>
+                                        <TableHead className="h-10 text-right">Est. Cost</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {personRows.map((row, idx) => (
+                                        <TableRow key={idx} className="hover:bg-muted/40 border-border">
+                                            <TableCell className="font-medium">{row.labourName || "—"}{row.labourCode ? <span className="text-xs text-muted-foreground"> ({row.labourCode})</span> : null}</TableCell>
+                                            <TableCell>{row.companyName || <span className="text-muted-foreground italic text-xs">Internal</span>}</TableCell>
+                                            <TableCell>{row.projectName || "-"}</TableCell>
+                                            <TableCell className="text-center">{row.deployedDays}</TableCell>
+                                            <TableCell className="text-center font-medium">{row.totalHours.toFixed(2)}</TableCell>
+                                            <TableCell className="text-center">{row.regularHours.toFixed(2)}</TableCell>
+                                            <TableCell className="text-center">{row.overtimeHours.toFixed(2)}</TableCell>
+                                            <TableCell className="text-center">{row.holidayHours.toFixed(2)}</TableCell>
+                                            <TableCell className="text-right">{row.estimatedCost.toFixed(2)}</TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        </div>
+                        <div className="px-4 py-3 text-sm text-muted-foreground">
+                            {personRows.length} record{personRows.length !== 1 ? "s" : ""} found
+                        </div>
+                    </CardContent>
+                </Card>
+            )}
+
+            {(rows.length > 0 || personRows.length === 0) && (
             <Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
                 <CardContent className="p-0">
                     <div className="rounded-xl border border-border overflow-hidden">
@@ -174,6 +236,29 @@ export default function LabourReportPage() {
                     </div>
                 </CardContent>
             </Card>
+            )}
         </div>
     );
+}
+
+export default function LabourReportPage() {
+    const { data: labourSettings, isLoading: settingsLoading } = useQuery({
+        queryKey: ["labour-settings-public"],
+        queryFn: () => fetch("/api/labours/settings").then((r) => (r.ok ? r.json() : null)),
+        staleTime: 0, refetchOnMount: "always",
+    });
+    if (settingsLoading) return null;
+    if (labourSettings?.labourMode === "PERSON") {
+        return (
+            <div className="p-6 space-y-4">
+                <h1 className="text-2xl font-bold tracking-tight">Labour Deployment Report</h1>
+                <p className="text-muted-foreground">
+                    This quantity-based report applies to Labour Quantity mode. In Person mode use the{" "}
+                    <a className="text-primary underline" href="/reports/labour-person">Labour Report</a> or the{" "}
+                    <a className="text-primary underline" href="/reports/labour-utilization">Labour Utilization Report</a>.
+                </p>
+            </div>
+        );
+    }
+    return <LabourDeploymentInner />;
 }

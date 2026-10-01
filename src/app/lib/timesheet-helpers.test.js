@@ -487,4 +487,52 @@ describe("timesheet helpers - aggregateLogsIntoLines", () => {
             expect(results[0].resourceNameSnapshot).toBe("Ali");
         });
     });
+
+    describe("person-mode labour", () => {
+        const mk = (over = {}) => ({
+            blockType: "LABOUR", labourMode: "PERSON", date: "2026-06-08",
+            labourTypeId: 7, quantity: 1, workedHours: 11, isHoliday: false, isWeekend: false,
+            rateSnapshot: 10, labour_type_name: "Ali Khan", ...over,
+        });
+
+        it("bills hours like an operator with OT (otStarts 10: 10 reg + 1 OT)", () => {
+            const [line] = aggregateLogsIntoLines([mk()], defaultSettings);
+            expect(line.labourMode).toBe("PERSON");
+            expect(line.quantity).toBe(1);
+            expect(line.regularHours).toBe(10);
+            expect(line.overtimeHours).toBe(1);
+            expect(line.calculatedAmount).toBeCloseTo(10 * 10 + 1 * 10 * 1.5);
+        });
+
+        it("folds OT into regular when labourOtEnabled is false", () => {
+            const [line] = aggregateLogsIntoLines([mk()], { ...defaultSettings, labourOtEnabled: false });
+            expect(line.regularHours).toBe(11);
+            expect(line.overtimeHours).toBe(0);
+            expect(line.calculatedAmount).toBeCloseTo(110);
+        });
+
+        it("keeps the holiday premium when OT is off", () => {
+            const [line] = aggregateLogsIntoLines([mk({ isHoliday: true, workedHours: 8 })], { ...defaultSettings, labourOtEnabled: false });
+            expect(line.holidayHours).toBe(8);
+            expect(line.calculatedAmount).toBeCloseTo(8 * 10 * 2);
+        });
+
+        it("leaves quantity-mode labour untouched (qty x rate, no hours)", () => {
+            const [line] = aggregateLogsIntoLines([
+                { blockType: "LABOUR", labourMode: "QUANTITY", date: "2026-06-08", labourTypeId: 3, quantity: 5, workedHours: 0, rateSnapshot: 100 },
+            ], defaultSettings);
+            expect(line.labourMode).toBe("QUANTITY");
+            expect(line.quantity).toBe(5);
+            expect(line.calculatedAmount).toBe(500);
+            expect(line.regularHours).toBe(0);
+        });
+
+        it("branches on the log's own snapshot, not a global flag", () => {
+            const lines = aggregateLogsIntoLines([
+                mk(),
+                { blockType: "LABOUR", labourMode: "QUANTITY", date: "2026-06-08", labourTypeId: 3, quantity: 2, rateSnapshot: 50 },
+            ], defaultSettings);
+            expect(lines).toHaveLength(2);
+        });
+    });
 });

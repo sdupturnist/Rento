@@ -343,6 +343,18 @@ function formatPDFRow(line, activeViewMode, includeVehicleDetails, includeShiftT
     }
 
     // Default detailed / group by resource
+    // Person-mode labour is hours-based (like an operator), decided by the line's own snapshot.
+    if (bt === "LABOUR" && line.labourMode === "PERSON") {
+        return [
+            dateLabel,
+            line.labour?.labourType || line.labourTypeName || line.resourceNameSnapshot || "-",
+            "LABOUR",
+            Number(line.regularHours || 0).toFixed(1),
+            Number(line.overtimeHours || 0).toFixed(1),
+            Number(line.holidayHours || 0).toFixed(1),
+            Number(line.totalHours || 0).toFixed(1)
+        ];
+    }
     if (bt === "MATERIAL" || bt === "LABOUR") {
         const resourceName = bt === "MATERIAL"
             ? (line.material?.name || line.materialName || line.resourceNameSnapshot || "-")

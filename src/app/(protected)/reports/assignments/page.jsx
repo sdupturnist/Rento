@@ -70,6 +70,8 @@ export default function AssignmentsReportPage() {
         setProjectId("all");
         setPage(1);
     };
+    // Labourer column only appears once some assignment actually books person-mode labour.
+    const showLabourers = assignments.some((a) => Number(a.totalLabourers) > 0);
     const handleExportPDF = async () => {
         try {
             const { headers, rows } = formatDataForExport(assignments, [
@@ -80,6 +82,7 @@ export default function AssignmentsReportPage() {
                 { key: "endDate", header: "End Date", format: (v) => format(new Date(v), "dd MMM yyyy") },
                 { key: "totalVehicles", header: "Vehicles" },
                 { key: "totalOperators", header: "Operators" },
+                ...(showLabourers ? [{ key: "totalLabourers", header: "Labourers" }] : []),
                 { key: "status", header: "Status" },
             ]);
             await generateReportPDF("Assignment Report", headers, rows, `assignments-${format(new Date(), "yyyy-MM-dd")}`);
@@ -100,6 +103,7 @@ export default function AssignmentsReportPage() {
                 { key: "endDate", header: "End Date", format: (v) => format(new Date(v), "dd MMM yyyy") },
                 { key: "totalVehicles", header: "Vehicles" },
                 { key: "totalOperators", header: "Operators" },
+                ...(showLabourers ? [{ key: "totalLabourers", header: "Labourers" }] : []),
                 { key: "status", header: "Status" },
             ]);
             generateReportExcel("Assignment Report", headers, rows, `assignments-${format(new Date(), "yyyy-MM-dd")}`);
@@ -111,7 +115,7 @@ export default function AssignmentsReportPage() {
         }
     };
     return (<div className="p-6 space-y-6">
-            <ReportHeader title="Assignment Report" description="Overview of all assignments with vehicle and operator counts" backHref="/reports" onExportPDF={handleExportPDF} onExportExcel={handleExportExcel}/>
+            <ReportHeader title="Assignment Report" description="Overview of all assignments with vehicle, operator and labourer counts" backHref="/reports" onExportPDF={handleExportPDF} onExportExcel={handleExportExcel}/>
 
             <ReportFilterPanel onClear={clearFilters}>
                 <div className="space-y-2">
@@ -174,14 +178,15 @@ export default function AssignmentsReportPage() {
                                     <TableHead className="h-10">End Date</TableHead>
                                     <TableHead className="h-10 text-center">Vehicles</TableHead>
                                     <TableHead className="h-10 text-center">Operators</TableHead>
+                                    {showLabourers && <TableHead className="h-10 text-center">Labourers</TableHead>}
                                     <TableHead className="h-10 text-center">Status</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
                                 {loading ? (<TableRow>
-                                        <TableCell colSpan={8} className="h-24 text-center">Loading...</TableCell>
+                                        <TableCell colSpan={showLabourers ? 9 : 8} className="h-24 text-center">Loading...</TableCell>
                                     </TableRow>) : assignments.length === 0 ? (<TableRow>
-                                        <TableCell colSpan={8} className="h-24 text-center">No assignments found.</TableCell>
+                                        <TableCell colSpan={showLabourers ? 9 : 8} className="h-24 text-center">No assignments found.</TableCell>
                                     </TableRow>) : (assignments.map((assignment) => (<TableRow key={assignment.id} className="hover:bg-muted/40 border-border">
                                             <TableCell>
                                                 <span className="font-mono text-xs bg-muted px-2 py-1 rounded-md">
@@ -194,6 +199,7 @@ export default function AssignmentsReportPage() {
                                             <TableCell>{format(new Date(assignment.endDate), "dd MMM yyyy")}</TableCell>
                                             <TableCell className="text-center font-medium">{assignment.totalVehicles}</TableCell>
                                             <TableCell className="text-center font-medium">{assignment.totalOperators}</TableCell>
+                                            {showLabourers && <TableCell className="text-center font-medium">{assignment.totalLabourers}</TableCell>}
                                             <TableCell className="text-center">
                                                 <StatusBadge status={assignment.status} />
                                             </TableCell>

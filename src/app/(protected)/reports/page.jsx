@@ -1,4 +1,5 @@
 "use client";
+import { useState, useEffect } from "react";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/app/Components/ui/card";
 import { FileText, Calendar, Clock, FileSpreadsheet, Receipt, Truck, Users, Wrench, Banknote, Lock, Package, HardHat, Construction, BarChart3, FolderOpen, Car } from "lucide-react";
 import Link from "next/link";
@@ -87,6 +88,23 @@ const reports = [
         href: "/reports/operator-overtime",
         category: "people",
     },
+    // Person-mode labour (shown only when Labour Mode = PERSON)
+    {
+        title: "Labour Utilization Report",
+        description: "Labourer assignment and utilization",
+        icon: HardHat,
+        href: "/reports/labour-utilization",
+        category: "people",
+        requiredLabourMode: "PERSON",
+    },
+    {
+        title: "Labour Report",
+        description: "Labourer hours, OT and holiday breakdown by project and customer for a period",
+        icon: Clock,
+        href: "/reports/labour-person",
+        category: "people",
+        requiredLabourMode: "PERSON",
+    },
     // Finance
     {
         title: "Expense Report",
@@ -109,6 +127,7 @@ const reports = [
         icon: HardHat,
         href: "/reports/labour",
         category: "resources",
+        hideInLabourMode: "PERSON",
     },
     {
         title: "Detour Service Report",
@@ -143,6 +162,20 @@ const categoryTitles = {
 };
 export default function ReportsPage() {
     const categories = ["operations", "time-billing", "assets", "people", "finance", "resources"];
+    // Labour mode decides which labour reports apply: person reports need PERSON, the quantity-based
+    // Labour Deployment Report is hidden in PERSON mode. Until the mode is known, show neither variant.
+    const [labourMode, setLabourMode] = useState(null);
+    useEffect(() => {
+        fetch("/api/labours/settings")
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => setLabourMode(d?.labourMode === "PERSON" ? "PERSON" : "QUANTITY"))
+            .catch(() => setLabourMode("QUANTITY"));
+    }, []);
+    const visibleReports = reports.filter((r) => {
+        if (r.requiredLabourMode) return labourMode === r.requiredLabourMode;
+        if (r.hideInLabourMode) return labourMode !== r.hideInLabourMode;
+        return true;
+    });
     return (<div className="p-6 space-y-8">
         <div>
             <h1 className="text-3xl font-bold tracking-tight">Reports</h1>
@@ -152,7 +185,7 @@ export default function ReportsPage() {
         </div>
 
         {categories.map((category) => {
-            const categoryReports = reports.filter((r) => r.category === category);
+            const categoryReports = visibleReports.filter((r) => r.category === category);
             if (categoryReports.length === 0)
                 return null;
             return (<div key={category}>

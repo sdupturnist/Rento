@@ -28,6 +28,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { CustomerLink } from "@/app/Components/customers/CustomerLink";
 import { ProjectLink } from "@/app/Components/projects/ProjectLink";
 import { TimesheetLink } from "@/app/Components/timesheets/TimesheetLink";
+import { computeInvoiceItemTotal } from "@/app/lib/invoice-totals";
 
 const invoiceSchema = z.object({
     timesheetIds: z.array(z.string()).min(1, "Select at least one timesheet"),
@@ -68,6 +69,11 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
     const [isSignedTimesheet, setIsSignedTimesheet] = useState(false);
     const [signatureDate, setSignatureDate] = useState(null);
 
+    // OT/holiday multipliers frozen on the selected timesheet(s) — fed to the shared total formula.
+    const [multipliers, setMultipliers] = useState({
+        overtimeMultiplier: Number(initialData?.timesheet?.overtimeMultiplier || 1.5),
+        holidayMultiplier: Number(initialData?.timesheet?.holidayMultiplier || 2.0),
+    });
     const [items, setItems] = useState(
         () => mode === "edit" && initialData ? (initialData.items || []) : []
     );
@@ -197,6 +203,10 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
                 .then(res => res.json())
                 .then(data => {
                     setItems(data.items || []);
+                    setMultipliers({
+                        overtimeMultiplier: Number(data.overtimeMultiplier || 1.5),
+                        holidayMultiplier: Number(data.holidayMultiplier || 2.0),
+                    });
                     setHasDetourBlocks(!!data.hasDetourBlocks);
                     if (data.lpoNumber) {
                         form.setValue("lpoNumber", data.lpoNumber);
@@ -269,7 +279,11 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
         const newItems = [...items];
         const val = parseFloat(value) || 0;
         newItems[index].unitPrice = val;
-        newItems[index].total = Number(newItems[index].quantity || 0) * val;
+        // Same per-blockType formula the server uses on create and edit-save.
+        newItems[index].total = computeInvoiceItemTotal(
+            { ...newItems[index], unitPrice: val },
+            { overtimeMultiplier: multipliers.overtimeMultiplier, holidayMultiplier: multipliers.holidayMultiplier }
+        );
         setItems(newItems);
     };
 
@@ -341,6 +355,7 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
                 items: items.map(item => ({
                     description: item.description,
                     blockType: item.blockType || null,
+                    labourMode: item.labourMode || null,
                     vehicleId: item.vehicleId || null,
                     detourBlockId: item.detourBlockId || null,
                     quantity: Number(item.quantity || 0),

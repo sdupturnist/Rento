@@ -36,14 +36,15 @@ export async function GET(request) {
                 MIN(d.date) as startDate,
                 MAX(d.date) as endDate,
                 COUNT(DISTINCT d.date) as totalDays,
-                SUM(CASE WHEN d.blockType IN ('VEHICLE', 'OPERATOR') THEN COALESCE(d.workedHours, 0) ELSE 0 END) as totalHours,
+                SUM(CASE WHEN d.blockType IN ('VEHICLE', 'OPERATOR') OR (d.blockType = 'LABOUR' AND d.labourMode = 'PERSON') THEN COALESCE(d.workedHours, 0) ELSE 0 END) as totalHours,
                 -- operatorOvertimeHours holds a riding operator's real OT on a VEHICLE block
                 -- (the vehicle's own overtimeHours stays 0 by design), so add it in here.
-                SUM(CASE WHEN d.blockType IN ('VEHICLE', 'OPERATOR') THEN COALESCE(d.overtimeHours, 0) + COALESCE(d.operatorOvertimeHours, 0) ELSE 0 END) as overtimeHours,
+                SUM(CASE WHEN d.blockType IN ('VEHICLE', 'OPERATOR') OR (d.blockType = 'LABOUR' AND d.labourMode = 'PERSON') THEN COALESCE(d.overtimeHours, 0) + COALESCE(d.operatorOvertimeHours, 0) ELSE 0 END) as overtimeHours,
                 COUNT(DISTINCT CASE WHEN d.blockType = 'VEHICLE' THEN d.vehicleId END) as vehicleCount,
                 COUNT(DISTINCT CASE WHEN d.blockType IN ('VEHICLE', 'OPERATOR') THEN d.operatorId END) as operatorCount,
                 COUNT(DISTINCT CASE WHEN d.blockType = 'MATERIAL' THEN d.materialId END) as materialCount,
-                COUNT(DISTINCT CASE WHEN d.blockType = 'LABOUR' THEN d.labourTypeId END) as labourCount
+                COUNT(DISTINCT CASE WHEN d.blockType = 'LABOUR' AND (d.labourMode IS NULL OR d.labourMode <> 'PERSON') THEN d.labourTypeId END) as labourCount,
+                COUNT(DISTINCT CASE WHEN d.blockType = 'LABOUR' AND d.labourMode = 'PERSON' THEN d.labourTypeId END) as labourerCount
             FROM \`daily_time_logs\` d
             JOIN \`assignment_blocks\` ab ON ab.id = d.detourBlockId
             LEFT JOIN \`detour_service_templates\` dst ON dst.id = ab.detourTemplateId

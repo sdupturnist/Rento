@@ -1,4 +1,5 @@
 import { startOfDay, differenceInDays } from "date-fns";
+import { dbTenant } from "@/app/lib/db";
 
 /**
  * Utility to determine if a specific item hits the closest valid threshold for labeling
@@ -146,6 +147,38 @@ export async function getExpiryItemsForTenant(dbQuery, settings) {
                 });
             }
         });
+    }
+
+    // 3. Labour documents (person-mode labourers) — raw SQL, since the compat proxy ignores `include`.
+    // Same thresholds as operators. Skipped quietly if the person-mode migration hasn't run.
+    if (maxOperatorThreshold > 0) {
+        try {
+            const [labourDocs] = await dbTenant(
+                `SELECT d.id, d.name, d.expiryDate, d.labourId, l.labourType AS labourName
+                 FROM \`labour_documents\` d
+                 JOIN \`labours\` l ON l.id = d.labourId
+                 WHERE l.status = 'ACTIVE' AND d.expiryDate IS NOT NULL`
+            );
+            for (const doc of labourDocs || []) {
+                const daysRemaining = differenceInDays(new Date(doc.expiryDate), today);
+                if (daysRemaining <= maxOperatorThreshold) {
+                    items.push({
+                        id: `l-doc-${doc.id}`,
+                        type: "Labour Document",
+                        entityId: doc.labourId,
+                        entityName: doc.name || "Labour Document",
+                        reference: doc.labourName || "Unknown Labourer",
+                        expiryDate: doc.expiryDate,
+                        daysRemaining,
+                        urgency: getUrgency(daysRemaining, operatorThresholds),
+                        link: `/labours/${doc.labourId}`,
+                        category: "document"
+                    });
+                }
+            }
+        } catch (e) {
+            console.warn("Labour document expiry skipped:", e?.code || e?.message);
+        }
     }
 
     // Sort items by urgency (days remaining) ascending (most urgent first)

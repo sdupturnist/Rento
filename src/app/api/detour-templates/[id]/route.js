@@ -17,6 +17,10 @@ const updateSchema = z.object({
     name: z.string().min(1),
     vehicleCount: z.number().int().min(0).default(0),
     operatorCount: z.number().int().min(0).default(0),
+    // Person-mode labour: number of labourer slots (like operatorCount). Omitted = unchanged on PUT.
+    labourCount: z.number().int().min(0).optional(),
+    // Person-mode form hides labour requirement rows; keep the stored ones untouched on save.
+    keepLabourRequirements: z.boolean().optional().default(false),
     bundleCostEnabled: z.boolean().default(false),
     bundleCostPerDay: z.number().min(0).default(0),
     status: z.enum(["ACTIVE", "INACTIVE"]).default("ACTIVE"),
@@ -67,20 +71,25 @@ export async function PUT(request, props) {
         await withTenantTransaction(async (tx) => {
             await tx.execute(
                 `UPDATE \`detour_service_templates\`
-                 SET name = ?, vehicleCount = ?, operatorCount = ?,
+                 SET name = ?, vehicleCount = ?, operatorCount = ?, labourCount = COALESCE(?, labourCount),
                      bundleCostEnabled = ?, bundleCostPerDay = ?,
                      status = ?, remarks = ?, updatedAt = NOW()
                  WHERE id = ?`,
                 [
-                    data.name, data.vehicleCount, data.operatorCount,
+                    data.name, data.vehicleCount, data.operatorCount, data.labourCount ?? null,
                     data.bundleCostEnabled ? 1 : 0, data.bundleCostPerDay,
                     data.status, data.remarks ?? null, id
                 ]
             );
 
             // Replace requirements
-            await tx.execute(`DELETE FROM \`detour_template_requirements\` WHERE templateId = ?`, [id]);
+            // Person mode hides the labour rows, so keepLabourRequirements preserves them.
+            await tx.execute(
+                `DELETE FROM \`detour_template_requirements\` WHERE templateId = ?${data.keepLabourRequirements ? " AND resourceType != 'LABOUR'" : ""}`,
+                [id]
+            );
             for (const req of data.requirements) {
+                if (data.keepLabourRequirements && req.resourceType === "LABOUR") continue;
                 await tx.execute(
                     `INSERT INTO \`detour_template_requirements\` (templateId, resourceType, resourceId, quantity) VALUES (?, ?, ?, ?)`,
                     [id, req.resourceType, req.resourceId, req.quantity]

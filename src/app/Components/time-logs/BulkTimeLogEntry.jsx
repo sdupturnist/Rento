@@ -18,8 +18,10 @@ import { AssignmentLink } from "@/app/Components/assignments/AssignmentLink";
 // Mirrors the per-block defaulting logic in TimeLogForm's single-entry mode —
 // a row should look sensible before the user touches it.
 function buildRow(block, fullDayHours) {
-    const isQtyBased = block.blockType === "MATERIAL" || block.blockType === "LABOUR";
     const raw = block.raw || {};
+    // Person-mode labour is hours-based like an operator (mode comes from the labour row).
+    const isPersonLabour = block.blockType === "LABOUR" && raw.labour?.labourMode === "PERSON";
+    const isQtyBased = block.blockType === "MATERIAL" || (block.blockType === "LABOUR" && !isPersonLabour);
     if (isQtyBased) {
         return {
             blockId: block.id,

@@ -75,13 +75,15 @@ export async function GET(request) {
         if (timesheetIds.length > 0) {
             const placeholders = timesheetIds.map(() => "?").join(",");
             const [lineRows] = await dbTenant(
-                `SELECT timesheetId, vehicleId, operatorId, totalHours FROM \`timesheet_lines\` WHERE timesheetId IN (${placeholders})`,
+                `SELECT timesheetId, vehicleId, operatorId, labourTypeId, labourMode, blockType, totalHours FROM \`timesheet_lines\` WHERE timesheetId IN (${placeholders})`,
                 timesheetIds
             );
             for (const l of lineRows) {
-                if (!lineStats[l.timesheetId]) lineStats[l.timesheetId] = { vehicles: new Set(), operators: new Set(), hours: 0 };
+                if (!lineStats[l.timesheetId]) lineStats[l.timesheetId] = { vehicles: new Set(), operators: new Set(), labourers: new Set(), hours: 0 };
                 if (l.vehicleId) lineStats[l.timesheetId].vehicles.add(l.vehicleId);
                 if (l.operatorId) lineStats[l.timesheetId].operators.add(l.operatorId);
+                // Person-mode labourers are counted per person, like operators (the line's own labourMode snapshot).
+                if (l.blockType === "LABOUR" && l.labourMode === "PERSON" && l.labourTypeId) lineStats[l.timesheetId].labourers.add(l.labourTypeId);
                 lineStats[l.timesheetId].hours += Number(l.totalHours) || 0;
             }
         }
@@ -92,6 +94,7 @@ export async function GET(request) {
             project: { name: ts.project_name },
             totalVehicles: lineStats[ts.id]?.vehicles.size ?? 0,
             totalOperators: lineStats[ts.id]?.operators.size ?? 0,
+            totalLabourers: lineStats[ts.id]?.labourers.size ?? 0,
             totalWorkedHours: lineStats[ts.id]?.hours ?? 0,
         }));
 

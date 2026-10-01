@@ -202,6 +202,8 @@ export function AssignmentForm({ initialData, canSplit = false }) {
     const [operators, setOperators] = useState([]);
     const [materials, setMaterials] = useState([]);
     const [labours, setLabours] = useState([]);
+    // Global labour mode only decides what NEW blocks look like; existing blocks follow their labour row.
+    const [labourSettings, setLabourSettings] = useState({ labourMode: "QUANTITY", labourOtEnabled: true });
     const [workTypes, setWorkTypes] = useState([]);
 
     const [masterDataLoaded, setMasterDataLoaded] = useState(false);
@@ -357,13 +359,15 @@ export function AssignmentForm({ initialData, canSplit = false }) {
     useEffect(() => {
         const fetchData = async () => {
             try {
-                const [cRes, vRes, oRes, sRes, mRes, lRes, wtRes] = await Promise.all([
+                const [cRes, vRes, oRes, sRes, mRes, lRes, lpRes, lsRes, wtRes] = await Promise.all([
                     fetch("/api/clients"),
                     fetch("/api/vehicles"),
                     fetch("/api/operators"),
                     fetch("/api/settings/assignment"),
                     fetch("/api/materials"),
-                    fetch("/api/labours"),
+                    fetch("/api/labours?mode=QUANTITY"),
+                    fetch("/api/labours?mode=PERSON"),
+                    fetch("/api/labours/settings"),
                     fetch("/api/settings/master/operator-work-types"),
                 ]);
                 if (cRes.ok) setCustomers(await cRes.json());
@@ -375,7 +379,21 @@ export function AssignmentForm({ initialData, canSplit = false }) {
                     if (!initialData && sd.defaultBillingCycle) form.setValue("billingCycle", sd.defaultBillingCycle);
                 }
                 if (mRes.ok) setMaterials((await mRes.json()).filter(m => m.status === "ACTIVE"));
-                if (lRes.ok) setLabours((await lRes.json()).filter(l => l.status === "ACTIVE"));
+                // Both modes are loaded so a block saved in one mode still resolves after the global
+                // mode is switched. Rows carry their own labourMode; the request mode is a fallback.
+                const labourMap = new Map();
+                for (const [res, mode] of [[lRes, "QUANTITY"], [lpRes, "PERSON"]]) {
+                    if (!res.ok) continue;
+                    const body = await res.json();
+                    const list = Array.isArray(body) ? body : (body.data || []);
+                    for (const l of list) {
+                        // Inactive rows stay in the map so an existing block still resolves its own
+                        // mode; they are hidden from the pickers (see options filters below).
+                        labourMap.set(l.id, { ...l, labourMode: l.labourMode ?? mode, inactive: l.status !== "ACTIVE" });
+                    }
+                }
+                setLabours([...labourMap.values()]);
+                if (lsRes.ok) setLabourSettings(await lsRes.json());
                 if (wtRes.ok) setWorkTypes(await wtRes.json());
             } catch (error) {
                 console.error("Error loading form data:", error);
@@ -421,7 +439,9 @@ export function AssignmentForm({ initialData, canSplit = false }) {
     const checkAvailability = useCallback(async (blockIndex) => {
         const block = form.getValues(`blocks.${blockIndex}`);
         if (!block.startDate || !block.endDate) return;
-        if (!block.vehicleId && !block.operatorId) return;
+        const personLabour = block.blockType === "LABOUR" && block.labourTypeId
+            && labours.find(l => l.id === block.labourTypeId)?.labourMode === "PERSON";
+        if (!block.vehicleId && !block.operatorId && !personLabour) return;
         try {
             const res = await fetch("/api/assignments/check-availability", {
                 method: "POST",
@@ -429,6 +449,12 @@ export function AssignmentForm({ initialData, canSplit = false }) {
                 body: JSON.stringify({
                     vehicleId: block.vehicleId,
                     operatorId: block.operatorId,
+                    ...(personLabour ? {
+                        labourTypeId: block.labourTypeId,
+                        isTimedShift: !!block.isTimedShift,
+                        shiftStartTime: block.shiftStartTime ?? null,
+                        shiftDurationHours: block.shiftDurationHours ?? null,
+                    } : {}),
                     startDate: block.startDate,
                     endDate: block.endDate,
                     includeWeekends: block.includeWeekendsForAutoLogs,
@@ -442,7 +468,7 @@ export function AssignmentForm({ initialData, canSplit = false }) {
         } catch (e) {
             console.error("Availability check failed:", e);
         }
-    }, [form, initialData]);
+    }, [form, initialData, labours]);
 
     const handleFileUpload = async (file, fieldPrefix, fieldId) => {
         // No assignment id yet — defer the actual upload until save, so the
@@ -919,6 +945,7 @@ export function AssignmentForm({ initialData, canSplit = false }) {
                                     operators={operators}
                                     materials={materials}
                                     labours={labours}
+                                    labourSettings={labourSettings}
                                     detourTemplates={detourTemplates}
                                     workTypes={workTypes}
                                     masterDataLoaded={masterDataLoaded}
@@ -984,6 +1011,7 @@ export function AssignmentForm({ initialData, canSplit = false }) {
 function useBusyResources(blockStart, blockEnd, excludeAssignmentId) {
     const [busyVehicleIds, setBusyVehicleIds] = useState(new Set());
     const [busyOperatorIds, setBusyOperatorIds] = useState(new Set());
+    const [busyLabourIds, setBusyLabourIds] = useState(new Set());
 
     useEffect(() => {
         if (!blockStart || !blockEnd) return;
@@ -1000,6 +1028,7 @@ function useBusyResources(blockStart, blockEnd, excludeAssignmentId) {
                     const data = await res.json();
                     setBusyVehicleIds(new Set(data.busyVehicleIds || []));
                     setBusyOperatorIds(new Set(data.busyOperatorIds || []));
+                    setBusyLabourIds(new Set(data.busyLabourIds || []));
                 }
             } catch {
                 // non-critical, ignore
@@ -1009,7 +1038,7 @@ function useBusyResources(blockStart, blockEnd, excludeAssignmentId) {
         return () => { cancelled = true; };
     }, [blockStart, blockEnd, excludeAssignmentId]);
 
-    return { busyVehicleIds, busyOperatorIds };
+    return { busyVehicleIds, busyOperatorIds, busyLabourIds };
 }
 
 // ─── Block dispatcher ─────────────────────────────────────────────────────────
@@ -1300,21 +1329,74 @@ function MaterialBlockFields({ blockIndex, form, materials, watchStartDate: prop
 
 // ─── LABOUR block fields ────────────────────────────────────────────────────
 
-function LabourBlockFields({ blockIndex, form, labours, watchStartDate: propStart, watchEndDate: propEnd, masterDataLoaded }) {
+function LabourBlockFields({ blockIndex, form, labours, labourSettings, watchStartDate: propStart, watchEndDate: propEnd, masterDataLoaded, conflict, onCheckAvailability, settings, excludeAssignmentId }) {
     const watchStart = form.watch("startDate") || propStart;
     const watchEnd = form.watch("endDate") || propEnd;
     const blockStart = form.watch(`blocks.${blockIndex}.startDate`);
+    const blockEnd = form.watch(`blocks.${blockIndex}.endDate`);
     const labourTypeId = form.watch(`blocks.${blockIndex}.labourTypeId`);
+    const enableAuto = form.watch(`blocks.${blockIndex}.enableAutoTimeLogs`);
+    const { busyLabourIds } = useBusyResources(blockStart, blockEnd, excludeAssignmentId);
+
+    useEffect(() => {
+        constrainBlockDates(form, blockIndex, watchStart, watchEnd, blockStart, blockEnd);
+    }, [watchStart, watchEnd, blockStart, blockEnd, blockIndex, form]);
 
     const selectedLabour = labours.find(l => l.id === labourTypeId);
+    // Existing blocks follow their labour ROW's mode; only a brand-new block uses the global mode.
+    const mode = selectedLabour?.labourMode ?? labourSettings?.labourMode ?? "QUANTITY";
+    const isPerson = mode === "PERSON";
+    const options = labours.filter(l => (l.labourMode ?? "QUANTITY") === mode && (!l.inactive || l.id === labourTypeId));
 
-    if (masterDataLoaded && labours.length === 0) {
+    if (masterDataLoaded && options.length === 0) {
         return (
             <MasterConfigNotice
-                message="Labour Types have not been configured yet. Please add one in the Labours module before creating a labour block."
+                message={isPerson
+                    ? "No active labourers have been added yet. Please add one in the Labours module before creating a labour block."
+                    : "Labour Types have not been configured yet. Please add one in the Labours module before creating a labour block."}
                 href="/labours"
                 actionLabel="Go to Labours"
             />
+        );
+    }
+
+    if (isPerson) {
+        return (
+            <div className="space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <BlockDateFields blockIndex={blockIndex} form={form} watchStart={watchStart} watchEnd={watchEnd} onCheckAvailability={onCheckAvailability} />
+                    <ShiftFields blockIndex={blockIndex} form={form} />
+
+                    <FormField control={form.control} name={`blocks.${blockIndex}.labourTypeId`} render={({ field }) => (
+                        <FormItem>
+                            <FormLabel>Labourer <span className="text-red-500">*</span></FormLabel>
+                            <Select onValueChange={v => {
+                                field.onChange(parseInt(v));
+                                form.setValue(`blocks.${blockIndex}.quantity`, 1);
+                                form.setValue(`blocks.${blockIndex}.labourMode`, "PERSON");
+                                onCheckAvailability?.();
+                            }} value={field.value?.toString()}>
+                                <FormControl><SelectTrigger><SelectValue placeholder="Select labourer" /></SelectTrigger></FormControl>
+                                <SelectContent>{options.map(l => {
+                                    const busy = busyLabourIds?.has(l.id);
+                                    return <SelectItem key={l.id} value={l.id.toString()} className={busy ? "text-orange-600 dark:text-orange-400" : ""}>{busy ? "⚠ " : ""}{l.labourType} ({l.labourCode}){busy ? " (Busy)" : ""}</SelectItem>;
+                                })}</SelectContent>
+                            </Select>
+                            {selectedLabour && (
+                                <p className="text-xs text-muted-foreground mt-1.5">
+                                    Selected: <LabourLink labourId={selectedLabour.id}>{selectedLabour.labourType} ({selectedLabour.labourCode})</LabourLink>
+                                </p>
+                            )}
+                            <FormMessage />
+                        </FormItem>
+                    )} />
+
+                    <AutoLogsField blockIndex={blockIndex} form={form} />
+                    {enableAuto && labourSettings?.labourOtEnabled !== false && <OvertimeField blockIndex={blockIndex} form={form} />}
+                    {enableAuto && <WeekendsField blockIndex={blockIndex} form={form} settings={settings} />}
+                </div>
+                {conflict && conflict.labourPerson && conflict.labourAvailable === false && <ConflictWarning conflict={conflict} />}
+            </div>
         );
     }
 
@@ -1324,10 +1406,10 @@ function LabourBlockFields({ blockIndex, form, labours, watchStartDate: propStar
                 <FormField control={form.control} name={`blocks.${blockIndex}.labourTypeId`} render={({ field }) => (
                     <FormItem>
                         <FormLabel>Labour Type <span className="text-red-500">*</span></FormLabel>
-                        <Select onValueChange={v => field.onChange(parseInt(v))} value={field.value?.toString()}>
+                        <Select onValueChange={v => { field.onChange(parseInt(v)); form.setValue(`blocks.${blockIndex}.labourMode`, "QUANTITY"); }} value={field.value?.toString()}>
                             <FormControl><SelectTrigger><SelectValue placeholder="Select labour type" /></SelectTrigger></FormControl>
                             <SelectContent>
-                                {labours.map(l => (
+                                {options.map(l => (
                                     <SelectItem key={l.id} value={l.id.toString()}>
                                         {l.labourType} (avail: {l.availableQty ?? "?"})
                                     </SelectItem>
@@ -1379,7 +1461,7 @@ function LabourBlockFields({ blockIndex, form, labours, watchStartDate: propStar
 
 // ─── DETOUR block fields ─────────────────────────────────────────────────────
 
-function DetourBlockFields({ blockIndex, form, detourTemplates, vehicles, operators, materials, labours, workTypes, watchStartDate: propStart, watchEndDate: propEnd, watchBillingCycle, settings, excludeAssignmentId, detourTemplatesLoading }) {
+function DetourBlockFields({ blockIndex, form, detourTemplates, vehicles, operators, materials, labours, labourSettings, workTypes, watchStartDate: propStart, watchEndDate: propEnd, watchBillingCycle, settings, excludeAssignmentId, detourTemplatesLoading }) {
     const watchStart = form.watch("startDate") || propStart;
     const watchEnd = form.watch("endDate") || propEnd;
     const templateId = form.watch(`blocks.${blockIndex}.detourTemplateId`);
@@ -1388,7 +1470,7 @@ function DetourBlockFields({ blockIndex, form, detourTemplates, vehicles, operat
     const withOperator = form.watch(`blocks.${blockIndex}.withOperator`);
     const blockStart = form.watch(`blocks.${blockIndex}.startDate`);
     const blockEnd = form.watch(`blocks.${blockIndex}.endDate`);
-    const { busyVehicleIds, busyOperatorIds } = useBusyResources(blockStart, blockEnd, excludeAssignmentId);
+    const { busyVehicleIds, busyOperatorIds, busyLabourIds } = useBusyResources(blockStart, blockEnd, excludeAssignmentId);
     const isFirstRun = useRef(true);
 
     const selectedTemplate = detourTemplates.find(t => t.id === templateId) || null;
@@ -1457,9 +1539,17 @@ function DetourBlockFields({ blockIndex, form, detourTemplates, vehicles, operat
         for (const req of template.requirements?.filter(r => r.resourceType === "MATERIAL") ?? []) {
             newChildren.push({ blockType: "MATERIAL", materialId: req.resourceId, quantity: req.quantity, enableAutoTimeLogs: true });
         }
-        // Auto-fill labour requirements
-        for (const req of template.requirements?.filter(r => r.resourceType === "LABOUR") ?? []) {
-            newChildren.push({ blockType: "LABOUR", labourTypeId: req.resourceId, quantity: req.quantity, enableAutoTimeLogs: true });
+        if (labourSettings?.labourMode === "PERSON") {
+            // Person mode: the template's labour COUNT becomes empty person slots to fill in.
+            // Stored quantity-mode LABOUR requirement rows are intentionally not expanded.
+            for (let i = 0; i < (template.labourCount ?? 0); i++) {
+                newChildren.push({ blockType: "LABOUR", labourMode: "PERSON", quantity: 1, enableAutoTimeLogs: true, plannedOvertimeHours: 0, includeWeekendsForAutoLogs: Boolean(settings?.includeWeekendsForAutoLogs ?? false) });
+            }
+        } else {
+            // Auto-fill labour requirements
+            for (const req of template.requirements?.filter(r => r.resourceType === "LABOUR") ?? []) {
+                newChildren.push({ blockType: "LABOUR", labourTypeId: req.resourceId, quantity: req.quantity, enableAutoTimeLogs: true });
+            }
         }
 
         // Set bundle billing and price from template defaults
@@ -1580,6 +1670,8 @@ function DetourBlockFields({ blockIndex, form, detourTemplates, vehicles, operat
                             operators={operators}
                             materials={materials}
                             labours={labours}
+                            labourSettings={labourSettings}
+                            busyLabourIds={busyLabourIds}
                             workTypes={workTypes}
                             templateLocked={!!templateId}
                             onRemove={() => removeChild(childIndex)}
@@ -1598,8 +1690,14 @@ function DetourBlockFields({ blockIndex, form, detourTemplates, vehicles, operat
     );
 }
 
-function DetourChildSlot({ blockIndex, childIndex, form, vehicles, operators, materials, labours, workTypes, templateLocked, onRemove, busyVehicleIds, busyOperatorIds }) {
+function DetourChildSlot({ blockIndex, childIndex, form, vehicles, operators, materials, labours, labourSettings, workTypes, templateLocked, onRemove, busyVehicleIds, busyOperatorIds, busyLabourIds }) {
     const childType = form.watch(`blocks.${blockIndex}.detourChildren.${childIndex}.blockType`);
+    const childLabourId = form.watch(`blocks.${blockIndex}.detourChildren.${childIndex}.labourTypeId`);
+    const childLabourMode = childType === "LABOUR"
+        ? (labours.find(l => l.id === childLabourId)?.labourMode ?? labourSettings?.labourMode ?? "QUANTITY")
+        : null;
+    const childIsPerson = childLabourMode === "PERSON";
+    const childLabourOptions = labours.filter(l => (l.labourMode ?? "QUANTITY") === childLabourMode && (!l.inactive || l.id === childLabourId));
 
     return (
         <div className="border border-border rounded p-3 bg-card space-y-3">
@@ -1686,14 +1784,32 @@ function DetourChildSlot({ blockIndex, childIndex, form, vehicles, operators, ma
                         )} />
                     </>
                 )}
-                {childType === "LABOUR" && (
+                {childType === "LABOUR" && childIsPerson && (
+                    <FormField control={form.control} name={`blocks.${blockIndex}.detourChildren.${childIndex}.labourTypeId`} render={({ field }) => (
+                        <FormItem>
+                            <FormLabel className="text-xs">Labourer <span className="text-red-500">*</span></FormLabel>
+                            <Select onValueChange={v => {
+                                field.onChange(parseInt(v));
+                                form.setValue(`blocks.${blockIndex}.detourChildren.${childIndex}.quantity`, 1);
+                                form.setValue(`blocks.${blockIndex}.detourChildren.${childIndex}.labourMode`, "PERSON");
+                            }} value={field.value?.toString()}>
+                                <FormControl><SelectTrigger className="h-8"><SelectValue placeholder="Select labourer" /></SelectTrigger></FormControl>
+                                <SelectContent>{childLabourOptions.map(l => {
+                                    const busy = busyLabourIds?.has(l.id);
+                                    return <SelectItem key={l.id} value={l.id.toString()} className={busy ? "text-orange-600 dark:text-orange-400" : ""}>{busy ? "⚠ " : ""}{l.labourType}{busy ? " (Busy)" : ""}</SelectItem>;
+                                })}</SelectContent>
+                            </Select>
+                        </FormItem>
+                    )} />
+                )}
+                {childType === "LABOUR" && !childIsPerson && (
                     <>
                         <FormField control={form.control} name={`blocks.${blockIndex}.detourChildren.${childIndex}.labourTypeId`} render={({ field }) => (
                             <FormItem>
                                 <FormLabel className="text-xs">Labour Type</FormLabel>
                                 <Select disabled={templateLocked} onValueChange={v => field.onChange(parseInt(v))} value={field.value?.toString()}>
                                     <FormControl><SelectTrigger className="h-8"><SelectValue placeholder="Select type" /></SelectTrigger></FormControl>
-                                    <SelectContent>{labours.map(l => <SelectItem key={l.id} value={l.id.toString()}>{l.labourType}</SelectItem>)}</SelectContent>
+                                    <SelectContent>{childLabourOptions.map(l => <SelectItem key={l.id} value={l.id.toString()}>{l.labourType}</SelectItem>)}</SelectContent>
                                 </Select>
                             </FormItem>
                         )} />
@@ -1892,6 +2008,11 @@ function ConflictWarning({ conflict }) {
                         (conflict.operatorConflicts || []).length > 0
                             ? conflict.operatorConflicts.map((c, i) => <ConflictDetailLine key={`o-${i}`} label="Operator is" c={c} />)
                             : <p>Operator is already assigned during this period</p>
+                    )}
+                    {conflict.labourPerson && conflict.labourAvailable === false && (
+                        (conflict.labourConflicts || []).length > 0
+                            ? conflict.labourConflicts.map((c, i) => <ConflictDetailLine key={`l-${i}`} label="Labourer is" c={c} />)
+                            : <p>Labourer is already assigned (or not active) during this period</p>
                     )}
                 </div>
             </div>

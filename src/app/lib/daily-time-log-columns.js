@@ -9,7 +9,7 @@ export async function ensureDailyTimeLogColumns() {
          WHERE TABLE_SCHEMA = DATABASE()
            AND TABLE_NAME = 'daily_time_logs'
            AND COLUMN_NAME IN ('operatorRateSnapshot', 'isTimedShift', 'shiftStartAt',
-                                'operatorRegularHours', 'operatorOvertimeHours', 'operatorHolidayHours', 'operatorIsHoliday')`
+                                'operatorRegularHours', 'operatorOvertimeHours', 'operatorHolidayHours', 'operatorIsHoliday', 'labourMode')`
     );
     const existingColumns = new Set((rows || []).map((row) => row.COLUMN_NAME));
 
@@ -38,5 +38,10 @@ export async function ensureDailyTimeLogColumns() {
     }
     if (!existingColumns.has("operatorIsHoliday")) {
         await pool.query("ALTER TABLE `daily_time_logs` ADD COLUMN `operatorIsHoliday` TINYINT(1) NULL");
+    }
+    // Snapshot of the labour row's mode (QUANTITY/PERSON) at generation time — calculations
+    // branch on this, never on the live global setting.
+    if (!existingColumns.has("labourMode")) {
+        await pool.query("ALTER TABLE `daily_time_logs` ADD COLUMN `labourMode` VARCHAR(10) NULL");
     }
 }

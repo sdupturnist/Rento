@@ -31,10 +31,10 @@ export const labours = {
     uniqueKeys: [{
         column: "Labour Type", label: "Labour type",
         get: (d) => d.labourType,
-        existing: () => loadExistingSet("SELECT labourType AS v FROM `labours`"),
+        existing: () => loadExistingSet("SELECT labourType AS v FROM `labours` WHERE labourMode = 'QUANTITY'"),
     }],
     async exportRows() {
-        const [rows] = await dbTenant("SELECT * FROM `labours` ORDER BY createdAt, id");
+        const [rows] = await dbTenant("SELECT * FROM `labours` WHERE labourMode = 'QUANTITY' ORDER BY createdAt, id");
         return rows.map((r) => ({
             code: r.labourCode, labourType: r.labourType, totalQuantity: r.totalQuantity, costPerDay: r.costPerDay,
             status: r.status, remarks: r.remarks,
@@ -55,8 +55,8 @@ export const labours = {
             entityCodeField: "labourCode",
         });
         const [result] = await tx.execute(
-            `INSERT INTO \`labours\` (labourCode, labourType, totalQuantity, costPerDay, status, remarks, createdAt, updatedAt)
-             VALUES (?, ?, ?, ?, ?, ?, NOW(), NOW())`,
+            `INSERT INTO \`labours\` (labourCode, labourType, labourMode, totalQuantity, costPerDay, status, remarks, createdAt, updatedAt)
+             VALUES (?, ?, 'QUANTITY', ?, ?, ?, ?, NOW(), NOW())`,
             [code, d.labourType, d.totalQuantity, d.costPerDay, d.status, d.remarks ?? null]
         );
         return { id: result.insertId, description: `Created labour type: ${d.labourType}` };

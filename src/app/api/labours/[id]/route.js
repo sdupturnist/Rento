@@ -1,18 +1,13 @@
 import { NextResponse } from "next/server";
-import { dbTenant } from "@/app/lib/db";
+import { dbTenant, withTenantTransaction } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { checkEntityUsage, buildUsageError } from "@/app/lib/entity-usage";
-import { z } from "zod";
-
-const updateSchema = z.object({
-    labourType: z.string().min(1),
-    totalQuantity: z.number().min(0),
-    costPerDay: z.number().min(0),
-    status: z.enum(["ACTIVE", "INACTIVE"]).default("ACTIVE"),
-    remarks: z.string().optional().nullable(),
-});
+import { labourQuantitySchema, labourPersonSchema } from "@/app/lib/labour-schema";
+import { deleteFilesByUrl } from "@/app/lib/storage";
+import { revalidatePath } from "next/cache";
+import * as z from "zod";
 
 export async function GET(request, props) {
     const params = await props.params;
@@ -22,10 +17,20 @@ export async function GET(request, props) {
     if (!canView) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
     const id = parseInt(params.id);
-    const [rows] = await dbTenant(`SELECT * FROM \`labours\` WHERE id = ? LIMIT 1`, [id]);
+    if (isNaN(id)) return NextResponse.json({ message: "Invalid ID" }, { status: 400 });
+    const [rows] = await dbTenant(
+        `SELECT l.*, n.name as nationality_name FROM \`labours\` l
+         LEFT JOIN \`nationalities\` n ON n.id = l.nationalityId WHERE l.id = ? LIMIT 1`, [id]);
     if (!rows || rows.length === 0)
         return NextResponse.json({ message: "Labour not found" }, { status: 404 });
-    return NextResponse.json(rows[0]);
+
+    const labour = rows[0];
+    labour.nationality = labour.nationalityId ? { id: labour.nationalityId, name: labour.nationality_name } : null;
+    if (labour.labourMode === "PERSON") {
+        const [docs] = await dbTenant("SELECT * FROM `labour_documents` WHERE labourId = ?", [id]);
+        labour.documents = docs || [];
+    }
+    return NextResponse.json(labour);
 }
 
 export async function PUT(request, props) {
@@ -37,9 +42,56 @@ export async function PUT(request, props) {
         if (!canEdit) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
         const id = parseInt(params.id);
+        if (isNaN(id)) return NextResponse.json({ message: "Invalid ID" }, { status: 400 });
         const body = await request.json();
-        const data = updateSchema.parse(body);
 
+        const [existingRows] = await dbTenant("SELECT labourMode FROM `labours` WHERE id = ? LIMIT 1", [id]);
+        if (!existingRows?.length) return NextResponse.json({ message: "Labour not found" }, { status: 404 });
+        // The record's own stored mode decides the schema — never the live global setting.
+        const rowMode = existingRows[0].labourMode;
+
+        if (rowMode === "PERSON") {
+            const data = labourPersonSchema.parse(body);
+            if (data.email) {
+                const [dupe] = await dbTenant("SELECT id, labourType FROM `labours` WHERE email = ? AND id != ? LIMIT 1", [data.email, id]);
+                if (dupe?.[0])
+                    return NextResponse.json({ message: `A labourer with email "${data.email}" already exists (${dupe[0].labourType}).` }, { status: 409 });
+            }
+            const [oldDocRows] = await dbTenant("SELECT url FROM `labour_documents` WHERE labourId = ?", [id]);
+            const oldDocUrls = (oldDocRows || []).map((d) => d.url).filter(Boolean);
+
+            await withTenantTransaction(async (tx) => {
+                await tx.execute(
+                    `UPDATE \`labours\` SET labourType = ?, nationalityId = ?, phoneNumber = ?, phoneCountryCode = ?, email = ?,
+                     address = ?, status = ?, baseRateType = ?, hourlyRate = ?, updatedAt = NOW() WHERE id = ?`,
+                    [
+                        data.name, data.nationalityId || null, data.phoneNumber || null, data.phoneCountryCode || "+971",
+                        data.email || null, data.address || null, data.status, data.baseRateType, data.hourlyRate, id,
+                    ]
+                );
+                await tx.execute("DELETE FROM `labour_documents` WHERE labourId = ?", [id]);
+                for (const doc of data.documents || []) {
+                    await tx.execute(
+                        `INSERT INTO \`labour_documents\` (labourId, documentTypeId, name, url, expiryDate, createdAt)
+                         VALUES (?, ?, ?, ?, ?, NOW())`,
+                        [id, doc.documentTypeId, doc.name ?? "", doc.url, doc.expiryDate ? new Date(doc.expiryDate) : null]
+                    );
+                }
+            });
+
+            const newUrls = new Set((data.documents || []).map((d) => d.url).filter(Boolean));
+            const removed = oldDocUrls.filter((u) => !newUrls.has(u));
+            if (removed.length > 0) await deleteFilesByUrl(removed);
+
+            await logActivity("LABOUR", id, "UPDATE", `Updated labourer: ${data.name} (Status: ${data.status})`);
+            revalidatePath("/labours");
+            revalidatePath(`/labours/${id}`);
+            const [rows] = await dbTenant("SELECT * FROM `labours` WHERE id = ? LIMIT 1", [id]);
+            const [docs] = await dbTenant("SELECT * FROM `labour_documents` WHERE labourId = ?", [id]);
+            return NextResponse.json({ ...rows[0], documents: docs || [] });
+        }
+
+        const data = labourQuantitySchema.parse(body);
         await dbTenant(
             `UPDATE \`labours\` SET labourType = ?, totalQuantity = ?, costPerDay = ?, status = ?, remarks = ?, updatedAt = NOW()
              WHERE id = ?`,
@@ -47,11 +99,13 @@ export async function PUT(request, props) {
         );
 
         await logActivity("LABOUR", id, "UPDATE", `Updated labour type: ${data.labourType}`);
-        const [rows] = await dbTenant(`SELECT * FROM \`labours\` WHERE id = ? LIMIT 1`, [id]);
+        revalidatePath("/labours");
+        revalidatePath(`/labours/${id}`);
+        const [rows] = await dbTenant("SELECT * FROM `labours` WHERE id = ? LIMIT 1", [id]);
         return NextResponse.json(rows[0]);
     } catch (error) {
         if (error instanceof z.ZodError)
-            return NextResponse.json({ message: "Validation failed", errors: error.errors }, { status: 400 });
+            return NextResponse.json({ message: "Validation failed", errors: error.issues }, { status: 400 });
         console.error("PUT labour error:", error);
         return NextResponse.json({ message: "Error updating labour" }, { status: 500 });
     }
@@ -66,8 +120,9 @@ export async function DELETE(request, props) {
         if (!canDelete) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
         const id = parseInt(params.id);
+        if (isNaN(id)) return NextResponse.json({ message: "Invalid ID" }, { status: 400 });
 
-        const [rows] = await dbTenant(`SELECT labourType, labourCode FROM \`labours\` WHERE id = ? LIMIT 1`, [id]);
+        const [rows] = await dbTenant("SELECT labourType, labourCode, labourMode FROM `labours` WHERE id = ? LIMIT 1", [id]);
         if (!rows || rows.length === 0)
             return NextResponse.json({ message: "Labour not found" }, { status: 404 });
         const labour = rows[0];
@@ -76,8 +131,20 @@ export async function DELETE(request, props) {
         if (inUse)
             return NextResponse.json({ message: buildUsageError(usedIn, counts) }, { status: 409 });
 
-        await dbTenant(`DELETE FROM \`labours\` WHERE id = ?`, [id]);
-        await logActivity("LABOUR", id, "DELETE", `Deleted labour type: ${labour.labourType} (${labour.labourCode})`);
+        let docUrls = [];
+        if (labour.labourMode === "PERSON") {
+            const [docRows] = await dbTenant("SELECT url FROM `labour_documents` WHERE labourId = ?", [id]);
+            docUrls = (docRows || []).map((d) => d.url).filter(Boolean);
+        }
+
+        await withTenantTransaction(async (tx) => {
+            await tx.execute("DELETE FROM `labour_documents` WHERE labourId = ?", [id]);
+            await tx.execute("DELETE FROM `labours` WHERE id = ?", [id]);
+        });
+        if (docUrls.length > 0) await deleteFilesByUrl(docUrls);
+
+        await logActivity("LABOUR", id, "DELETE", `Deleted labour: ${labour.labourType} (${labour.labourCode})`);
+        revalidatePath("/labours");
         return NextResponse.json({ message: "Labour deleted successfully." });
     } catch (error) {
         console.error("DELETE labour error:", error);

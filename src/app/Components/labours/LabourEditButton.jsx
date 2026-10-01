@@ -23,6 +23,7 @@ export function LabourEditButton({ labour, currencySymbol }) {
                 currencySymbol={currencySymbol}
                 onSuccess={() => {
                     queryClient.invalidateQueries({ queryKey: ["labours"] });
+                    queryClient.invalidateQueries({ queryKey: ["labours-person-list"] });
                     setOpen(false);
                     router.refresh();
                 }}

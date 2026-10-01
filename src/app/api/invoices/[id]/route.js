@@ -5,7 +5,7 @@ import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 
 import { ensureInvoiceColumns, ensureInvoiceTimesheetsTable } from "@/app/lib/invoice-schema";
-import { fetchInvoiceItems } from "@/app/lib/invoice-helpers";
+import { fetchInvoiceItems, computeInvoiceItemTotal } from "@/app/lib/invoice-helpers";
 import { deleteFilesByUrl } from "@/app/lib/storage";
 
 export async function GET(request, { params }) {
@@ -314,6 +314,15 @@ export async function PUT(request, { params }) {
             let subtotal = Number(invoice.subtotal);
 
             if (items && Array.isArray(items)) {
+                // Multipliers are frozen on the invoice's primary timesheet at generation time.
+                let overtimeMultiplier = 1.5, holidayMultiplier = 2.0;
+                if (invoice.timesheetId) {
+                    const [tsm] = await tx.execute("SELECT overtimeMultiplier, holidayMultiplier FROM `timesheets` WHERE id = ? LIMIT 1", [invoice.timesheetId]);
+                    if (tsm?.[0]) {
+                        overtimeMultiplier = Number(tsm[0].overtimeMultiplier || 1.5);
+                        holidayMultiplier = Number(tsm[0].holidayMultiplier || 2.0);
+                    }
+                }
                 // Delete existing items
                 await tx.execute("DELETE FROM `invoice_items` WHERE invoiceId = ?", [id]);
 
@@ -327,14 +336,19 @@ export async function PUT(request, { params }) {
                     // Daily billing a short day still bills a full day's rent — billedHours
                     // (day-rate floor already applied) is what unitPrice must multiply against,
                     // or a short day silently under-bills on every edit/save.
-                    const billingQty = (item.blockType === "VEHICLE" && billedHours != null) ? billedHours : qty;
-                    const total = billingQty * price;
+                    // Same per-blockType formula as create (invoices/route.js), so an edit-save
+                    // recalculates exactly the way the invoice was first saved.
+                    const itemLabourMode = item.blockType === "LABOUR" ? (item.labourMode === "PERSON" ? "PERSON" : "QUANTITY") : null;
+                    const total = computeInvoiceItemTotal(
+                        { ...item, quantity: qty, unitPrice: price, billedHours, labourMode: itemLabourMode },
+                        { overtimeMultiplier, holidayMultiplier }
+                    );
                     subtotal += total;
 
                     await tx.execute(`
                         INSERT INTO \`invoice_items\`
-                        (invoiceId, description, quantity, unitPrice, total, regularHours, overtimeHours, holidayHours, billedHours, days, blockType, vehicleId, detourBlockId)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        (invoiceId, description, quantity, unitPrice, total, regularHours, overtimeHours, holidayHours, billedHours, days, blockType, vehicleId, detourBlockId, labourMode)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     `, [
                         id,
                         item.description,
@@ -349,6 +363,7 @@ export async function PUT(request, { params }) {
                         item.blockType || null,
                         item.vehicleId || null,
                         item.detourBlockId || null,
+                        itemLabourMode,
                     ]);
                 }
             }

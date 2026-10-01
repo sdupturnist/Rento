@@ -87,4 +87,19 @@ describe("computeInvoiceItemTotal", () => {
         const nan = computeInvoiceItemTotal({ blockType: "VEHICLE", quantity: 6, billedHours: NaN, unitPrice: 100 });
         expect(nan).toBe(600);
     });
+
+    it("bills person-mode LABOUR like an operator (reg/OT/holiday hours), ignoring days", () => {
+        const total = computeInvoiceItemTotal(
+            { blockType: "LABOUR", labourMode: "PERSON", quantity: 12, days: 3, unitPrice: 10, regularHours: 8, overtimeHours: 2, holidayHours: 2 },
+            { overtimeMultiplier: 1.5, holidayMultiplier: 2 }
+        );
+        expect(total).toBe(8 * 10 + 2 * 10 * 1.5 + 2 * 10 * 2);
+    });
+
+    it("keeps quantity-mode LABOUR as quantity * days * price", () => {
+        const base = { blockType: "LABOUR", quantity: 4, days: 5, unitPrice: 100, regularHours: 0, overtimeHours: 0, holidayHours: 0 };
+        expect(computeInvoiceItemTotal({ ...base, labourMode: "QUANTITY" })).toBe(2000);
+        // legacy rows with no snapshot behave as quantity mode
+        expect(computeInvoiceItemTotal({ ...base, labourMode: null })).toBe(2000);
+    });
 });

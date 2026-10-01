@@ -62,7 +62,7 @@ export default async function AssignmentViewPage({ params }) {
                vb.name as vehicle_brand_name,
                o.id as operator_db_id, o.name as operator_name, o.operatorCode as operator_code,
                m.name as material_name,
-               l.labourType as labour_type_name,
+               l.labourType as labour_type_name, l.labourMode as labour_mode, l.labourCode as labour_code,
                dt.name as detour_template_name
         FROM \`assignment_blocks\` b
         LEFT JOIN \`vehicles\` v ON v.id = b.vehicleId
@@ -114,7 +114,7 @@ export default async function AssignmentViewPage({ params }) {
                     vehicle: (c.vehicleId && c.vehicle_db_id) ? { id: c.vehicle_db_id, vehicleCode: c.vehicleCode, regNo: c.regNo, model: { name: c.vehicle_model_name }, brand: { name: c.vehicle_brand_name } } : null,
                     operator: (c.operatorId && c.operator_db_id) ? { id: c.operator_db_id, name: c.operator_name, operatorCode: c.operator_code } : null,
                     material: c.materialId ? { id: c.materialId, name: c.material_name } : null,
-                    labour: c.labourTypeId ? { id: c.labourTypeId, labourType: c.labour_type_name } : null,
+                    labour: c.labourTypeId ? { id: c.labourTypeId, labourType: c.labour_type_name, labourMode: c.labour_mode, labourCode: c.labour_code } : null,
                 }));
         }
 
@@ -123,7 +123,7 @@ export default async function AssignmentViewPage({ params }) {
             vehicle: (b.vehicleId && b.vehicle_db_id) ? { id: b.vehicle_db_id, vehicleCode: b.vehicleCode, regNo: b.regNo, model: { name: b.vehicle_model_name }, brand: { name: b.vehicle_brand_name } } : null,
             operator: (b.operatorId && b.operator_db_id) ? { id: b.operator_db_id, name: b.operator_name, operatorCode: b.operator_code } : null,
             material: b.materialId ? { id: b.materialId, name: b.material_name } : null,
-            labour: b.labourTypeId ? { id: b.labourTypeId, labourType: b.labour_type_name } : null,
+            labour: b.labourTypeId ? { id: b.labourTypeId, labourType: b.labour_type_name, labourMode: b.labour_mode, labourCode: b.labour_code } : null,
             detourTemplate: b.detourTemplateId ? { id: b.detourTemplateId, name: b.detour_template_name } : null,
             detourChildren,
         };
@@ -263,8 +263,12 @@ export default async function AssignmentViewPage({ params }) {
                                     <InfoField label="Quantity" value={block.quantity} />
                                 </>)}
                                 {block.blockType === "LABOUR" && (<>
-                                    <InfoField label="Labour Type" value={block.labour?.labourType ?? "—"} />
-                                    <InfoField label="Quantity" value={block.quantity} />
+                                    {block.labour?.labourMode === "PERSON" ? (
+                                        <InfoField label="Labourer" value={block.labour ? `${block.labour.labourType}${block.labour.labourCode ? ` (${block.labour.labourCode})` : ""}` : "—"} />
+                                    ) : (<>
+                                        <InfoField label="Labour Type" value={block.labour?.labourType ?? "—"} />
+                                        <InfoField label="Quantity" value={block.quantity} />
+                                    </>)}
                                 </>)}
                                 {block.blockType === "DETOUR" && (
                                     <>
@@ -292,7 +296,9 @@ export default async function AssignmentViewPage({ params }) {
                                                                     <div><strong>Material:</strong> {child.material?.name ?? "—"} (Qty: {child.quantity})</div>
                                                                 )}
                                                                 {child.blockType === "LABOUR" && (
-                                                                    <div><strong>Labour Type:</strong> {child.labour?.labourType ?? "—"} (Qty: {child.quantity})</div>
+                                                                    child.labour?.labourMode === "PERSON"
+                                                                        ? <div><strong>Labourer:</strong> {child.labour?.labourType ?? "Unassigned"}</div>
+                                                                        : <div><strong>Labour Type:</strong> {child.labour?.labourType ?? "—"} (Qty: {child.quantity})</div>
                                                                 )}
                                                             </div>
                                                         </div>

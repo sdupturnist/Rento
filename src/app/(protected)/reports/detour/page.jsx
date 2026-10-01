@@ -73,6 +73,7 @@ export default function DetourReportPage() {
         _operators: String(r.operatorCount || 0),
         _materials: String(r.materialCount || 0),
         _labour: String(r.labourCount || 0),
+        _labourers: String(r.labourerCount || 0),
     }));
 
     const exportColumns = [
@@ -88,6 +89,7 @@ export default function DetourReportPage() {
         { key: "_operators", header: "Operators" },
         { key: "_materials", header: "Materials" },
         { key: "_labour", header: "Labour Types" },
+        ...(rows.some((r) => Number(r.labourerCount) > 0) ? [{ key: "_labourers", header: "Labourers" }] : []),
     ];
 
     const handleExportPDF = async () => {
@@ -187,6 +189,7 @@ export default function DetourReportPage() {
                                                 {row.operatorCount > 0 && <span>{row.operatorCount}Op</span>}
                                                 {row.materialCount > 0 && <span>{row.materialCount}Mat</span>}
                                                 {row.labourCount > 0 && <span>{row.labourCount}Lab</span>}
+                                                {row.labourerCount > 0 && <span>{row.labourerCount}Lbr</span>}
                                             </div>
                                         </TableCell>
                                     </TableRow>

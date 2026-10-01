@@ -51,6 +51,8 @@ export function DetourTemplateList({ currencySymbol = "AED" }) {
         placeholderData: keepPreviousData,
     });
     const paginated = result.data || [];
+    // Labour count column only appears once a template actually uses person-mode labour slots.
+    const showLabourCol = paginated.some((t) => Number(t.labourCount) > 0);
     const total = result.total || 0;
 
     const { mutate: deleteTemplate } = useMutation({
@@ -149,6 +151,11 @@ export function DetourTemplateList({ currencySymbol = "AED" }) {
                                         <div>
                                             <span className="text-muted-foreground">Operators:</span> <span className="font-medium text-foreground">{t.operatorCount}</span>
                                         </div>
+                                        {Number(t.labourCount) > 0 && (
+                                            <div>
+                                                <span className="text-muted-foreground">Labourers:</span> <span className="font-medium text-foreground">{t.labourCount}</span>
+                                            </div>
+                                        )}
                                         <div className="col-span-2 pt-1 border-t border-border flex items-center justify-between">
                                             <span>Bundle Billing:</span>
                                             {t.bundleCostEnabled ? (
@@ -217,6 +224,7 @@ export function DetourTemplateList({ currencySymbol = "AED" }) {
                                     <TableHead className="h-10">Template Name</TableHead>
                                     <TableHead className="h-10 text-right">Vehicles</TableHead>
                                     <TableHead className="h-10 text-right">Operators</TableHead>
+                                    {showLabourCol && <TableHead className="h-10 text-right">Labourers</TableHead>}
                                     <TableHead className="h-10">Bundle Billing</TableHead>
                                     <TableHead className="h-10 text-right">Bundle Cost/Day</TableHead>
                                     <TableHead className="h-10">Status</TableHead>
@@ -225,9 +233,9 @@ export function DetourTemplateList({ currencySymbol = "AED" }) {
                             </TableHeader>
                             <TableBody>
                                 {isLoading ? (
-                                    <TableRow><TableCell colSpan={9} className="text-center py-4">Loading...</TableCell></TableRow>
+                                    <TableRow><TableCell colSpan={showLabourCol ? 10 : 9} className="text-center py-4">Loading...</TableCell></TableRow>
                                 ) : paginated.length === 0 ? (
-                                    <TableRow><TableCell colSpan={9} className="text-center py-8 text-muted-foreground">No templates found.</TableCell></TableRow>
+                                    <TableRow><TableCell colSpan={showLabourCol ? 10 : 9} className="text-center py-8 text-muted-foreground">No templates found.</TableCell></TableRow>
                                 ) : paginated.map((t) => (
                                     <Fragment key={t.id}>
                                         <TableRow
@@ -246,6 +254,7 @@ export function DetourTemplateList({ currencySymbol = "AED" }) {
                                             <TableCell className="font-medium">{t.name}</TableCell>
                                             <TableCell className="text-right">{t.vehicleCount}</TableCell>
                                             <TableCell className="text-right">{t.operatorCount}</TableCell>
+                                            {showLabourCol && <TableCell className="text-right">{t.labourCount ?? 0}</TableCell>}
                                             <TableCell>
                                                 {t.bundleCostEnabled
                                                     ? <Badge className="bg-blue-600 hover:bg-blue-700">Enabled</Badge>
@@ -279,7 +288,7 @@ export function DetourTemplateList({ currencySymbol = "AED" }) {
                                         </TableRow>
                                         {expandedRow === t.id && t.requirements?.length > 0 && (
                                             <TableRow key={`${t.id}-reqs`} className="bg-muted/20">
-                                                <TableCell colSpan={9} className="py-3 px-6">
+                                                <TableCell colSpan={showLabourCol ? 10 : 9} className="py-3 px-6">
                                                     <div className="text-xs font-medium text-muted-foreground mb-2">Resource Requirements</div>
                                                     <div className="flex flex-wrap gap-2">
                                                         {t.requirements.map((r, i) => (

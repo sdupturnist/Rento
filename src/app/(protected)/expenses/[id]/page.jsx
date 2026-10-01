@@ -186,6 +186,16 @@ export default function ExpenseDetailPage() {
                                             </Link>
                                         ) : "-"}
                                     />
+                                    {expense.labour && (
+                                        <InfoField
+                                            label="Labour"
+                                            value={(
+                                                <Link href={`/labours/${expense.labourId}`} className="text-sm font-medium text-primary hover:underline">
+                                                    {expense.labour.labourCode} - {expense.labour.name}
+                                                </Link>
+                                            )}
+                                        />
+                                    )}
                                     <InfoField
                                         label="Project"
                                         value={expense.project ? (

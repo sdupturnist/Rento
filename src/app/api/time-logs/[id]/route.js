@@ -10,7 +10,8 @@ import { computeShiftStartAt, computeShiftEndAt, formatShiftLabel, isValidShiftT
 import { ensureDailyTimeLogColumns } from "@/app/lib/daily-time-log-columns";
 import { ensureAssignmentBlockShiftColumns } from "@/app/lib/assignment-block-columns";
 import { checkTimeLogShiftConflict, checkFutureBlockShiftConflict } from "@/app/lib/availability";
-import { splitOperatorHours } from "@/app/lib/hour-split";
+import { splitOperatorHours, splitLabourHours } from "@/app/lib/hour-split";
+import { getLabourSettings } from "@/app/lib/labour-mode";
 
 const timeLogUpdateSchema = z.object({
     date: z.coerce.date().optional(),
@@ -111,7 +112,9 @@ export async function PUT(request, { params }) {
         }
 
         const blockType = existingLog.blockType || existingLog.block_blockType || "VEHICLE";
-        const isQtyBased = blockType === "MATERIAL" || blockType === "LABOUR";
+        // Person-mode labour (decided by the log's own snapshot, not the live setting) is hours-based like an operator.
+        const isPersonLabour = blockType === "LABOUR" && existingLog.labourMode === "PERSON";
+        const isQtyBased = blockType === "MATERIAL" || (blockType === "LABOUR" && !isPersonLabour);
 
         let worked = existingLog.workedHours;
         let regularHours = existingLog.regularHours;
@@ -170,6 +173,12 @@ export async function PUT(request, { params }) {
                         operatorIsHolidayFlag = opSplit.isHolidayFlag;
                         operatorHoursChanged = true;
                     }
+                } else if (isPersonLabour) {
+                    const { labourOtEnabled } = await getLabourSettings();
+                    const split = splitLabourHours(worked, { isWeekend: isHoliday || isWeekend, weekendTreatedAs: overrideWeekendTreatedAs, otLimit }, labourOtEnabled);
+                    regularHours = split.regularHours;
+                    overtimeHours = split.overtimeHours;
+                    holidayHours = split.holidayHours;
                 } else {
                     const opSplit = splitOperatorHours(worked, { isWeekend: isHoliday || isWeekend, weekendTreatedAs: overrideWeekendTreatedAs, otLimit });
                     regularHours = opSplit.regularHours;
@@ -221,6 +230,7 @@ export async function PUT(request, { params }) {
                     excludeLogId: id,
                     vehicleId: existingLog.vehicleId,
                     operatorId: existingLog.operatorId,
+                    labourId: isPersonLabour ? existingLog.labourTypeId : null,
                     dateStr: effectiveDateStr,
                     intervalStart: shiftStartAtValue,
                     intervalEnd,
@@ -252,6 +262,7 @@ export async function PUT(request, { params }) {
                     excludeBlockId: existingLog.assignmentBlockId,
                     vehicleId: existingLog.vehicleId,
                     operatorId: existingLog.operatorId,
+                    labourId: isPersonLabour ? existingLog.labourTypeId : null,
                     dateStr: effectiveDateStr,
                     intervalStart: shiftStartAtValue,
                     intervalEnd,

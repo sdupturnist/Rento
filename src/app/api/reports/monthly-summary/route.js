@@ -45,7 +45,9 @@ export async function GET(request) {
                 COUNT(DISTINCT CASE WHEN d.blockType = 'VEHICLE' THEN d.vehicleId END) as vehicleCount,
                 COUNT(DISTINCT CASE WHEN d.blockType IN ('VEHICLE', 'OPERATOR') AND d.operatorId IS NOT NULL THEN d.operatorId END) as operatorCount,
                 SUM(CASE WHEN d.blockType = 'MATERIAL' THEN COALESCE(d.quantity, 0) ELSE 0 END) as materialQty,
-                SUM(CASE WHEN d.blockType = 'LABOUR' THEN COALESCE(d.quantity, 0) ELSE 0 END) as labourQty,
+                SUM(CASE WHEN d.blockType = 'LABOUR' AND (d.labourMode IS NULL OR d.labourMode <> 'PERSON') THEN COALESCE(d.quantity, 0) ELSE 0 END) as labourQty,
+                -- Person-mode labourers: distinct heads (their hours already sit in the hour totals above).
+                COUNT(DISTINCT CASE WHEN d.blockType = 'LABOUR' AND d.labourMode = 'PERSON' THEN d.labourTypeId END) as labourPersonCount,
                 COUNT(DISTINCT d.assignmentId) as assignmentCount,
                 COUNT(DISTINCT CASE WHEN d.isInternal = 0 THEN d.customerId END) as customerCount
             FROM \`daily_time_logs\` d
@@ -63,6 +65,7 @@ export async function GET(request) {
                 totalHours: Number(r.totalHours || 0),
                 materialQty: Number(r.materialQty || 0),
                 labourQty: Number(r.labourQty || 0),
+                labourPersonCount: Number(r.labourPersonCount || 0),
             })),
         });
     } catch (error) {

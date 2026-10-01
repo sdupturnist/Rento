@@ -7,7 +7,9 @@ import {
     checkOperatorAvailability,
     checkMaterialAvailability,
     checkLabourAvailability,
+    checkLabourPersonAvailability,
 } from "@/app/lib/availability";
+import { dbTenant } from "@/app/lib/db";
 import { ensureAssignmentBlockShiftColumns } from "@/app/lib/assignment-block-columns";
 
 const schema = z.object({
@@ -70,7 +72,21 @@ export async function POST(request) {
             result.materialCommittedQty = check.committedQuantity;
         }
 
-        if (data.labourTypeId && data.quantity) {
+        let labourIsPerson = false;
+        if (data.labourTypeId) {
+            const [lm] = await dbTenant("SELECT labourMode FROM `labours` WHERE id = ? LIMIT 1", [data.labourTypeId]);
+            labourIsPerson = lm?.[0]?.labourMode === "PERSON";
+        }
+
+        if (data.labourTypeId && labourIsPerson) {
+            const check = await checkLabourPersonAvailability(
+                data.labourTypeId, data.startDate, data.endDate,
+                data.includeWeekends, data.excludeAssignmentId, shiftOptions
+            );
+            result.labourPerson = true;
+            result.labourAvailable = check.available;
+            result.labourConflicts = check.conflicts;
+        } else if (data.labourTypeId && data.quantity) {
             const check = await checkLabourAvailability(
                 data.labourTypeId, data.startDate, data.endDate,
                 data.quantity, data.excludeAssignmentId

@@ -150,7 +150,7 @@ async function buildProjectReport(pid, startDate, endDate) {
                    v.vehicleCode, v.baseRentAmount AS vehicle_hourlyRate,
                    o.name AS operator_name, o.hourlyRate AS operator_hourlyRate,
                    m.name AS material_name, m.costPerDay AS material_dailyRate,
-                   l.labourType, l.costPerDay AS labour_dailyRate,
+                   l.labourType, l.costPerDay AS labour_dailyRate, l.labourMode AS labour_mode, l.hourlyRate AS labour_hourlyRate,
                    dt.name AS detour_name, dt.templateCode AS detour_code
             FROM \`assignment_blocks\` b
             LEFT JOIN \`vehicles\` v ON v.id = b.vehicleId
@@ -200,6 +200,15 @@ async function buildProjectReport(pid, startDate, endDate) {
                        ELSE COALESCE(dtl.rateSnapshot,0)
                    END)) as hoursCost,
                    SUM(COALESCE(dtl.quantity,0) * COALESCE(dtl.rateSnapshot,0)) as qtyCost,
+                   -- Person-mode labour logs carry hours (like an operator) instead of a quantity:
+                   -- cost them with the same OT/holiday premium. Decided per log from its own
+                   -- labourMode snapshot, never the live labour setting.
+                   SUM(CASE WHEN dtl.labourMode = 'PERSON' THEN 1 ELSE 0 END) as personLogCount,
+                   SUM(CASE WHEN dtl.labourMode = 'PERSON' THEN
+                           COALESCE(dtl.regularHours,0) * COALESCE(dtl.rateSnapshot,0)
+                         + COALESCE(dtl.overtimeHours,0) * COALESCE(dtl.rateSnapshot,0) * ?
+                         + COALESCE(dtl.holidayHours,0) * COALESCE(dtl.rateSnapshot,0) * ?
+                       ELSE 0 END) as personHoursCost,
                    SUM(dtl.operatorRegularHours) as operatorRegularHours,
                    SUM(dtl.operatorOvertimeHours) as operatorOvertimeHours,
                    SUM(dtl.operatorHolidayHours) as operatorHolidayHours,
@@ -213,7 +222,7 @@ async function buildProjectReport(pid, startDate, endDate) {
             WHERE dtl.assignmentId IN (${placeholders}) AND dtl.assignmentBlockId IS NOT NULL ${dtlDateWhere}
             GROUP BY dtl.assignmentBlockId
         `,
-            [fullDayHours, fullDayHours, overtimeMultiplier, holidayMultiplier, ...assignmentIds, ...dateParams]
+            [fullDayHours, fullDayHours, overtimeMultiplier, holidayMultiplier, overtimeMultiplier, holidayMultiplier, ...assignmentIds, ...dateParams]
         );
         for (const row of dtlBlockRows || []) {
             dtlByBlock[row.assignmentBlockId] = row;
@@ -256,8 +265,9 @@ async function buildProjectReport(pid, startDate, endDate) {
             const dtl = dtlByBlock[b.id];
             let actual = null;
             if (dtl) {
-                const isQuantityBased = b.blockType === "MATERIAL" || b.blockType === "LABOUR";
-                const estimatedCost = parseFloat((isQuantityBased ? dtl.qtyCost : dtl.hoursCost) || 0);
+                const isPersonLabour = b.blockType === "LABOUR" && Number(dtl.personLogCount || 0) > 0;
+                const isQuantityBased = b.blockType === "MATERIAL" || (b.blockType === "LABOUR" && !isPersonLabour);
+                const estimatedCost = parseFloat((isPersonLabour ? dtl.personHoursCost : isQuantityBased ? dtl.qtyCost : dtl.hoursCost) || 0);
                 actual = {
                     days: dtl.dtlCount || 0,
                     regularHours: parseFloat(dtl.regularHours || 0),
@@ -314,7 +324,7 @@ async function buildProjectReport(pid, startDate, endDate) {
             } else if (b.blockType === "MATERIAL" && !b.detourBlockId) {
                 materials.push({ ...base, name: b.material_name, quantity: b.quantity, dailyRate: b.material_dailyRate });
             } else if (b.blockType === "LABOUR" && !b.detourBlockId) {
-                labours.push({ ...base, labourType: b.labourType, quantity: b.quantity, dailyRate: b.labour_dailyRate });
+                labours.push({ ...base, labourType: b.labourType, labourMode: b.labour_mode || "QUANTITY", quantity: b.quantity, dailyRate: b.labour_dailyRate, hourlyRate: b.labour_hourlyRate });
             } else if (b.blockType === "DETOUR" && !b.detourBlockId) {
                 detours.push({ ...base, name: b.detour_name, templateCode: b.detour_code });
             }
@@ -439,11 +449,13 @@ async function buildProjectReport(pid, startDate, endDate) {
                    et.name AS expenseType_name,
                    v.vehicleCode,
                    o.name AS operator_name,
+                   lb.labourType AS labour_name,
                    a.assignmentCode
             FROM \`expenses\` e
             LEFT JOIN \`expense_types\` et ON et.id = e.expenseTypeId
             LEFT JOIN \`vehicles\` v ON v.id = e.vehicleId
             LEFT JOIN \`operators\` o ON o.id = e.operatorId
+            LEFT JOIN \`labours\` lb ON lb.id = e.labourId
             LEFT JOIN \`assignments\` a ON a.id = e.assignmentId
             WHERE (e.projectId = ? OR e.assignmentId IN (${placeholders})) ${expDateWhere}
             ORDER BY e.date DESC
@@ -455,11 +467,13 @@ async function buildProjectReport(pid, startDate, endDate) {
                    et.name AS expenseType_name,
                    v.vehicleCode,
                    o.name AS operator_name,
+                   lb.labourType AS labour_name,
                    a.assignmentCode
             FROM \`expenses\` e
             LEFT JOIN \`expense_types\` et ON et.id = e.expenseTypeId
             LEFT JOIN \`vehicles\` v ON v.id = e.vehicleId
             LEFT JOIN \`operators\` o ON o.id = e.operatorId
+            LEFT JOIN \`labours\` lb ON lb.id = e.labourId
             LEFT JOIN \`assignments\` a ON a.id = e.assignmentId
             WHERE e.projectId = ? ${expDateWhere}
             ORDER BY e.date DESC
@@ -479,6 +493,7 @@ async function buildProjectReport(pid, startDate, endDate) {
         expenseType: { name: e.expenseType_name },
         vehicle: e.vehicleCode ? { vehicleCode: e.vehicleCode } : null,
         operator: e.operator_name ? { name: e.operator_name } : null,
+        labour: e.labour_name ? { name: e.labour_name } : null,
         assignment: e.assignmentCode ? { assignmentCode: e.assignmentCode } : null,
     }));
 

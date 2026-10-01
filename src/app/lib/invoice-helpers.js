@@ -9,49 +9,8 @@ function cleanDescription(desc) {
         .trim();
 }
 
-/**
- * Recompute an invoice line's `total` server-side from its own quantity/hours
- * fields, using the same per-blockType formula the timesheet-derived preview
- * (api/invoices/preview GET) and the "no body.items" branch of POST/PUT already
- * use. Never trust a client-posted `total` directly — `unitPrice` is the one
- * value InvoiceForm.jsx actually lets a user edit before saving, so it's the
- * only client input multiplied in; everything else (which hours/days factor
- * into the multiplication, and by how much) is re-derived here so a BUNDLE/
- * MATERIAL/LABOUR/OPERATOR line can't silently drop its days/OT/holiday factor
- * the way a blind `quantity * unitPrice` did before.
- */
-export function computeInvoiceItemTotal(item, { overtimeMultiplier = 1.5, holidayMultiplier = 2.0 } = {}) {
-    const price = Number(item.unitPrice || 0);
-    const qty = Number(item.quantity || 0);
-    const days = Number(item.days || 0) || 1;
-    const regularHours = Number(item.regularHours || 0);
-    const overtimeHours = Number(item.overtimeHours || 0);
-    const holidayHours = Number(item.holidayHours || 0);
-    const billedHoursRaw = item.billedHours != null ? Number(item.billedHours) : null;
-    const billedHours = (billedHoursRaw != null && Number.isFinite(billedHoursRaw) && billedHoursRaw >= 0)
-        ? billedHoursRaw
-        : null;
-
-    switch (item.blockType) {
-        case "BUNDLE":
-            return days * price;
-        case "MATERIAL":
-        case "LABOUR":
-            return qty * days * price;
-        case "OPERATOR":
-            return (regularHours * price)
-                + (overtimeHours * price * overtimeMultiplier)
-                + (holidayHours * price * holidayMultiplier);
-        case "VEHICLE":
-        default:
-            // VEHICLE (and legacy/blank blockType rows, which have always meant VEHICLE):
-            // under Daily billing a short worked day still bills a full day's rent, so
-            // billedHours (already day-rate-floored) is what unitPrice must multiply
-            // against — falling back to quantity only when billedHours isn't present
-            // (non-VEHICLE-shaped data, or a pre-migration row).
-            return (billedHours != null ? billedHours : qty) * price;
-    }
-}
+// Pure (client-safe) — lives in invoice-totals.js so InvoiceForm.jsx can share the exact same formula.
+export { computeInvoiceItemTotal } from "@/app/lib/invoice-totals";
 
 /**
  * Fetches every timesheet_lines row for the given timesheet id(s) and groups them into
@@ -76,7 +35,7 @@ export async function fetchAndAggregateTimesheetLines(timesheetIds, { fullDayHou
                v.vehicleCode, vt.name as vehicleTypeName, v.baseRentType, v.baseRentAmount as vehicleBaseRent,
                o.name as operatorName, o.operatorCode, o.hourlyRate as operatorHourlyRate,
                mat.name as materialName,
-               lab.labourType as labourTypeName,
+               lab.labourType as labourTypeName, lab.hourlyRate as labourHourlyRate,
                ab.bundleBilling, ab.bundlePrice, dst.name as detourTemplateName, dst.bundleCostPerDay
         FROM \`timesheet_lines\` l
         LEFT JOIN \`vehicles\` v ON l.vehicleId = v.id
@@ -114,6 +73,10 @@ export async function fetchAndAggregateTimesheetLines(timesheetIds, { fullDayHou
         } else if (bt === "MATERIAL") {
             key = `MAT-${line.materialId}`;
             description = `Material: ${line.materialName || line.resourceNameSnapshot || "N/A"}`;
+        } else if (bt === "LABOUR" && line.labourMode === "PERSON") {
+            // Person-mode labour: one line per person per rate, hours-based like OP-.
+            key = `LABP-${line.labourTypeId}-${rateKey}`;
+            description = `Labour: ${line.labourTypeName || line.resourceNameSnapshot || "N/A"}`;
         } else if (bt === "LABOUR") {
             key = `LAB-${line.labourTypeId}`;
             description = `Labour: ${line.labourTypeName || line.resourceNameSnapshot || "N/A"}`;
@@ -140,6 +103,8 @@ export async function fetchAndAggregateTimesheetLines(timesheetIds, { fullDayHou
                 rateSnapshot: line.rateSnapshot != null ? Number(line.rateSnapshot) : null,
                 vehicleBaseRent: Number(line.vehicleBaseRent || 0),
                 operatorHourlyRate: Number(line.operatorHourlyRate || 0),
+                labourHourlyRate: Number(line.labourHourlyRate || 0),
+                labourMode: bt === "LABOUR" ? (line.labourMode === "PERSON" ? "PERSON" : "QUANTITY") : null,
                 bundlePrice: line.bundlePrice != null ? Number(line.bundlePrice) : null,
                 bundleCostPerDay: Number(line.bundleCostPerDay || 0),
                 regularHours: 0, overtimeHours: 0, holidayHours: 0, billedHours: 0,
@@ -182,7 +147,7 @@ export async function fetchAndAggregateTimesheetLines(timesheetIds, { fullDayHou
         const g = groups[key];
         const bt = g.blockType;
         const daysCount = g.dates.size;
-        const fallbackRate = bt === "VEHICLE" ? g.vehicleBaseRent : (bt === "OPERATOR" ? g.operatorHourlyRate : 0);
+        const fallbackRate = bt === "VEHICLE" ? g.vehicleBaseRent : (bt === "OPERATOR" ? g.operatorHourlyRate : (bt === "LABOUR" && g.labourMode === "PERSON" ? g.labourHourlyRate : 0));
         const basePrice = g.rateSnapshot != null ? Number(g.rateSnapshot) : fallbackRate;
         const desc = cleanDescription(g.description);
 
@@ -197,13 +162,29 @@ export async function fetchAndAggregateTimesheetLines(timesheetIds, { fullDayHou
                 regularHours: 0, overtimeHours: 0, holidayHours: 0,
             });
             totalInvoiceAmount += total;
+        } else if (bt === "LABOUR" && g.labourMode === "PERSON") {
+            // Person labour = operator maths: reg/OT/holiday hours x rate (OT already folded
+            // into regular on the timesheet when the OT switch was off at generation).
+            const days = daysCount > 0 ? daysCount : 1;
+            const unitPrice = basePrice;
+            const qty = g.regularHours + g.overtimeHours + g.holidayHours;
+            const total = g.regularHours * unitPrice
+                + g.overtimeHours * unitPrice * overtimeMultiplier
+                + g.holidayHours * unitPrice * holidayMultiplier;
+            invoiceItemsData.push({
+                description: desc, blockType: bt, labourMode: "PERSON", vehicleId: g.vehicleId, detourBlockId: g.detourBlockId,
+                quantity: parseFloat(qty.toFixed(4)), days: days,
+                unitPrice: parseFloat(unitPrice.toFixed(4)), total: parseFloat(total.toFixed(4)),
+                regularHours: g.regularHours, overtimeHours: g.overtimeHours, holidayHours: g.holidayHours,
+            });
+            totalInvoiceAmount += total;
         } else if (bt === "MATERIAL" || bt === "LABOUR") {
             const days = daysCount > 0 ? daysCount : 1;
             const qty = days > 0 ? g.quantity / days : g.quantity || 1;
             const price = basePrice;
             const total = qty * days * price;
             invoiceItemsData.push({
-                description: desc, blockType: bt, vehicleId: g.vehicleId, detourBlockId: g.detourBlockId,
+                description: desc, blockType: bt, labourMode: bt === "LABOUR" ? "QUANTITY" : undefined, vehicleId: g.vehicleId, detourBlockId: g.detourBlockId,
                 quantity: parseFloat(qty.toFixed(4)), days: days,
                 unitPrice: parseFloat(price.toFixed(4)), total: parseFloat(total.toFixed(4)),
                 regularHours: 0, overtimeHours: 0, holidayHours: 0,

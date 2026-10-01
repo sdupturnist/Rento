@@ -791,7 +791,7 @@ export function TimesheetDetail({ timesheet }) {
                     <TableBody>
                         {viewedLines.map((line, idx) => {
                             const blockType = line.blockType || "VEHICLE";
-                            const isQtyBased = blockType === "MATERIAL" || blockType === "LABOUR";
+                            const isQtyBased = blockType === "MATERIAL" || (blockType === "LABOUR" && line.labourMode !== "PERSON");
                             if (line._isDetourGroup) {
                                 const daysCount = new Set(line._dates).size || 1;
                                 return (

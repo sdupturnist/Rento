@@ -595,6 +595,7 @@ tbody td{padding:10px 14px;border-bottom:1px solid #e8edf5;color:#2a2a3a;vertica
   <ul>
     <li><strong>Materials Portal:</strong> A catalog of mobile assets (safety barriers, water tanks) billed on a daily quantity basis. Tracks total inventory size vs quantity currently deployed.</li>
     <li><strong>Labour Portal:</strong> Tracks day-rate crew categories (helpers, riggers, foremen).</li>
+    <li><strong>Labour Mode (Settings &rarr; Modules &rarr; Labour):</strong> <em>Quantity mode</em> (default) tracks labour as a headcount pool billed at quantity &times; day rate, with no hours and no OT. <em>Person mode</em> makes every labourer an individual (full name, nationality, phone, status, hourly rate, documents &mdash; nationalities and document types are managed in Settings &rarr; Master Data &rarr; Labour). Person-mode labour is booked, time-logged, timesheeted and invoiced by hours exactly like an operator. An <strong>Enable Overtime</strong> switch controls OT: when on, hours beyond the daily limit use the overtime multiplier; when off, all worked hours are billed at the normal hourly rate (holiday hours still use the holiday multiplier). Records, assignments, time logs, timesheets and invoices keep the mode they were created in, so switching modes never recalculates history.</li>
   </ul>
   </p>
 

@@ -1,3 +1,4 @@
+import { resolveBlockQuantity } from "@/app/lib/labour-mode";
 import { NextResponse } from "next/server";
 import { dbTenant, withTenantTransaction } from "@/app/lib/db";
 import { z } from "zod";
@@ -122,7 +123,7 @@ export async function GET(request, { params }) {
                v.vehicleCode, v.regNo,
                o.name AS operator_name, o.operatorCode AS operator_code,
                m.name AS material_name, m.materialCode,
-               l.labourType, l.labourCode,
+               l.labourType, l.labourCode, l.labourMode,
                dt.name AS detourTemplate_name, dt.templateCode
         FROM \`assignment_blocks\` b
         LEFT JOIN \`vehicles\` v ON v.id = b.vehicleId
@@ -144,7 +145,7 @@ export async function GET(request, { params }) {
                        v.vehicleCode, v.regNo,
                        o.name AS operator_name, o.operatorCode AS operator_code,
                        m.name AS material_name,
-                       l.labourType
+                       l.labourType, l.labourMode
                 FROM \`assignment_blocks\` c
                 LEFT JOIN \`vehicles\` v ON v.id = c.vehicleId
                 LEFT JOIN \`operators\` o ON o.id = c.operatorId
@@ -158,7 +159,7 @@ export async function GET(request, { params }) {
                 vehicle: c.vehicleId ? { id: c.vehicleId, vehicleCode: c.vehicleCode, regNo: c.regNo } : null,
                 operator: isOperatorLive(c) ? { id: c.operatorId, name: c.operator_name, operatorCode: c.operator_code } : null,
                 material: c.materialId ? { id: c.materialId, name: c.material_name } : null,
-                labour: c.labourTypeId ? { id: c.labourTypeId, labourType: c.labourType } : null,
+                labour: c.labourTypeId ? { id: c.labourTypeId, labourType: c.labourType, labourMode: c.labourMode } : null,
             }));
         }
 
@@ -167,7 +168,7 @@ export async function GET(request, { params }) {
             vehicle: b.vehicleId ? { id: b.vehicleId, vehicleCode: b.vehicleCode, regNo: b.regNo } : null,
             operator: isOperatorLive(b) ? { id: b.operatorId, name: b.operator_name, operatorCode: b.operator_code } : null,
             material: b.materialId ? { id: b.materialId, name: b.material_name, materialCode: b.materialCode } : null,
-            labour: b.labourTypeId ? { id: b.labourTypeId, labourType: b.labourType, labourCode: b.labourCode } : null,
+            labour: b.labourTypeId ? { id: b.labourTypeId, labourType: b.labourType, labourCode: b.labourCode, labourMode: b.labourMode } : null,
             detourTemplate: b.detourTemplateId ? { id: b.detourTemplateId, name: b.detourTemplate_name, templateCode: b.templateCode } : null,
             detourChildren,
         };
@@ -335,6 +336,7 @@ export async function PUT(request, { params }) {
                         }
                     }
 
+                    const blockQuantity = await resolveBlockQuantity(tx, block);
                     await tx.execute(`
                         UPDATE \`assignment_blocks\` SET
                           blockType = ?, vehicleId = ?, operatorId = ?, withOperator = ?, workType = ?,
@@ -348,7 +350,7 @@ export async function PUT(request, { params }) {
                     `, [
                         block.blockType ?? "VEHICLE",
                         block.vehicleId ?? null, normalizeOperatorId(block), block.withOperator ? 1 : 0, block.workType ?? null,
-                        block.materialId ?? null, block.labourTypeId ?? null, block.quantity ?? null,
+                        block.materialId ?? null, block.labourTypeId ?? null, blockQuantity,
                         block.detourTemplateId ?? null, block.defaultHours ?? null, block.bundleBilling ? 1 : 0, block.bundlePrice ?? null,
                         block.startDate, block.endDate, block.billingCycle ?? null,
                         block.enableAutoTimeLogs ? 1 : 0, block.plannedOvertimeHours ?? 0, block.includeWeekendsForAutoLogs ? 1 : 0,
@@ -389,6 +391,7 @@ export async function PUT(request, { params }) {
                                         );
                                     }
                                 }
+                                const childQuantity = await resolveBlockQuantity(tx, child);
                                 await tx.execute(`
                                     UPDATE \`assignment_blocks\` SET
                                       blockType = ?, vehicleId = ?, operatorId = ?, withOperator = ?, workType = ?,
@@ -400,7 +403,7 @@ export async function PUT(request, { params }) {
                                 `, [
                                     child.blockType ?? "VEHICLE",
                                     child.vehicleId ?? null, normalizeOperatorId(child), child.withOperator ? 1 : 0, child.workType ?? null,
-                                    child.materialId ?? null, child.labourTypeId ?? null, child.quantity ?? null,
+                                    child.materialId ?? null, child.labourTypeId ?? null, childQuantity,
                                     block.startDate, block.endDate, child.billingCycle ?? null,
                                     child.enableAutoTimeLogs ? 1 : 0, child.plannedOvertimeHours ?? 0, child.includeWeekendsForAutoLogs ? 1 : 0,
                                     oldChild.id,
@@ -508,6 +511,7 @@ async function insertBlockInTx(tx, assignmentId, block, overrideStart, overrideE
     // (undefined on child objects, per detourChildSchema) — mirrors insertBlock() in
     // api/assignments/route.js. The generator/availability code always looks up the
     // PARENT detour block's shift pattern for children, never the child row's own.
+    const quantity = await resolveBlockQuantity(tx, block);
     const [res] = await tx.execute(`
         INSERT INTO \`assignment_blocks\`
         (assignmentId, blockType, vehicleId, operatorId, withOperator, workType, isBillable,
@@ -520,7 +524,7 @@ async function insertBlockInTx(tx, assignmentId, block, overrideStart, overrideE
         assignmentId,
         block.blockType ?? "VEHICLE",
         block.vehicleId ?? null, normalizeOperatorId(block), block.withOperator ? 1 : 0, block.workType ?? null,
-        block.materialId ?? null, block.labourTypeId ?? null, block.quantity ?? null,
+        block.materialId ?? null, block.labourTypeId ?? null, quantity,
         detourBlockId ?? null,
         startDate, endDate, block.billingCycle ?? null,
         enableAuto,

@@ -6,6 +6,8 @@ import { logActivity } from "@/app/lib/logger";
 import { buildDTLQuery, aggregateLogsIntoLines, insertTimesheetLines } from "@/app/lib/timesheet-helpers";
 import { ensureDailyTimeLogColumns } from "@/app/lib/daily-time-log-columns";
 import { ensureTimesheetLineColumns } from "@/app/lib/timesheet-line-columns";
+import { ensureTimesheetColumns } from "@/app/lib/timesheet-schema";
+import { getLabourSettings } from "@/app/lib/labour-mode";
 
 export async function POST(request, props) {
     const params = await props.params;
@@ -16,6 +18,7 @@ export async function POST(request, props) {
     try {
         await ensureDailyTimeLogColumns();
         await ensureTimesheetLineColumns();
+        await ensureTimesheetColumns();
 
         const id = parseInt(params.id);
         const [tsRows] = await dbTenant("SELECT * FROM `timesheets` WHERE id = ?", [id]);
@@ -77,7 +80,12 @@ export async function POST(request, props) {
         const [logs] = await dbTenant(logQuery, logParams);
         if (!logs || logs.length === 0) return NextResponse.json({ error: "No time logs found for the period anymore." }, { status: 404 });
 
-        const linesToCreate = aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter, overtimeMultiplier, holidayMultiplier, weekendTreatedAs });
+        // Regenerate keeps the OT switch snapshotted at the original generation; only a
+        // legacy timesheet with no snapshot falls back to the live setting (and then stores it).
+        const labourOtEnabled = timesheet.labourOtEnabled === null || timesheet.labourOtEnabled === undefined
+            ? (await getLabourSettings()).labourOtEnabled
+            : Number(timesheet.labourOtEnabled) !== 0;
+        const linesToCreate = aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter, overtimeMultiplier, holidayMultiplier, weekendTreatedAs, labourOtEnabled });
 
         // Fetch project LPO to carry forward to timesheet during regeneration
         let projectLpo = { lpoNumber: null, lpoAttachmentPath: null, lpoAttachmentName: null };
@@ -103,6 +111,7 @@ export async function POST(request, props) {
                 Number(session.userId), id
             ]);
 
+            await tx.execute("UPDATE `timesheets` SET labourOtEnabled = ? WHERE id = ?", [labourOtEnabled ? 1 : 0, id]);
             await insertTimesheetLines(tx, id, linesToCreate);
         });
 

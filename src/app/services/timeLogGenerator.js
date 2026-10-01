@@ -4,7 +4,8 @@ import { toLocalDateStr } from "@/app/lib/date-utils";
 import { ensureDailyTimeLogColumns } from "@/app/lib/daily-time-log-columns";
 import { computeShiftStartAt, computeShiftEndAt } from "@/app/lib/shift-utils";
 import { checkTimeLogShiftConflict } from "@/app/lib/availability";
-import { splitOperatorHours } from "@/app/lib/hour-split";
+import { splitOperatorHours, splitLabourHours } from "@/app/lib/hour-split";
+import { getLabourSettings } from "@/app/lib/labour-mode";
 
 export async function generateDailyTimeLogs(params = new Date()) {
     await ensureDailyTimeLogColumns();
@@ -22,6 +23,8 @@ export async function generateDailyTimeLogs(params = new Date()) {
     const companySettings = companyRows?.[0] || {};
     const [assignSettingsRows] = await dbTenant("SELECT * FROM `assignment_settings` LIMIT 1");
     const assignmentSettings = assignSettingsRows?.[0] || {};
+
+    const { labourOtEnabled } = await getLabourSettings();
 
     const globalFullDayHours = Number(companySettings.fullDayHours || 8);
     const overtimeStartsAfter = Number(companySettings.overtimeStartsAfter ?? globalFullDayHours);
@@ -129,6 +132,7 @@ export async function generateDailyTimeLogs(params = new Date()) {
                 let workedHours = 0, regularHours = 0, overtimeHours = 0, holidayHours = 0, isHolidayFlag = 0;
                 let operatorRegularHours = null, operatorOvertimeHours = null, operatorHolidayHours = null, operatorIsHolidayFlag = null;
                 let resourceNameSnapshot = null, rateSnapshot = null, operatorRateSnapshot = null;
+                let labourMode = null;
 
                 if (blockType === "VEHICLE") {
                     vehicleId = block.vehicleId || null;
@@ -206,15 +210,35 @@ export async function generateDailyTimeLogs(params = new Date()) {
                     }
                 } else if (blockType === "LABOUR") {
                     labourTypeId = block.labourTypeId || null;
-                    quantity = block.quantity ?? null;
                     workType = "Labour";
+                    let lRow = null;
                     if (block.labourTypeId) {
                         const [lRows] = await tx.execute(
-                            `SELECT labourType, costPerDay FROM \`labours\` WHERE id = ? LIMIT 1`,
+                            `SELECT labourType, costPerDay, hourlyRate, labourMode FROM \`labours\` WHERE id = ? LIMIT 1`,
                             [block.labourTypeId]
                         );
-                        resourceNameSnapshot = lRows?.[0]?.labourType ?? null;
-                        rateSnapshot = lRows?.[0]?.costPerDay ?? null;
+                        lRow = lRows?.[0] ?? null;
+                    }
+                    labourMode = lRow?.labourMode === "PERSON" ? "PERSON" : "QUANTITY";
+                    resourceNameSnapshot = lRow?.labourType ?? null;
+                    if (labourMode === "PERSON") {
+                        // Person labour behaves like an operator: one named person, hours, optional OT.
+                        quantity = 1;
+                        if (isTimedShift) {
+                            workType = "Shift";
+                            workedHours = Number(shiftDurationHours || 0);
+                        } else {
+                            workedHours = fullDayLimit + Number(plannedOvertimeHours || 0);
+                        }
+                        const split = splitLabourHours(workedHours, { isWeekend: isWknd, weekendTreatedAs, otLimit }, labourOtEnabled);
+                        regularHours = split.regularHours;
+                        overtimeHours = split.overtimeHours;
+                        holidayHours = split.holidayHours;
+                        isHolidayFlag = split.isHolidayFlag;
+                        rateSnapshot = lRow?.hourlyRate ?? null;
+                    } else {
+                        quantity = block.quantity ?? null;
+                        rateSnapshot = lRow?.costPerDay ?? null;
                     }
                 }
 
@@ -225,10 +249,11 @@ export async function generateDailyTimeLogs(params = new Date()) {
                 // creating a double-booked row, skip it and flag it for review — the
                 // conflict-check on create/edit is the primary defense; this only catches
                 // whatever slips past it.
-                if (isTimedShift && (blockType === "VEHICLE" || blockType === "OPERATOR")) {
+                if (isTimedShift && (blockType === "VEHICLE" || blockType === "OPERATOR" || (blockType === "LABOUR" && labourMode === "PERSON"))) {
                     const shiftEndAt = computeShiftEndAt(shiftStartAt, workedHours);
                     const conflict = await checkTimeLogShiftConflict({
                         vehicleId, operatorId,
+                        labourId: labourMode === "PERSON" ? labourTypeId : null,
                         dateStr: targetDateStr,
                         intervalStart: shiftStartAt,
                         intervalEnd: shiftEndAt,
@@ -253,9 +278,9 @@ export async function generateDailyTimeLogs(params = new Date()) {
                         operatorRegularHours, operatorOvertimeHours, operatorHolidayHours, operatorIsHoliday,
                         isWeekend, isHoliday, autoGenerated,
                         resourceNameSnapshot, rateSnapshot, operatorRateSnapshot, detourBlockId,
-                        isTimedShift, shiftStartAt,
+                        isTimedShift, shiftStartAt, labourMode,
                         remarks, createdAt, updatedAt
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
                 `, [
                     targetDateStr, assignment.id, block.id,
                     assignment.customerId || null, assignment.projectId || null,
@@ -266,7 +291,7 @@ export async function generateDailyTimeLogs(params = new Date()) {
                     operatorRegularHours, operatorOvertimeHours, operatorHolidayHours, operatorIsHolidayFlag,
                     isWknd ? 1 : 0, isHolidayFlag,
                     resourceNameSnapshot, rateSnapshot, operatorRateSnapshot, block.detourBlockId ?? null,
-                    isTimedShift ? 1 : 0, shiftStartAt,
+                    isTimedShift ? 1 : 0, shiftStartAt, labourMode,
                     "Auto-generated based on assignment plan",
                 ]);
 

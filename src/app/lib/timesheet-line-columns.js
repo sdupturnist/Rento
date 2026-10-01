@@ -21,7 +21,7 @@ export async function ensureTimesheetLineColumns() {
          FROM INFORMATION_SCHEMA.COLUMNS
          WHERE TABLE_SCHEMA = DATABASE()
            AND TABLE_NAME = 'timesheet_lines'
-           AND COLUMN_NAME IN ('assignmentBlockId', 'billedHours')`
+           AND COLUMN_NAME IN ('assignmentBlockId', 'billedHours', 'labourMode')`
     );
     const existingColumns = new Set((rows || []).map((row) => row.COLUMN_NAME));
 
@@ -30,5 +30,9 @@ export async function ensureTimesheetLineColumns() {
     }
     if (!existingColumns.has("billedHours")) {
         await pool.query("ALTER TABLE `timesheet_lines` ADD COLUMN `billedHours` DOUBLE NULL DEFAULT NULL");
+    }
+    // Snapshot of the labour row's mode (QUANTITY/PERSON); NULL for non-labour lines.
+    if (!existingColumns.has("labourMode")) {
+        await pool.query("ALTER TABLE `timesheet_lines` ADD COLUMN `labourMode` VARCHAR(10) NULL");
     }
 }

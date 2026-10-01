@@ -29,12 +29,14 @@ export async function GET(request) {
                    et.name as expenseType_name, 
                    v.vehicleCode as vehicle_vehicleCode,
                    o.name as operator_name, o.operatorCode as operator_operatorCode,
+                   lb.labourType as labour_name, lb.labourCode as labour_labourCode,
                    p.name as project_name, p.projectCode as project_projectCode,
                    a.assignmentCode as assignment_assignmentCode
             FROM \`expenses\` e
             LEFT JOIN \`expense_types\` et ON et.id = e.expenseTypeId
             LEFT JOIN \`vehicles\` v ON v.id = e.vehicleId
             LEFT JOIN \`operators\` o ON o.id = e.operatorId
+            LEFT JOIN \`labours\` lb ON lb.id = e.labourId
             LEFT JOIN \`projects\` p ON p.id = e.projectId
             LEFT JOIN \`assignments\` a ON a.id = e.assignmentId
         `;
@@ -67,6 +69,7 @@ export async function GET(request) {
             expenseType: { name: e.expenseType_name },
             vehicle: e.vehicleId ? { vehicleCode: e.vehicle_vehicleCode } : null,
             operator: e.operatorId ? { name: e.operator_name, operatorCode: e.operator_operatorCode } : null,
+            labour: e.labourId ? { name: e.labour_name, labourCode: e.labour_labourCode } : null,
             project: e.projectId ? { name: e.project_name, projectCode: e.project_projectCode } : null,
             assignment: e.assignmentId ? { assignmentCode: e.assignment_assignmentCode } : null
         }));
@@ -94,7 +97,7 @@ export async function POST(request) {
         const body = await request.json();
         const {
             expenseTypeId, date, amount, status,
-            vehicleId, operatorId, projectId, assignmentId,
+            vehicleId, operatorId, labourId, projectId, assignmentId,
             description, attachmentUrl
         } = body;
 
@@ -109,12 +112,16 @@ export async function POST(request) {
         let createdExpense;
         await withTenantTransaction(async (tx) => {
             const expenseCode = await generateExpenseCode(tx);
+            // labourId is only written when supplied, so databases that haven't run the
+            // person-mode migration yet keep working for ordinary expenses.
+            const labourCol = labourId ? ", labourId" : "";
+            const labourPh = labourId ? ", ?" : "";
             const [res] = await tx.execute(`
                 INSERT INTO \`expenses\` (
                     expenseCode, expenseTypeId, date, amount, status, 
                     vehicleId, operatorId, projectId, assignmentId, 
-                    description, attachmentUrl, createdAt, updatedAt
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+                    description, attachmentUrl${labourCol}, createdAt, updatedAt
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${labourPh}, NOW(), NOW())
             `, [
                 expenseCode, parseInt(expenseTypeId), new Date(date), parsedAmount, status || "DRAFT",
                 vehicleId ? parseInt(vehicleId) : null,
@@ -122,7 +129,8 @@ export async function POST(request) {
                 projectId ? parseInt(projectId) : null,
                 assignmentId ? parseInt(assignmentId) : null,
                 description || null,
-                attachmentUrl || null
+                attachmentUrl || null,
+                ...(labourId ? [parseInt(labourId)] : [])
             ]);
             
             const [rows] = await tx.execute(`

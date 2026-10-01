@@ -25,6 +25,7 @@ const schema = z.object({
     name: z.string().min(1, "Name is required"),
     vehicleCount: z.coerce.number().int().min(0),
     operatorCount: z.coerce.number().int().min(0),
+    labourCount: z.coerce.number().int().min(0).optional(),
     bundleCostEnabled: z.boolean(),
     bundleCostPerDay: z.coerce.number().min(0),
     status: z.enum(["ACTIVE", "INACTIVE"]),
@@ -41,6 +42,7 @@ export function DetourTemplateForm({ open, onOpenChange, template, currencySymbo
             name: "",
             vehicleCount: 0,
             operatorCount: 0,
+            labourCount: 0,
             bundleCostEnabled: false,
             bundleCostPerDay: 0,
             status: "ACTIVE",
@@ -48,6 +50,30 @@ export function DetourTemplateForm({ open, onOpenChange, template, currencySymbo
             requirements: [],
         },
     });
+
+    const { data: labourSettings } = useQuery({
+        queryKey: ["labour-settings-lite"],
+        queryFn: async () => {
+            const res = await fetch("/api/labours/settings");
+            return res.ok ? res.json() : { labourMode: "QUANTITY" };
+        },
+        staleTime: 60 * 1000,
+    });
+    const isPerson = labourSettings?.labourMode === "PERSON";
+
+    // Person mode defines labour as a slot count; stored LABOUR requirement rows are kept as-is.
+    const buildPayload = (values) => {
+        if (!isPerson) {
+            const { labourCount, ...rest } = values;
+            return rest;
+        }
+        return {
+            ...values,
+            labourCount: values.labourCount ?? 0,
+            requirements: values.requirements.filter((r) => r.resourceType !== "LABOUR"),
+            keepLabourRequirements: true,
+        };
+    };
 
     const { fields, append, remove } = useFieldArray({ control: form.control, name: "requirements" });
     const bundleCostEnabled = form.watch("bundleCostEnabled");
@@ -80,6 +106,7 @@ export function DetourTemplateForm({ open, onOpenChange, template, currencySymbo
                 name: template.name,
                 vehicleCount: template.vehicleCount,
                 operatorCount: template.operatorCount,
+                labourCount: template.labourCount ?? 0,
                 bundleCostEnabled: !!template.bundleCostEnabled,
                 bundleCostPerDay: Number(template.bundleCostPerDay),
                 status: template.status,
@@ -93,6 +120,7 @@ export function DetourTemplateForm({ open, onOpenChange, template, currencySymbo
                 name: "",
                 vehicleCount: 0,
                 operatorCount: 0,
+                labourCount: 0,
                 bundleCostEnabled: false,
                 bundleCostPerDay: 0,
                 status: "ACTIVE",
@@ -109,7 +137,7 @@ export function DetourTemplateForm({ open, onOpenChange, template, currencySymbo
             const res = await fetch(url, {
                 method,
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(values),
+                body: JSON.stringify(buildPayload(values)),
             });
             const data = await res.json();
             if (!res.ok) throw new Error(data.message || "Error saving template");
@@ -142,7 +170,7 @@ export function DetourTemplateForm({ open, onOpenChange, template, currencySymbo
                             </FormItem>
                         )} />
 
-                        <div className="grid grid-cols-2 gap-4">
+                        <div className={`grid gap-4 ${isPerson ? "grid-cols-3" : "grid-cols-2"}`}>
                             <FormField control={form.control} name="vehicleCount" render={({ field }) => (
                                 <FormItem>
                                     <FormLabel>Vehicle Count</FormLabel>
@@ -157,6 +185,15 @@ export function DetourTemplateForm({ open, onOpenChange, template, currencySymbo
                                     <FormMessage />
                                 </FormItem>
                             )} />
+                            {isPerson && (
+                                <FormField control={form.control} name="labourCount" render={({ field }) => (
+                                    <FormItem>
+                                        <FormLabel>Labour Count</FormLabel>
+                                        <FormControl><Input type="number" min="0" step="1" {...field} value={field.value ?? 0} /></FormControl>
+                                        <FormMessage />
+                                    </FormItem>
+                                )} />
+                            )}
                         </div>
 
                         <div className="space-y-3 rounded-xl border border-border p-4">
@@ -218,6 +255,7 @@ export function DetourTemplateForm({ open, onOpenChange, template, currencySymbo
 
                             {fields.map((field, index) => {
                                 const resourceType = form.watch(`requirements.${index}.resourceType`);
+                                if (isPerson && resourceType === "LABOUR") return null;
                                 const options = getResourceOptions(resourceType);
                                 return (
                                     <div key={field.id} className="grid grid-cols-1 sm:grid-cols-[1fr_2fr_80px_36px] gap-3 sm:gap-2 items-end border sm:border-0 border-border p-3 sm:p-0 rounded-lg bg-muted/30 sm:bg-transparent">

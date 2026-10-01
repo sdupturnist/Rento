@@ -119,7 +119,7 @@ export function TimesheetQuickViewDialog({ timesheetId, open, onOpenChange }) {
                                             <TableBody>
                                                 {timesheet.lines.map((line) => {
                                                     const bt = line.blockType || "VEHICLE";
-                                                    const isQtyBased = bt === "MATERIAL" || bt === "LABOUR";
+                                                    const isQtyBased = bt === "MATERIAL" || (bt === "LABOUR" && line.labourMode !== "PERSON");
                                                     const hasBilledDivergence = bt === "VEHICLE" && line.billedHours != null
                                                         && Math.abs(Number(line.billedHours) - Number(line.totalHours || 0)) > 0.001;
                                                     return (

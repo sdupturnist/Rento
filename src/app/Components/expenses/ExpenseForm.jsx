@@ -27,6 +27,7 @@ const expenseSchema = z.object({
     // Associations
     vehicleId: z.string().optional(),
     operatorId: z.string().optional(),
+    labourId: z.string().optional(),
     projectId: z.string().optional(),
     assignmentId: z.string().optional(),
 
@@ -53,6 +54,7 @@ export function ExpenseForm({ initialData, isEdit = false }) {
             status: initialData?.status || "DRAFT",
             vehicleId: initialData?.vehicleId?.toString() || "",
             operatorId: initialData?.operatorId?.toString() || "",
+            labourId: initialData?.labourId?.toString() || "",
             projectId: initialData?.projectId?.toString() || "",
             assignmentId: initialData?.assignmentId?.toString() || "",
             description: initialData?.description || "",
@@ -81,6 +83,24 @@ export function ExpenseForm({ initialData, isEdit = false }) {
         staleTime: 30 * 1000,
     });
     const operators = operatorsData?.operators || operatorsData?.items || (Array.isArray(operatorsData) ? operatorsData : []);
+
+    // Person-mode labour behaves like an operator, so an expense can be tagged to a labourer.
+    // Show the selector in person mode, or when editing an expense that already has one.
+    const { data: labourSettings } = useQuery({
+        queryKey: ["labour-settings-public"],
+        queryFn: () => fetch('/api/labours/settings').then(res => (res.ok ? res.json() : null)),
+        // Always re-check on open so switching labour mode shows/hides the selector immediately.
+        staleTime: 0,
+        refetchOnMount: "always",
+    });
+    const showLabour = labourSettings?.labourMode === "PERSON" || !!initialData?.labourId;
+    const { data: labourData } = useQuery({
+        queryKey: ["labours", "person-list"],
+        queryFn: () => fetch('/api/labours?mode=PERSON').then(res => res.json()),
+        enabled: showLabour,
+        staleTime: 0,
+    });
+    const labourers = labourData?.labours || labourData?.items || (Array.isArray(labourData) ? labourData : []);
 
     const { data: projectsData } = useQuery({
         queryKey: ["projects"],
@@ -111,6 +131,7 @@ export function ExpenseForm({ initialData, isEdit = false }) {
                 status: data.status,
                 vehicleId: data.vehicleId && data.vehicleId !== "NONE" ? parseInt(data.vehicleId) : null,
                 operatorId: data.operatorId && data.operatorId !== "NONE" ? parseInt(data.operatorId) : null,
+                labourId: data.labourId && data.labourId !== "NONE" ? parseInt(data.labourId) : null,
                 projectId: data.projectId && data.projectId !== "NONE" ? parseInt(data.projectId) : null,
                 assignmentId: data.assignmentId && data.assignmentId !== "NONE" ? parseInt(data.assignmentId) : null,
                 description: data.description,
@@ -285,6 +306,28 @@ export function ExpenseForm({ initialData, isEdit = false }) {
                                     <FormMessage />
                                 </FormItem>
                             )} />
+
+                            {showLabour && (
+                                <FormField control={form.control} name="labourId" render={({ field }) => (
+                                    <FormItem>
+                                        <FormLabel>Labourer (Optional)</FormLabel>
+                                        <Select onValueChange={field.onChange} value={field.value || undefined}>
+                                            <FormControl>
+                                                <SelectTrigger>
+                                                    <SelectValue placeholder="Select labourer" />
+                                                </SelectTrigger>
+                                            </FormControl>
+                                            <SelectContent>
+                                                <SelectItem value="NONE">None</SelectItem>
+                                                {labourers.map((l) => (
+                                                    <SelectItem key={l.id} value={l.id.toString()}>{l.labourCode ? `${l.labourCode} - ${l.labourType}` : l.labourType}</SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                        <FormMessage />
+                                    </FormItem>
+                                )} />
+                            )}
 
                             <FormField control={form.control} name="projectId" render={({ field }) => (
                                 <FormItem>

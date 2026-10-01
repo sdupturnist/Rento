@@ -78,7 +78,8 @@ export default function DailyTimeLogsReportPage() {
     // operator*Hours columns instead. An OPERATOR block already carries its own real split.
     const getOperatorSplit = (log) => {
         const bt = log.blockType || "VEHICLE";
-        if (bt === "OPERATOR") {
+        if (bt === "OPERATOR" || (bt === "LABOUR" && log.labourMode === "PERSON")) {
+            // Person-mode labour carries its own real regular/OT/holiday split, like an OPERATOR block.
             return { overtimeHours: Number(log.overtimeHours || 0), holidayHours: Number(log.holidayHours || 0) };
         }
         if (bt === "VEHICLE" && log.operatorId) {
@@ -246,7 +247,7 @@ export default function DailyTimeLogsReportPage() {
                                         </TableCell>
                                     </TableRow>) : (logs.map((log) => {
                                         const bt = log.blockType || "VEHICLE";
-                                        const isQtyBased = bt === "MATERIAL" || bt === "LABOUR";
+                                        const isQtyBased = bt === "MATERIAL" || (bt === "LABOUR" && log.labourMode !== "PERSON");
                                         const opSplit = getOperatorSplit(log);
                                         return (<TableRow key={log.id} className="hover:bg-muted/40 border-border">
                                             <TableCell className="w-[120px]">

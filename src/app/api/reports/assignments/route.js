@@ -62,13 +62,18 @@ export async function GET(request) {
         if (assignmentIds.length > 0) {
             const placeholders = assignmentIds.map(() => "?").join(",");
             const [blockRows] = await dbTenant(
-                `SELECT assignmentId, vehicleId, operatorId, blockType, withOperator FROM \`assignment_blocks\` WHERE assignmentId IN (${placeholders})`,
+                `SELECT b.assignmentId, b.vehicleId, b.operatorId, b.blockType, b.withOperator, b.labourTypeId, l.labourMode
+                 FROM \`assignment_blocks\` b
+                 LEFT JOIN \`labours\` l ON l.id = b.labourTypeId
+                 WHERE b.assignmentId IN (${placeholders})`,
                 assignmentIds
             );
             for (const b of blockRows) {
-                if (!blockStats[b.assignmentId]) blockStats[b.assignmentId] = { vehicles: new Set(), operators: new Set() };
+                if (!blockStats[b.assignmentId]) blockStats[b.assignmentId] = { vehicles: new Set(), operators: new Set(), labourers: new Set() };
                 if (b.vehicleId) blockStats[b.assignmentId].vehicles.add(b.vehicleId);
                 if (isOperatorLive(b)) blockStats[b.assignmentId].operators.add(b.operatorId);
+                // Person-mode labourers are counted per person, like operators (decided by the labour row's own mode).
+                if (b.blockType === "LABOUR" && b.labourTypeId && b.labourMode === "PERSON") blockStats[b.assignmentId].labourers.add(b.labourTypeId);
             }
         }
 
@@ -78,6 +83,7 @@ export async function GET(request) {
             project: a.projectId ? { name: a.project_name } : null,
             totalVehicles: blockStats[a.id]?.vehicles.size ?? 0,
             totalOperators: blockStats[a.id]?.operators.size ?? 0,
+            totalLabourers: blockStats[a.id]?.labourers.size ?? 0,
         }));
 
         return NextResponse.json({

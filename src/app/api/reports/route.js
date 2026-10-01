@@ -24,7 +24,7 @@ export async function GET(request) {
     if (type === "timesheet") {
         const [rows] = await dbTenant(`
             SELECT b.startDate as \`from\`, b.endDate as \`to\`,
-                   COALESCE(v.regNo, o.name, 'N/A') as resource,
+                   COALESCE(v.regNo, o.name, lp.labourType, 'N/A') as resource,
                    c.companyName as customer,
                    p.name as project
             FROM \`assignment_blocks\` b
@@ -33,6 +33,7 @@ export async function GET(request) {
             LEFT JOIN \`projects\` p ON p.id = a.projectId
             LEFT JOIN \`vehicles\` v ON v.id = b.vehicleId
             LEFT JOIN \`operators\` o ON o.id = b.operatorId
+            LEFT JOIN \`labours\` lp ON lp.id = b.labourTypeId AND lp.labourMode = 'PERSON'
             ORDER BY b.startDate DESC
             LIMIT 50
         `);

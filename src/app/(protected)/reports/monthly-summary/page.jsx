@@ -54,6 +54,8 @@ export default function MonthlySummaryReportPage() {
     });
 
     const rows = reportData?.rows || [];
+    // Labourers column only appears once person-mode labour has logged hours in the year.
+    const showLabourers = rows.some((r) => Number(r.labourPersonCount) > 0);
 
     const totals = rows.reduce((acc, r) => ({
         regularHours: acc.regularHours + r.regularHours,
@@ -79,6 +81,7 @@ export default function MonthlySummaryReportPage() {
         _operators: String(r.operatorCount || 0),
         _matQty: String(r.materialQty || 0),
         _labQty: String(r.labourQty || 0),
+        _labourers: String(r.labourPersonCount || 0),
         _assignments: String(r.assignmentCount || 0),
         _customers: String(r.customerCount || 0),
     }));
@@ -93,6 +96,7 @@ export default function MonthlySummaryReportPage() {
         { key: "_operators", header: "Operators" },
         { key: "_matQty", header: "Material Qty" },
         { key: "_labQty", header: "Labour Qty" },
+        ...(showLabourers ? [{ key: "_labourers", header: "Labourers" }] : []),
         { key: "_assignments", header: "Assignments" },
         { key: "_customers", header: "Customers" },
     ];
@@ -181,14 +185,15 @@ export default function MonthlySummaryReportPage() {
                                     <TableHead className="h-10 text-center">Operators</TableHead>
                                     <TableHead className="h-10 text-center">Mat Qty</TableHead>
                                     <TableHead className="h-10 text-center">Lab Qty</TableHead>
+                                    {showLabourers && <TableHead className="h-10 text-center">Labourers</TableHead>}
                                     <TableHead className="h-10 text-center">Assignments</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
                                 {loading ? (
-                                    <TableRow><TableCell colSpan={10} className="h-24 text-center">Loading...</TableCell></TableRow>
+                                    <TableRow><TableCell colSpan={showLabourers ? 11 : 10} className="h-24 text-center">Loading...</TableCell></TableRow>
                                 ) : rows.length === 0 ? (
-                                    <TableRow><TableCell colSpan={10} className="h-24 text-center">No data found for {year}.</TableCell></TableRow>
+                                    <TableRow><TableCell colSpan={showLabourers ? 11 : 10} className="h-24 text-center">No data found for {year}.</TableCell></TableRow>
                                 ) : (
                                     <>
                                         {rows.map((row, idx) => (
@@ -202,6 +207,7 @@ export default function MonthlySummaryReportPage() {
                                                 <TableCell className="text-center">{row.operatorCount}</TableCell>
                                                 <TableCell className="text-center">{row.materialQty}</TableCell>
                                                 <TableCell className="text-center">{row.labourQty}</TableCell>
+                                                {showLabourers && <TableCell className="text-center">{row.labourPersonCount}</TableCell>}
                                                 <TableCell className="text-center">{row.assignmentCount}</TableCell>
                                             </TableRow>
                                         ))}
@@ -211,7 +217,7 @@ export default function MonthlySummaryReportPage() {
                                             <TableCell className="text-right text-muted-foreground">{totals.regularHours.toFixed(2)}</TableCell>
                                             <TableCell className="text-right text-amber-600">{totals.overtimeHours.toFixed(2)}</TableCell>
                                             <TableCell className="text-right text-blue-600">{totals.holidayHours.toFixed(2)}</TableCell>
-                                            <TableCell colSpan={5} />
+                                            <TableCell colSpan={showLabourers ? 6 : 5} />
                                         </TableRow>
                                     </>
                                 )}

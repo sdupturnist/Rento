@@ -223,6 +223,7 @@ export async function POST(request) {
                 invoiceItemsData.push({
                     description: item.description,
                     blockType: item.blockType || null,
+                    labourMode: item.blockType === "LABOUR" ? (item.labourMode === "PERSON" ? "PERSON" : "QUANTITY") : null,
                     vehicleId: item.vehicleId || null,
                     detourBlockId: item.detourBlockId || null,
                     quantity: qty,
@@ -319,9 +320,9 @@ export async function POST(request) {
             for (const item of invoiceItemsData) {
                 await tx.execute(`
                     INSERT INTO \`invoice_items\`
-                    (invoiceId, description, quantity, unitPrice, total, regularHours, overtimeHours, holidayHours, billedHours, days, blockType, vehicleId, detourBlockId)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                `, [newInvoiceId, item.description, item.quantity, item.unitPrice, item.total, item.regularHours, item.overtimeHours, item.holidayHours, item.billedHours ?? null, item.days || 0, item.blockType || null, item.vehicleId || null, item.detourBlockId || null]);
+                    (invoiceId, description, quantity, unitPrice, total, regularHours, overtimeHours, holidayHours, billedHours, days, blockType, vehicleId, detourBlockId, labourMode)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                `, [newInvoiceId, item.description, item.quantity, item.unitPrice, item.total, item.regularHours, item.overtimeHours, item.holidayHours, item.billedHours ?? null, item.days || 0, item.blockType || null, item.vehicleId || null, item.detourBlockId || null, item.blockType === "LABOUR" ? (item.labourMode === "PERSON" ? "PERSON" : "QUANTITY") : null]);
             }
 
             if (invSettings[0]?.lockTimesheetOnCreate !== false) {

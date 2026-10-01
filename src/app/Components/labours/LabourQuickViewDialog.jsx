@@ -27,7 +27,7 @@ export function LabourQuickViewDialog({ labourId, open, onOpenChange }) {
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-md max-h-[90vh] flex flex-col">
                 <DialogHeader>
-                    <DialogTitle>{labour?.labourType || "Labour Type"}</DialogTitle>
+                    <DialogTitle>{labour?.labourType || "Labour"}</DialogTitle>
                 </DialogHeader>
 
                 <div className="flex-1 overflow-y-auto pr-1 space-y-4">
@@ -46,16 +46,35 @@ export function LabourQuickViewDialog({ labourId, open, onOpenChange }) {
                                 {labour.status && <StatusBadge status={labour.status} />}
                             </div>
 
-                            <div className="grid grid-cols-2 gap-3 text-sm">
-                                <div>
-                                    <div className="text-xs text-muted-foreground">Total Quantity</div>
-                                    <div className="font-medium">{labour.totalQuantity}</div>
+                            {labour.labourMode === "PERSON" ? (
+                                <div className="grid grid-cols-2 gap-3 text-sm">
+                                    <div>
+                                        <div className="text-xs text-muted-foreground">Nationality</div>
+                                        <div className="font-medium">{labour.nationality?.name || "-"}</div>
+                                    </div>
+                                    <div>
+                                        <div className="text-xs text-muted-foreground">Phone</div>
+                                        <div className="font-medium">
+                                            {labour.phoneNumber ? `${labour.phoneCountryCode || ""} ${labour.phoneNumber}`.trim() : "-"}
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <div className="text-xs text-muted-foreground">Hourly Rate</div>
+                                        <div className="font-medium">{Number(labour.hourlyRate || 0).toFixed(2)}</div>
+                                    </div>
                                 </div>
-                                <div>
-                                    <div className="text-xs text-muted-foreground">Cost / Day</div>
-                                    <div className="font-medium">{labour.costPerDay}</div>
+                            ) : (
+                                <div className="grid grid-cols-2 gap-3 text-sm">
+                                    <div>
+                                        <div className="text-xs text-muted-foreground">Total Quantity</div>
+                                        <div className="font-medium">{labour.totalQuantity}</div>
+                                    </div>
+                                    <div>
+                                        <div className="text-xs text-muted-foreground">Cost / Day</div>
+                                        <div className="font-medium">{labour.costPerDay}</div>
+                                    </div>
                                 </div>
-                            </div>
+                            )}
 
                             {labour.remarks && (
                                 <div>

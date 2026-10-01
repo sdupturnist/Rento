@@ -10,6 +10,7 @@ import { ensureTimesheetSettingsColumns } from "@/app/lib/timesheet-settings-sch
 import { ensureTimesheetColumns } from "@/app/lib/timesheet-schema";
 import { ensureDailyTimeLogColumns } from "@/app/lib/daily-time-log-columns";
 import { ensureTimesheetLineColumns } from "@/app/lib/timesheet-line-columns";
+import { getLabourSettings } from "@/app/lib/labour-mode";
 import { AppError } from "@/app/lib/errors";
 
 export async function POST(request) {
@@ -121,7 +122,9 @@ export async function POST(request) {
         if (!logs || logs.length === 0) return NextResponse.json({ error: "No time logs found for selected assignments in this period" }, { status: 404 });
 
         // 4. Aggregation — one line per resource per day (Detailed mode)
-        const linesToCreate = aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter, overtimeMultiplier, holidayMultiplier, weekendTreatedAs });
+        // The labour OT switch is snapshotted onto the timesheet header below.
+        const { labourOtEnabled } = await getLabourSettings();
+        const linesToCreate = aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter, overtimeMultiplier, holidayMultiplier, weekendTreatedAs, labourOtEnabled });
 
         // Fetch project LPO to carry forward to timesheet
         let projectLpo = { lpoNumber: null, lpoAttachmentPath: null, lpoAttachmentName: null };
@@ -182,6 +185,7 @@ export async function POST(request) {
             ]);
 
             const tsId = tsRes.insertId;
+            await tx.execute("UPDATE `timesheets` SET labourOtEnabled = ? WHERE id = ?", [labourOtEnabled ? 1 : 0, tsId]);
 
             // Insert assignment mappings
             for (const assignId of selectedIds) {

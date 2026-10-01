@@ -93,6 +93,8 @@ export default function TimesheetsReportPage() {
         setYear("all");
         setPage(1);
     };
+    // Labourer column only appears once a timesheet actually bills person-mode labour.
+    const showLabourers = timesheets.some((ts) => Number(ts.totalLabourers) > 0);
     const handleExportPDF = async () => {
         try {
             const { headers, rows } = formatDataForExport(timesheets, [
@@ -101,6 +103,7 @@ export default function TimesheetsReportPage() {
                 { key: "project", header: "Project", format: (v) => v?.name || "-" },
                 { key: "totalVehicles", header: "Vehicles" },
                 { key: "totalOperators", header: "Operators" },
+                ...(showLabourers ? [{ key: "totalLabourers", header: "Labourers" }] : []),
                 { key: "totalWorkedHours", header: "Total Hours", format: (v) => v.toFixed(2) },
                 { key: "reportStatus", header: "Status", format: (v) => REPORT_STATUS_LABEL[v] },
                 { key: "createdAt", header: "Created", format: (v) => format(new Date(v), "dd MMM yyyy") },
@@ -121,6 +124,7 @@ export default function TimesheetsReportPage() {
                 { key: "project", header: "Project", format: (v) => v?.name || "-" },
                 { key: "totalVehicles", header: "Vehicles" },
                 { key: "totalOperators", header: "Operators" },
+                ...(showLabourers ? [{ key: "totalLabourers", header: "Labourers" }] : []),
                 { key: "totalWorkedHours", header: "Total Hours", format: (v) => v.toFixed(2) },
                 { key: "reportStatus", header: "Status", format: (v) => REPORT_STATUS_LABEL[v] },
                 { key: "createdAt", header: "Created", format: (v) => format(new Date(v), "dd MMM yyyy") },
@@ -214,6 +218,7 @@ export default function TimesheetsReportPage() {
                                     <TableHead className="h-10">Project</TableHead>
                                     <TableHead className="h-10 text-center">Vehicles</TableHead>
                                     <TableHead className="h-10 text-center">Operators</TableHead>
+                                    {showLabourers && <TableHead className="h-10 text-center">Labourers</TableHead>}
                                     <TableHead className="h-10 text-center">Total Hours</TableHead>
                                     <TableHead className="h-10 text-center">Status</TableHead>
                                     <TableHead className="h-10">Created</TableHead>
@@ -221,15 +226,16 @@ export default function TimesheetsReportPage() {
                             </TableHeader>
                             <TableBody>
                                 {loading ? (<TableRow>
-                                        <TableCell colSpan={8} className="h-24 text-center">Loading...</TableCell>
+                                        <TableCell colSpan={showLabourers ? 9 : 8} className="h-24 text-center">Loading...</TableCell>
                                     </TableRow>) : timesheets.length === 0 ? (<TableRow>
-                                        <TableCell colSpan={8} className="h-24 text-center">No timesheets found.</TableCell>
+                                        <TableCell colSpan={showLabourers ? 9 : 8} className="h-24 text-center">No timesheets found.</TableCell>
                                     </TableRow>) : (timesheets.map((ts) => (<TableRow key={ts.id} className="hover:bg-muted/40 border-border">
                                             <TableCell>#{ts.id}</TableCell>
                                             <TableCell className="max-w-[200px] truncate">{ts.customer?.companyName || "—"}</TableCell>
                                             <TableCell className="max-w-[200px] truncate">{ts.project?.name || "-"}</TableCell>
                                             <TableCell className="text-center font-medium">{ts.totalVehicles}</TableCell>
                                             <TableCell className="text-center font-medium">{ts.totalOperators}</TableCell>
+                                            {showLabourers && <TableCell className="text-center font-medium">{ts.totalLabourers}</TableCell>}
                                             <TableCell className="text-center font-medium">{ts.totalWorkedHours.toFixed(2)}</TableCell>
                                             <TableCell className="text-center">
                                                 {ts.reportStatus === "INVOICED" ? (

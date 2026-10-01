@@ -147,20 +147,20 @@ export default async function DailyTimeLogViewPage({ params }) {
                         </div>
                     </OverviewSection>
 
-                    <OverviewSection title={log.blockType === "MATERIAL" || log.blockType === "LABOUR" ? "Quantity Logged" : "Hours Logged"}>
+                    <OverviewSection title={log.blockType === "MATERIAL" || (log.blockType === "LABOUR" && log.labourMode !== "PERSON") ? "Quantity Logged" : "Hours Logged"}>
                         <div className="space-y-4">
                             <div className="flex justify-between items-center pb-2">
                                 <span className="text-muted-foreground font-medium">
-                                    {log.blockType === "MATERIAL" || log.blockType === "LABOUR" ? "Quantity" : "Worked Hours"}
+                                    {log.blockType === "MATERIAL" || (log.blockType === "LABOUR" && log.labourMode !== "PERSON") ? "Quantity" : "Worked Hours"}
                                 </span>
                                 <span className="font-mono font-bold text-3xl">
-                                    {log.blockType === "MATERIAL" || log.blockType === "LABOUR" 
+                                    {log.blockType === "MATERIAL" || (log.blockType === "LABOUR" && log.labourMode !== "PERSON") 
                                         ? (log.quantity || 0) 
                                         : (log.workedHours || 0).toFixed(2)}
                                 </span>
                             </div>
                             <p className="text-xs text-muted-foreground border-t pt-2">
-                                {log.blockType === "MATERIAL" || log.blockType === "LABOUR" 
+                                {log.blockType === "MATERIAL" || (log.blockType === "LABOUR" && log.labourMode !== "PERSON") 
                                     ? "Note: Final resource usage and costs will be calculated during Timesheet generation."
                                     : "Note: Final regular, overtime, and holiday hours will be calculated during Timesheet generation based on company rules and rate cards."}
                             </p>

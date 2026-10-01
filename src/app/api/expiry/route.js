@@ -49,7 +49,7 @@ export async function GET() {
             return NextResponse.json({ groups: [], totalCount: 0, urgentCount: 0, disabled: true });
         }
 
-        let vehicleRegItems = [], vehicleDocsItems = [], opLicenseItems = [], opDocsItems = [], maintenanceItems = [];
+        let vehicleRegItems = [], vehicleDocsItems = [], opLicenseItems = [], opDocsItems = [], labourDocsItems = [], maintenanceItems = [];
 
         if (expiryEnabled) {
         const vehicleCutoffDays = parseHorizons(notifSettings?.vehicleExpiryThresholds, FALLBACK_DAYS);
@@ -157,6 +157,36 @@ export async function GET() {
                 href: `/operators/${d.operatorId}`, type: "Operator Document",
             };
         });
+
+        // 5. Labour documents expiring (person-mode labourers). Table only exists after the
+        // person-mode migration, so a failure here must not break the rest of the widget.
+        try {
+            const [labourDocs] = await pool.query(
+                `SELECT ld.id, ld.name, ld.expiryDate,
+                        l.id as labourId, l.labourCode, l.labourType as labourName,
+                        dt.name as documentTypeName
+                 FROM \`labour_documents\` ld
+                 JOIN \`labours\` l ON l.id = ld.labourId
+                 LEFT JOIN \`labour_document_types\` dt ON dt.id = ld.documentTypeId
+                 WHERE ld.expiryDate IS NOT NULL
+                   AND ld.expiryDate <= ?
+                   AND l.status != 'INACTIVE'
+                 ORDER BY ld.expiryDate ASC`,
+                [fmt(operatorCutoff)]
+            );
+            labourDocsItems = (labourDocs || []).map((d) => {
+                const daysLeft = getDaysLeft(d.expiryDate);
+                return {
+                    id: d.id, code: d.labourCode,
+                    name: d.name || d.documentTypeName || "Document",
+                    subLabel: d.labourName,
+                    expiry: d.expiryDate, daysLeft, urgency: getUrgency(daysLeft),
+                    href: `/labours/${d.labourId}`, type: "Labour Document",
+                };
+            });
+        } catch (e) {
+            console.warn("Labour document expiry skipped:", e?.code || e?.message);
+        }
         }
 
         // 5. Upcoming routine maintenance (vehicle due for a maintenance type flagged "isRoutine")
@@ -209,6 +239,7 @@ export async function GET() {
             buildGroup("vehicle-documents", "Vehicle Documents", "FileText", vehicleDocsItems),
             buildGroup("operator-license", "Operator License", "IdCard", opLicenseItems),
             buildGroup("operator-documents", "Operator Documents", "File", opDocsItems),
+            buildGroup("labour-documents", "Labour Documents", "File", labourDocsItems),
             buildGroup("maintenance-upcoming", "Upcoming Maintenance", "Wrench", maintenanceItems),
         ].filter((g) => g.count > 0);
 
