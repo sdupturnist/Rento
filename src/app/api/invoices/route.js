@@ -7,6 +7,7 @@ import { format } from "date-fns";
 import { ensureInvoiceColumns, ensureInvoiceSettingsColumns, ensureInvoiceTimesheetsTable } from "@/app/lib/invoice-schema";
 import { ensureTimesheetLineColumns } from "@/app/lib/timesheet-line-columns";
 import { fetchInvoiceItems, computeInvoiceItemTotal, fetchAndAggregateTimesheetLines } from "@/app/lib/invoice-helpers";
+import { getPublicBaseUrl } from "@/app/lib/public-url";
 
 export async function GET(request) {
     const session = await verifySession();
@@ -334,7 +335,7 @@ export async function POST(request) {
 
         const timesheetCodes = timesheets.map((t) => t.timesheetCode).join(", ");
         await logActivity("INVOICE", invoiceId, "CREATE", `Invoice created for timesheet${ids.length > 1 ? "s" : ""} ${timesheetCodes}`);
-        const baseUrl = process.env.APP_BASE_URL || request.nextUrl.origin;
+        const baseUrl = getPublicBaseUrl(request);
         sendInvoiceNotification(invoiceId, session, baseUrl).catch(err => console.error("Notification failed:", err));
 
         return NextResponse.json({ success: true, invoiceId });
@@ -478,7 +479,7 @@ async function sendInvoiceNotification(invoiceId, actingUser, baseUrl) {
     const [senderRows] = await dbTenant("SELECT name, phone FROM `users` WHERE id = ? LIMIT 1", [actingUser?.userId]);
     const sender = senderRows?.[0] || {};
     const logoUrl = companySettings.pdfLogoUrl || brandingRows[0]?.logoUrl || "";
-    const absoluteLogoUrl = logoUrl && !/^https?:\/\//i.test(logoUrl) ? `${baseUrl}${logoUrl}` : logoUrl;
+    const absoluteLogoUrl = !logoUrl ? "" : /^https?:\/\//i.test(logoUrl) ? logoUrl : (baseUrl ? `${baseUrl}${logoUrl.startsWith("/") ? "" : "/"}${logoUrl}` : "");
     const logoHtml = absoluteLogoUrl
         ? `<img src="${absoluteLogoUrl}" alt="${appName}" style="height:42px; width:auto; object-fit:contain;" />`
         : `<div style="display:flex; align-items:center; gap:10px;"><div style="width:42px; height:42px; border-radius:12px; background:#4f46e5; display:flex; align-items:center; justify-content:center; color:#fff; font-weight:700; font-size:16px;">${appInitials}</div><div style="font-size:18px; font-weight:700; color:#0f172a;">${appName}</div></div>`;

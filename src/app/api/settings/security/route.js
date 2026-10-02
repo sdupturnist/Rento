@@ -8,6 +8,8 @@ import { logActivity } from "@/app/lib/logger";
 export async function GET() {
     const session = await verifySession();
     if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const canView = await verifySessionPermission(session, "Settings", "View");
+    if (!canView) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     try {
         const settings = await getTenantSecuritySettings();

@@ -1,6 +1,8 @@
 import { resolveBlockQuantity } from "@/app/lib/labour-mode";
 import { NextResponse } from "next/server";
 import { dbTenant, withTenantTransaction } from "@/app/lib/db";
+import { resolveBundlePrice } from "@/app/lib/bundle-price";
+import { getAssignmentDeleteBlocker, findLockedLogTimesheetsForBlocks, trimAutoLogsOutsideRanges } from "@/app/lib/booking-guards";
 import { z } from "zod";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
@@ -243,6 +245,15 @@ export async function PUT(request, { params }) {
             return NextResponse.json({ message: "Assignment not found" }, { status: 404 });
         const existingAssignment = existRows[0];
 
+        // A COMPLETED assignment is frozen: only a reopen (this save moving it out of COMPLETED, or
+        // the status-only PATCH) is accepted — content edits would silently change closed work.
+        if (existingAssignment.status === "COMPLETED" && data.status === "COMPLETED") {
+            return NextResponse.json(
+                { message: "This assignment is COMPLETED and can't be edited. Reopen it (change the status) first." },
+                { status: 409 }
+            );
+        }
+
         // Fetch all existing blocks (both top-level and children)
         const [existBlocks] = await dbTenant(`SELECT * FROM \`assignment_blocks\` WHERE assignmentId = ?`, [id]);
         const existingBlocks = existBlocks || [];
@@ -300,7 +311,17 @@ export async function PUT(request, { params }) {
             // inside this transaction so concurrent bookings can't double-allocate
             // the same vehicle/operator/material/labour on the same date (TOCTOU).
             await lockAssignmentResources(tx, data.blocks);
-            await validateAssignmentBlocks(data.blocks, id);
+            await validateAssignmentBlocks(data.blocks, id, tx);
+
+            // Removing a block cascades its time logs — refuse if any of them is frozen in an
+            // approved/invoiced timesheet (children included).
+            if (blocksToDelete.length > 0) {
+                const removedIds = existingBlocks.filter(b => blocksToDelete.includes(b.id) || blocksToDelete.includes(b.detourBlockId)).map(b => b.id);
+                const lockedCodes = await findLockedLogTimesheetsForBlocks(tx, removedIds);
+                if (lockedCodes.length > 0) {
+                    throw new AppError(`Cannot remove a block whose time logs are part of approved/invoiced timesheet(s) ${lockedCodes.join(", ")}.`, 409);
+                }
+            }
 
             // Delete removed top-level blocks and all their children
             for (const blockId of blocksToDelete) {
@@ -337,6 +358,7 @@ export async function PUT(request, { params }) {
                     }
 
                     const blockQuantity = await resolveBlockQuantity(tx, block);
+                    const blockBundlePrice = await resolveBundlePrice(tx, block);
                     await tx.execute(`
                         UPDATE \`assignment_blocks\` SET
                           blockType = ?, vehicleId = ?, operatorId = ?, withOperator = ?, workType = ?,
@@ -351,7 +373,7 @@ export async function PUT(request, { params }) {
                         block.blockType ?? "VEHICLE",
                         block.vehicleId ?? null, normalizeOperatorId(block), block.withOperator ? 1 : 0, block.workType ?? null,
                         block.materialId ?? null, block.labourTypeId ?? null, blockQuantity,
-                        block.detourTemplateId ?? null, block.defaultHours ?? null, block.bundleBilling ? 1 : 0, block.bundlePrice ?? null,
+                        block.detourTemplateId ?? null, block.defaultHours ?? null, block.bundleBilling ? 1 : 0, blockBundlePrice,
                         block.startDate, block.endDate, block.billingCycle ?? null,
                         block.enableAutoTimeLogs ? 1 : 0, block.plannedOvertimeHours ?? 0, block.includeWeekendsForAutoLogs ? 1 : 0,
                         block.isTimedShift ? 1 : 0, block.shiftStartTime ?? null, block.shiftDurationHours ?? null,
@@ -366,6 +388,10 @@ export async function PUT(request, { params }) {
                         const existingChildren = existingBlocksWithLogs.filter(b => b.detourBlockId === block.id);
                         const incomingChildIds = (block.detourChildren || []).map(c => c.id).filter(Boolean);
                         const childrenToDelete = existingChildren.filter(c => !incomingChildIds.includes(c.id));
+                        const lockedChildCodes = await findLockedLogTimesheetsForBlocks(tx, childrenToDelete.map(c => c.id));
+                        if (lockedChildCodes.length > 0) {
+                            throw new AppError(`Cannot remove a detour slot whose time logs are part of approved/invoiced timesheet(s) ${lockedChildCodes.join(", ")}.`, 409);
+                        }
 
                         for (const child of childrenToDelete) {
                             await tx.execute(`DELETE FROM \`daily_time_logs\` WHERE assignmentBlockId = ?`, [child.id]);
@@ -416,6 +442,7 @@ export async function PUT(request, { params }) {
                 } else {
                     // Create new block
                     if (block.blockType === "DETOUR") {
+                        const newBundlePrice = await resolveBundlePrice(tx, block);
                         const [detourRes] = await tx.execute(`
                             INSERT INTO \`assignment_blocks\`
                             (assignmentId, blockType, detourTemplateId, withOperator, startDate, endDate, defaultHours,
@@ -426,7 +453,7 @@ export async function PUT(request, { params }) {
                         `, [
                             id, block.detourTemplateId ?? null, block.withOperator ? 1 : 0, block.startDate, block.endDate,
                             block.defaultHours ?? 8, block.plannedOvertimeHours ?? 0,
-                            block.bundleBilling ? 1 : 0, block.bundlePrice ?? null, block.billingCycle ?? null,
+                            block.bundleBilling ? 1 : 0, newBundlePrice, block.billingCycle ?? null,
                             block.enableAutoTimeLogs ? 1 : 0,
                             block.includeWeekendsForAutoLogs ? 1 : 0,
                             block.isTimedShift ? 1 : 0, block.shiftStartTime ?? null, block.shiftDurationHours ?? null,
@@ -471,14 +498,10 @@ export async function PUT(request, { params }) {
             await deleteFilesByUrl(removedAttachUrls);
         }
 
-        // Clean up auto-generated time logs outside new date range
-        if (data.startDate > new Date(existingAssignment.startDate) || data.endDate < new Date(existingAssignment.endDate)) {
-            await dbTenant(`
-                DELETE FROM \`daily_time_logs\`
-                WHERE assignmentId = ? AND autoGenerated = 1
-                AND (date < ? OR date > ?)
-            `, [id, data.startDate, data.endDate]);
-        }
+        // Clean up auto-generated time logs that now fall outside THEIR block's range (or the
+        // assignment range) — per block, and never touching manually edited logs or logs in an
+        // approved/invoiced timesheet. Runs on every save since a block can shrink on its own.
+        await trimAutoLogsOutsideRanges(id, data.startDate, data.endDate);
 
         // Trigger time log generation (non-blocking)
         try {
@@ -572,6 +595,17 @@ export async function DELETE(request, { params }) {
     const id = parseInt((await params).id);
     if (isNaN(id)) return NextResponse.json({ message: "Invalid ID" }, { status: 400 });
     try {
+        const [aRows] = await dbTenant(`SELECT id, status FROM \`assignments\` WHERE id = ? LIMIT 1`, [id]);
+        if (!aRows || aRows.length === 0)
+            return NextResponse.json({ message: "Assignment not found" }, { status: 404 });
+
+        // "If there is a reference it cannot be deleted": COMPLETED assignments and anything
+        // referenced by a timesheet/invoice (or with logs frozen in an approved/invoiced
+        // timesheet) are kept. Only unreferenced draft logs cascade away with the assignment.
+        const deleteBlocker = await getAssignmentDeleteBlocker(id, aRows[0].status);
+        if (deleteBlocker)
+            return NextResponse.json({ message: deleteBlocker }, { status: 409 });
+
         // Cascade-delete: blocks → block attachments, time logs, then assignment
         const [blocks] = await dbTenant(`SELECT id FROM \`assignment_blocks\` WHERE assignmentId = ?`, [id]);
         const [attachRows] = await dbTenant(`SELECT url FROM \`assignment_attachments\` WHERE assignmentId = ?`, [id]);

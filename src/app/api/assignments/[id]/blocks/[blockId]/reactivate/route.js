@@ -11,6 +11,7 @@ import {
     checkMaterialAvailability,
     checkLabourAvailability,
     lockAssignmentResources,
+    withAvailabilityExecutor,
 } from "@/app/lib/availability";
 
 const reactivateSchema = z.object({
@@ -114,6 +115,8 @@ export async function POST(request, { params }) {
         const updatedBlock = await withTenantTransaction(async (tx) => {
             await lockAssignmentResources(tx, blockType === "DETOUR" ? children : [block]);
 
+            // Run the availability reads on this transaction's connection (no second pooled connection).
+            await withAvailabilityExecutor(tx, async () => {
             if (blockType === "DETOUR") {
                 for (const child of children) {
                     const childType = child.blockType || "VEHICLE";
@@ -130,6 +133,7 @@ export async function POST(request, { params }) {
                     throw new AppError(`Cannot reactivate: ${conflictMsg}`, 409);
                 }
             }
+            });
 
             // Reactivating redefines this block's active window to the new dates — it does not
             // preserve the old (pre-stop) start date. History is not lost: existing daily_time_logs

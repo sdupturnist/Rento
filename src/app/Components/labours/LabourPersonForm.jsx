@@ -30,7 +30,7 @@ const labourPersonFormSchema = z.object({
     status: z.enum(["ACTIVE", "INACTIVE", "DISABLED", "BLOCKED", "ON_LEAVE"]),
     // Financial
     baseRateType: z.literal("HOURLY"),
-    hourlyRate: z.coerce.number().min(0, "Rate cannot be negative"),
+    hourlyRate: z.coerce.number().positive("Hourly rate must be greater than 0"),
     // Documents
     documents: z.array(z.object({
         documentTypeId: z.coerce.number().min(1, "Document Type is required"),

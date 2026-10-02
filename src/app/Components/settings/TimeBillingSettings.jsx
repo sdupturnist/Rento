@@ -14,7 +14,7 @@ import { usePermissions } from "@/app/Components/auth/PermissionsProvider";
 export function TimeBillingSettings({ onDirtyStateChange }) {
     const [generating, setGenerating] = useState(false);
     const autoDailyEnabled = true;
-    const { register, handleSubmit, reset, control, formState: { isSubmitting, isDirty } } = useForm({
+    const { register, handleSubmit, reset, control, formState: { isSubmitting, isDirty, errors } } = useForm({
         defaultValues: {
             fullDayHours: 8,
             overtimeStartsAfter: 8,
@@ -126,7 +126,8 @@ export function TimeBillingSettings({ onDirtyStateChange }) {
                 reset(sanitizeData(updated));
             }
             else {
-                toast.error("Failed to save settings");
+                const err = await res.json().catch(() => null);
+                toast.error(err?.message || "Failed to save settings");
             }
         }
         catch (e) {
@@ -265,13 +266,15 @@ export function TimeBillingSettings({ onDirtyStateChange }) {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div className="space-y-2">
                         <Label htmlFor="fullDayHours">Standard Full Day (Hours)</Label>
-                        <Input id="fullDayHours" type="number" step="0.5" {...register("fullDayHours", { required: true, min: 0, max: 24 })} />
+                        <Input id="fullDayHours" type="number" step="0.5" min={0.5} max={24} {...register("fullDayHours", { required: "Standard full day hours is required", valueAsNumber: true, min: { value: 0.5, message: "Must be greater than 0" }, max: { value: 24, message: "Must be at most 24" } })} />
+                        {errors.fullDayHours && <p className="text-xs text-destructive">{errors.fullDayHours.message}</p>}
                         <p className="text-xs text-muted-foreground">Standard working hours per day</p>
                     </div>
 
                     <div className="space-y-2">
                         <Label htmlFor="overtimeStartsAfter">Overtime Starts After (Hours)</Label>
-                        <Input id="overtimeStartsAfter" type="number" step="0.5" {...register("overtimeStartsAfter", { required: true, min: 0, max: 24 })} />
+                        <Input id="overtimeStartsAfter" type="number" step="0.5" min={0.5} max={24} {...register("overtimeStartsAfter", { required: "Overtime start hours is required", valueAsNumber: true, min: { value: 0.5, message: "Must be greater than 0" }, max: { value: 24, message: "Must be at most 24" } })} />
+                        {errors.overtimeStartsAfter && <p className="text-xs text-destructive">{errors.overtimeStartsAfter.message}</p>}
                         <p className="text-xs text-muted-foreground">Hours after which overtime rates apply</p>
                     </div>
                 </div>
@@ -279,13 +282,15 @@ export function TimeBillingSettings({ onDirtyStateChange }) {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div className="space-y-2">
                         <Label htmlFor="overtimeMultiplier">Overtime Multiplier</Label>
-                        <Input id="overtimeMultiplier" type="number" step="0.1" {...register("overtimeMultiplier", { required: true, min: 1 })} />
+                        <Input id="overtimeMultiplier" type="number" step="0.1" min={1} max={10} {...register("overtimeMultiplier", { required: "Overtime multiplier is required", valueAsNumber: true, min: { value: 1, message: "Must be at least 1" }, max: { value: 10, message: "Must be at most 10" } })} />
+                        {errors.overtimeMultiplier && <p className="text-xs text-destructive">{errors.overtimeMultiplier.message}</p>}
                         <div className="text-xs text-muted-foreground">e.g. 1.5x regular rate</div>
                     </div>
 
                     <div className="space-y-2">
                         <Label htmlFor="holidayMultiplier">Holiday Multiplier</Label>
-                        <Input id="holidayMultiplier" type="number" step="0.1" {...register("holidayMultiplier", { required: true, min: 1 })} />
+                        <Input id="holidayMultiplier" type="number" step="0.1" min={1} max={10} {...register("holidayMultiplier", { required: "Holiday multiplier is required", valueAsNumber: true, min: { value: 1, message: "Must be at least 1" }, max: { value: 10, message: "Must be at most 10" } })} />
+                        {errors.holidayMultiplier && <p className="text-xs text-destructive">{errors.holidayMultiplier.message}</p>}
                         <div className="text-xs text-muted-foreground">e.g. 2.0x regular rate</div>
                     </div>
                 </div>

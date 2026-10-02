@@ -3,6 +3,8 @@ import { dbTenant } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
+import { expenseSettingsSchema, firstIssueMessage } from "@/app/lib/settings-validation";
+import { ZodError } from "zod";
 
 const defaults = {
     codePrefix: "EXP",
@@ -44,16 +46,12 @@ export async function POST(request) {
         if (!canEdit) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
         const body = await request.json();
-        const { codePrefix, startingNumber, numberPadding } = body;
+        const { codePrefix, startingNumber, numberPadding } = expenseSettingsSchema.parse(body);
 
         const [existingRows] = await dbTenant("SELECT id FROM `entity_code_settings` WHERE entityType = 'EXPENSE' LIMIT 1");
         const existing = existingRows?.[0];
 
-        const data = {
-            codePrefix: codePrefix || "EXP",
-            startingNumber: parseInt(startingNumber) || 1,
-            numberPadding: parseInt(numberPadding) || 4
-        };
+        const data = { codePrefix, startingNumber, numberPadding };
 
         if (existing) {
             await dbTenant(`
@@ -72,6 +70,7 @@ export async function POST(request) {
         await logActivity("SETTINGS", 0, "UPDATE", "Expense settings updated");
         return NextResponse.json(updRows[0]);
     } catch (error) {
+        if (error instanceof ZodError) return NextResponse.json({ message: firstIssueMessage(error.issues), errors: error.issues }, { status: 400 });
         console.error("Error saving expense settings:", error);
         return NextResponse.json({ message: "Error saving expense settings" }, { status: 500 });
     }

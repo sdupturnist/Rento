@@ -134,14 +134,14 @@ export default function ExpenseDetailPage() {
                                 {isConfirmed ? "Revert to Draft" : "Confirm"}
                             </Button>
                         )}
-                        {canEdit && (
+                        {canEdit && !isConfirmed && (
                             <Button variant="outline" className="gap-2" asChild>
                                 <Link href={`/expenses/edit/${expense.id}`}>
                                     <Edit className="h-4 w-4" /> Edit
                                 </Link>
                             </Button>
                         )}
-                        {canDelete && (
+                        {canDelete && !isConfirmed && (
                             <Button variant="destructive" className="gap-2" onClick={() => setDeleteOpen(true)}>
                                 <Trash2 className="h-4 w-4" /> Delete
                             </Button>

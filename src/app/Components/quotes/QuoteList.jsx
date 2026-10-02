@@ -16,6 +16,7 @@ import { CurrencySymbol } from "@/app/Components/ui/CurrencySymbol";
 import { QuoteStatusBadge } from "@/app/Components/quotes/QuoteStatusBadge";
 import { useSettings } from "@/app/Components/providers/SettingsProvider";
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
+import { canDeleteQuoteStatus } from "@/app/lib/quote-status";
 
 export function QuoteList() {
     const queryClient = useQueryClient();
@@ -158,7 +159,7 @@ export function QuoteList() {
                                             <Link href={`/quotes/${quote.id}/edit`}><Pencil className="h-3.5 w-3.5 mr-1" /> Edit</Link>
                                         </Button>
                                     )}
-                                    {canDelete && (
+                                    {canDelete && canDeleteQuoteStatus(quote.status) && (
                                         <Button variant="ghost" size="sm" className="h-8 text-xs px-2 text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20" onClick={() => setQuoteToDelete(quote.id)}>
                                             <Trash2 className="h-3.5 w-3.5 mr-1" /> Delete
                                         </Button>
@@ -211,7 +212,7 @@ export function QuoteList() {
                                         <div className="flex justify-end gap-1">
                                             {canView && (<Button variant="ghost" size="icon" asChild><Link href={`/quotes/${quote.id}`}><Eye className="h-4 w-4"/></Link></Button>)}
                                             {canEdit && !["ACCEPTED", "SUPERSEDED"].includes(quote.status) && (<Button variant="ghost" size="icon" asChild><Link href={`/quotes/${quote.id}/edit`}><Pencil className="h-4 w-4"/></Link></Button>)}
-                                            {canDelete && (<Button variant="ghost" size="icon" onClick={() => setQuoteToDelete(quote.id)} className="text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-500/15"><Trash2 className="h-4 w-4"/></Button>)}
+                                            {canDelete && canDeleteQuoteStatus(quote.status) && (<Button variant="ghost" size="icon" onClick={() => setQuoteToDelete(quote.id)} className="text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-500/15"><Trash2 className="h-4 w-4"/></Button>)}
                                         </div>
                                     </TableCell>
                                 </TableRow>

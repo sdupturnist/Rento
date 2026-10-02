@@ -3,6 +3,8 @@ import { dbTenant } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 
+const VALID_STATUSES = ["DRAFT", "GENERATED", "SENT", "PAID", "CANCELLED"];
+
 export async function GET(request) {
     try {
         const session = await getSession();
@@ -22,6 +24,9 @@ export async function GET(request) {
         const customerId = searchParams.get("customerId");
         const dateFrom = searchParams.get("dateFrom");
         const dateTo = searchParams.get("dateTo");
+        // Default: only invoices that count for VAT — DRAFT (not issued) and CANCELLED (void) are
+        // excluded. status=ALL includes every status; a specific status shows just that one.
+        const statusParam = (searchParams.get("status") || "").toUpperCase();
         const offset = (page - 1) * perPage;
 
         let whereClause = "WHERE 1=1";
@@ -30,6 +35,12 @@ export async function GET(request) {
         if (customerId) {
             whereClause += " AND i.customerId = ?";
             params.push(parseInt(customerId));
+        }
+        if (VALID_STATUSES.includes(statusParam)) {
+            whereClause += " AND i.status = ?";
+            params.push(statusParam);
+        } else if (statusParam !== "ALL") {
+            whereClause += " AND i.status NOT IN ('DRAFT', 'CANCELLED')";
         }
         if (dateFrom) {
             whereClause += " AND i.date >= ?";
@@ -50,10 +61,15 @@ export async function GET(request) {
         `, params);
 
         const [[{ total }]] = await dbTenant(`SELECT COUNT(*) as total FROM \`invoices\` i ${whereClause}`, params);
-        const [[{ totalVat }]] = await dbTenant(
-            `SELECT COALESCE(SUM(i.vatAmount), 0) as totalVat FROM \`invoices\` i ${whereClause}`,
+        // Grand totals across ALL invoices matching the filters (not just this page).
+        const [[sums]] = await dbTenant(
+            `SELECT COALESCE(SUM(i.subtotal), 0) as totalSubtotal,
+                    COALESCE(SUM(i.vatAmount), 0) as totalVat,
+                    COALESCE(SUM(i.grandTotal), 0) as totalGrand
+             FROM \`invoices\` i ${whereClause}`,
             params
         );
+        const totalVat = sums?.totalVat;
 
         const formattedInvoices = (invoices || []).map(i => ({
             ...i,
@@ -64,6 +80,8 @@ export async function GET(request) {
             invoices: formattedInvoices,
             total,
             totalVat: Number(totalVat || 0),
+            totalSubtotal: Number(sums?.totalSubtotal || 0),
+            totalGrand: Number(sums?.totalGrand || 0),
             page,
             perPage,
             totalPages: Math.ceil(total / perPage),

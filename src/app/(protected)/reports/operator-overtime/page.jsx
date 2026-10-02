@@ -53,11 +53,20 @@ export default function OperatorReportPage() {
     const [projectFilter, setProjectFilter] = useState("all");
     const [assignmentFilter, setAssignmentFilter] = useState("all");
 
-    const { data: operatorOptions = [] } = useQuery({
+    // A role with Reports:View but no Operators:View gets a 403 object (never an array) here.
+    const { data: operatorOptionsData, error: operatorOptionsError } = useQuery({
         queryKey: ["operators"],
-        queryFn: () => fetch("/api/operators").then((res) => res.json()),
+        queryFn: async () => {
+            const res = await fetch("/api/operators");
+            if (res.status === 403) throw new Error("NO_ACCESS");
+            const json = await res.json().catch(() => []);
+            return Array.isArray(json) ? json : Array.isArray(json?.data) ? json.data : [];
+        },
+        retry: false,
         staleTime: 30 * 1000,
     });
+    const operatorOptions = Array.isArray(operatorOptionsData) ? operatorOptionsData : [];
+    const noOperatorListAccess = operatorOptionsError?.message === "NO_ACCESS";
 
     const { data: reportData, isLoading, error: reportError } = useQuery({
         queryKey: ["report-operator", operatorId, reportType, dateFrom?.toISOString(), dateTo?.toISOString()],
@@ -222,6 +231,7 @@ export default function OperatorReportPage() {
                             {operatorOptions.map((o) => <SelectItem key={o.id} value={String(o.id)}>{o.name}</SelectItem>)}
                         </SelectContent>
                     </Select>
+                    {noOperatorListAccess && <p className="text-xs text-muted-foreground">You do not have permission to view the operator list (Operators: View is required to pick an operator).</p>}
                 </div>
                 {isDaily && (
                     <div className="space-y-2">

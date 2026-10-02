@@ -9,11 +9,12 @@ import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, For
 import { Input } from "@/app/Components/ui/input";
 import { toast } from "sonner";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/app/Components/ui/card";
+import { prefixField, startingNumberField, paddingField, LIMITS } from "@/app/lib/settings-validation";
 
 const settingsSchema = z.object({
-    codePrefix: z.string().min(1, "Prefix is required"),
-    startingNumber: z.coerce.number().min(1),
-    numberPadding: z.coerce.number().min(1).max(10),
+    codePrefix: prefixField(),
+    startingNumber: startingNumberField(),
+    numberPadding: paddingField(),
 });
 
 export function ExpenseSettings({ onDirtyStateChange }) {
@@ -64,7 +65,8 @@ export function ExpenseSettings({ onDirtyStateChange }) {
                 toast.success("Settings saved successfully");
                 form.reset(data); // Reset dirty state
             } else {
-                toast.error("Failed to save settings");
+                const err = await res.json().catch(() => null);
+                toast.error(err?.message || "Failed to save settings");
             }
         } catch (error) {
             toast.error("An error occurred");
@@ -97,7 +99,7 @@ export function ExpenseSettings({ onDirtyStateChange }) {
                                 <FormItem>
                                     <FormLabel>Starting Number</FormLabel>
                                     <FormControl>
-                                        <Input type="number" {...field} onChange={e => field.onChange(parseInt(e.target.value))} />
+                                        <Input type="number" min={LIMITS.startingMin} max={LIMITS.startingMax} {...field} onChange={e => field.onChange(e.target.value)} />
                                     </FormControl>
                                     <FormDescription>e.g., 1001</FormDescription>
                                     <FormMessage />
@@ -107,7 +109,7 @@ export function ExpenseSettings({ onDirtyStateChange }) {
                                 <FormItem>
                                     <FormLabel>Padding</FormLabel>
                                     <FormControl>
-                                        <Input type="number" {...field} onChange={e => field.onChange(parseInt(e.target.value))} />
+                                        <Input type="number" min={LIMITS.paddingMin} max={LIMITS.paddingMax} {...field} onChange={e => field.onChange(e.target.value)} />
                                     </FormControl>
                                     <FormDescription>Digits (e.g., 4 for 0001)</FormDescription>
                                     <FormMessage />
@@ -115,7 +117,7 @@ export function ExpenseSettings({ onDirtyStateChange }) {
                             )} />
                         </div>
                         <div className="bg-muted p-4 rounded-md">
-                            <p className="text-sm text-muted-foreground">Preview: <span className="font-mono font-medium text-foreground">{form.watch("codePrefix")}-{String(form.watch("startingNumber") || 0).padStart(Number(form.watch("numberPadding") || 0), '0')}</span></p>
+                            <p className="text-sm text-muted-foreground">Preview: <span className="font-mono font-medium text-foreground">{form.watch("codePrefix")}-{String(form.watch("startingNumber") || 0).padStart(Math.min(Math.max(Number(form.watch("numberPadding")) || 0, 0), LIMITS.paddingMax), '0')}</span></p>
                         </div>
                     </CardContent>
                 </Card>

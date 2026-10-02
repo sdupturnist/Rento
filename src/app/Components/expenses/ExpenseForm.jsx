@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
-import { Banknote, FileText, Link as LinkIcon, Upload, Paperclip, X } from "lucide-react";
+import { Banknote, FileText, Link as LinkIcon, Upload, Paperclip, X, Lock } from "lucide-react";
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage, } from "@/app/Components/ui/form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, } from "@/app/Components/ui/select";
 import { Input } from "@/app/Components/ui/input";
@@ -43,6 +43,9 @@ export function ExpenseForm({ initialData, isEdit = false }) {
     const fileInputRef = useRef(null);
     const [pendingFile, setPendingFile] = useState(null);
     const [currentAttachmentUrl, setCurrentAttachmentUrl] = useState(initialData?.attachmentUrl || null);
+    // A confirmed expense is settled: the API rejects edits until it is reverted to Draft.
+    const [locked, setLocked] = useState(isEdit && initialData?.status === "CONFIRMED");
+    const [reverting, setReverting] = useState(false);
 
     // Form instance
     const form = useForm({
@@ -145,7 +148,12 @@ export function ExpenseForm({ initialData, isEdit = false }) {
                 fd.append("file", pendingFile);
                 fd.append("folder", `expense/${initialData.id}/attachments`);
                 const upRes = await fetch("/api/upload", { method: "POST", body: fd });
-                if (upRes.ok) finalAttachmentUrl = (await upRes.json()).url;
+                if (!upRes.ok) {
+                    const upErr = await upRes.json().catch(() => null);
+                    // Nothing has been saved yet, so the user can simply retry.
+                    throw new Error(`Receipt upload failed${upErr?.message ? `: ${upErr.message}` : ""}. The expense was not saved.`);
+                }
+                finalAttachmentUrl = (await upRes.json()).url;
             }
 
             const url = isEdit ? `/api/expenses/${initialData.id}` : "/api/expenses";
@@ -161,27 +169,38 @@ export function ExpenseForm({ initialData, isEdit = false }) {
             }
             const expense = await response.json();
 
-            // For create with new file: upload after getting the ID
+            // For create with new file: upload after getting the ID. The expense already exists at this point,
+            // so a failed upload is reported (not swallowed) and the user is sent to its edit page to re-attach.
+            let attachmentFailed = false;
             if (!isEdit && pendingFile) {
-                const fd = new FormData();
-                fd.append("file", pendingFile);
-                fd.append("folder", `expense/${expense.id}/attachments`);
-                const upRes = await fetch("/api/upload", { method: "POST", body: fd });
-                if (upRes.ok) {
+                try {
+                    const fd = new FormData();
+                    fd.append("file", pendingFile);
+                    fd.append("folder", `expense/${expense.id}/attachments`);
+                    const upRes = await fetch("/api/upload", { method: "POST", body: fd });
+                    if (!upRes.ok) throw new Error("upload failed");
                     const { url: uploadedUrl } = await upRes.json();
-                    await fetch(`/api/expenses/${expense.id}`, {
+                    const attachRes = await fetch(`/api/expenses/${expense.id}`, {
                         method: "PUT",
                         headers: { "Content-Type": "application/json" },
                         body: JSON.stringify(buildPayload(uploadedUrl)),
                     });
+                    if (!attachRes.ok) throw new Error("attach failed");
+                } catch {
+                    attachmentFailed = true;
                 }
             }
-            return expense;
+            return { expense, attachmentFailed };
         },
-        onSuccess: async () => {
-            toast.success(isEdit ? "Expense updated successfully" : "Expense recorded successfully");
+        onSuccess: async ({ expense, attachmentFailed }) => {
             await queryClient.invalidateQueries({ queryKey: ["expenses"], refetchType: "all" });
             router.refresh();
+            if (attachmentFailed) {
+                toast.warning("Expense saved, but the receipt could not be uploaded. Please attach it again.", { duration: 10000 });
+                router.push(`/expenses/edit/${expense.id}`);
+                return;
+            }
+            toast.success(isEdit ? "Expense updated successfully" : "Expense recorded successfully");
             router.push("/expenses");
         },
         onError: (error) => {
@@ -190,7 +209,31 @@ export function ExpenseForm({ initialData, isEdit = false }) {
     });
 
     const onSubmit = (data) => {
+        if (locked) { toast.error("This expense is confirmed. Revert it to Draft before editing."); return; }
         saveExpense(data);
+    };
+
+    const revertToDraft = async () => {
+        setReverting(true);
+        try {
+            const res = await fetch(`/api/expenses/${initialData.id}/status`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ status: "DRAFT" }),
+            });
+            if (!res.ok) {
+                const err = await res.json().catch(() => null);
+                throw new Error(err?.message || "Failed to revert expense");
+            }
+            form.setValue("status", "DRAFT");
+            setLocked(false);
+            await queryClient.invalidateQueries({ queryKey: ["expenses"], refetchType: "all" });
+            toast.success("Expense reverted to Draft. You can edit it now.");
+        } catch (e) {
+            toast.error(e.message);
+        } finally {
+            setReverting(false);
+        }
     };
 
     return (
@@ -202,6 +245,15 @@ export function ExpenseForm({ initialData, isEdit = false }) {
                         href="/settings?tab=master&sub=expense"
                     />
                 )}
+                {locked && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-200">
+                        <span className="flex items-center gap-2"><Lock className="h-4 w-4 shrink-0" /> This expense is confirmed and locked. Revert it to Draft to make changes.</span>
+                        <Button type="button" size="sm" variant="outline" onClick={revertToDraft} disabled={reverting}>
+                            {reverting ? "Reverting..." : "Revert to Draft"}
+                        </Button>
+                    </div>
+                )}
+                <fieldset disabled={locked} className="min-w-0 space-y-8 border-0 p-0 m-0">
                 <div className="grid gap-6 md:grid-cols-2">
 
                     {/* Section 1: Basic Details */}
@@ -431,6 +483,7 @@ export function ExpenseForm({ initialData, isEdit = false }) {
                         </FormItem>
                     </div>
                 </FormCard>
+                </fieldset>
 
                 <StickyFooter
                     isSaving={loading}

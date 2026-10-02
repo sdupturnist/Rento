@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { randomUUID } from "crypto";
 import { dbTenant } from "@/app/lib/db";
 import { z } from "zod";
 import { getSession } from "@/app/lib/auth";
@@ -102,9 +103,9 @@ export async function POST(request) {
         } else {
             await dbTenant(`
                 INSERT INTO \`smtp_settings\` (
-                    provider, host, port, username, password, apiKey, fromEmail, fromName, secure, updatedAt
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
-            `, [parsed.provider, parsed.host, parsed.port, parsed.username, passwordToSave, apiKeyToSave || null, parsed.fromEmail, parsed.fromName, secure ? 1 : 0]);
+                    id, provider, host, port, username, password, apiKey, fromEmail, fromName, secure, updatedAt
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
+            `, [randomUUID(), parsed.provider, parsed.host, parsed.port, parsed.username, passwordToSave, apiKeyToSave || null, parsed.fromEmail, parsed.fromName, secure ? 1 : 0]);
         }
 
         const [updRows] = await dbTenant("SELECT * FROM `smtp_settings` LIMIT 1");

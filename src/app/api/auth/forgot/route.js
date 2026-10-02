@@ -6,6 +6,7 @@ import { sendMail } from "@/app/lib/email";
 import { dbTenant } from "@/app/lib/db";
 import { appendLogLine } from "@/app/lib/file-logging";
 import { tenantAuditFile } from "@/app/lib/log-paths";
+import { getPublicBaseUrl } from "@/app/lib/public-url";
 
 const schema = z.object({
     email: z.string().email(),
@@ -56,7 +57,8 @@ export async function POST(request) {
             .setExpirationTime(`${resetTtlMinutes}m`)
             .sign(key);
 
-        const baseUrl = process.env.APP_BASE_URL || request.nextUrl.origin;
+        const baseUrl = getPublicBaseUrl(request) || request.nextUrl.origin;
+        if (!process.env.APP_BASE_URL && !process.env.NEXT_PUBLIC_APP_URL) console.warn("APP_BASE_URL is not set: password-reset link built from request headers.");
         const resetUrl = `${baseUrl}/reset-password?token=${token}`;
 
         const [brandingRows] = await dbTenant("SELECT appName FROM `branding_settings` LIMIT 1");

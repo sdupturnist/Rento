@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSession } from "@/app/lib/auth";
+import { verifySessionPermission } from "@/app/lib/permissions";
+import { resolveSmtpTestConfig } from "@/app/lib/smtp-test";
 import nodemailer from "nodemailer";
 import { dbTenant } from "@/app/lib/db";
 import { decryptSecret } from "@/app/lib/email";
@@ -20,6 +22,9 @@ export async function POST(request) {
         const session = await getSession();
         if (!session)
             return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+        const canEdit = await verifySessionPermission(session, "Settings", "Edit");
+        if (!canEdit)
+            return NextResponse.json({ message: "Forbidden" }, { status: 403 });
         const body = await request.json();
         const { testEmail, ...config } = smtpSchema.parse(body);
 
@@ -45,20 +50,9 @@ export async function POST(request) {
                 throw new Error(errBody.message || `Brevo API error (${res.status})`);
             }
         } else {
-            // If password is placeholder or fields missing, pull stored credentials
-            if (config.password === "********" || !config.password || !config.host) {
-                const existing = (await dbTenant("SELECT * FROM `smtp_settings` LIMIT 1"))[0][0];
-                if (existing) {
-                    config.host = config.host || existing.host;
-                    config.port = config.port || Number(existing.port);
-                    config.username = config.username || existing.username;
-                    config.fromEmail = config.fromEmail || existing.fromEmail;
-                    config.fromName = config.fromName || existing.fromName;
-                    config.password = config.password === "********" || !config.password
-                        ? (existing.password ? decryptSecret(existing.password) : "")
-                        : config.password;
-                }
-            }
+            // Stored password is only reused for the saved host (see resolveSmtpTestConfig)
+            const existing = (await dbTenant("SELECT * FROM `smtp_settings` LIMIT 1"))[0][0];
+            Object.assign(config, resolveSmtpTestConfig(config, existing, decryptSecret));
             // Secure (implicit TLS) is only conventional on port 465; STARTTLS on 587 etc. is handled automatically by nodemailer.
             const transporter = nodemailer.createTransport({
                 host: config.host,

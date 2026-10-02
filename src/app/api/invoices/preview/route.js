@@ -5,7 +5,9 @@ import { verifySession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { differenceInDays, max, min } from "date-fns";
 import { ensureTimesheetLineColumns } from "@/app/lib/timesheet-line-columns";
-import { getLabourSettings } from "@/app/lib/labour-mode";
+import { getLabourSettingsStrict } from "@/app/lib/labour-mode";
+import { estimatePersonLabourHours } from "@/app/lib/labour-preview";
+import { resolveDayHourLimits } from "@/app/lib/hour-split";
 
 function cleanDescription(desc) {
     if (!desc) return "";
@@ -142,7 +144,8 @@ export async function POST(request) {
         const end = new Date(endDate);
 
         let query = `
-            SELECT a.*, p.name as projectName, p.fullDayHours as project_fullDayHours
+            SELECT a.*, p.name as projectName, p.fullDayHours as project_fullDayHours,
+                   p.overtimeStartsAfter as project_overtimeStartsAfter
             FROM \`assignments\` a
             LEFT JOIN \`projects\` p ON p.id = a.projectId
             WHERE a.customerId = ?
@@ -163,7 +166,12 @@ export async function POST(request) {
         const companySettings = settingsRows?.[0] || {};
         const companyFullDayHours = Number(companySettings.fullDayHours || 8);
         const overtimeMultiplier = Number(companySettings.overtimeMultiplier || 1.5);
-        const { labourOtEnabled } = await getLabourSettings();
+        const { labourOtEnabled } = await getLabourSettingsStrict();
+        const holidayMultiplier = Number(companySettings.holidayMultiplier || 2.0);
+        const weekendTreatedAs = companySettings.weekendTreatedAs || "OVERTIME";
+        const weekendDays = Array.isArray(companySettings.weekendDays) ? companySettings.weekendDays : [];
+        const [assignSettingsRows] = await dbTenant("SELECT includeWeekendsForAutoLogs FROM `assignment_settings` LIMIT 1");
+        const globalIncludeWeekends = !!assignSettingsRows?.[0]?.includeWeekendsForAutoLogs;
 
         const [customerRows] = await dbTenant(
             `SELECT id, companyName, email, address, phone, phoneCountryCode, trn FROM \`customers\` WHERE id = ?`,
@@ -194,7 +202,9 @@ export async function POST(request) {
                        mat.name as materialName, mat.costPerDay as materialCostPerDay,
                        lab.labourType as labourTypeName, lab.costPerDay as labourCostPerDay, lab.hourlyRate as labourHourlyRate, lab.labourMode as labourMode,
                        dt.name as detourTemplateName, dt.bundleCostPerDay, b.bundlePrice,
-                       pb.bundleBilling as parentBundleBilling
+                       pb.bundleBilling as parentBundleBilling,
+                       pb.includeWeekendsForAutoLogs as parentIncludeWeekends, pb.plannedOvertimeHours as parentPlannedOvertimeHours,
+                       pb.isTimedShift as parentIsTimedShift, pb.shiftDurationHours as parentShiftDurationHours
                 FROM \`assignment_blocks\` b
                 LEFT JOIN \`vehicles\` v ON v.id = b.vehicleId
                 LEFT JOIN \`operators\` o ON o.id = b.operatorId
@@ -345,24 +355,40 @@ export async function POST(request) {
                     });
                     totalAmount += total;
                 } else if (bt === "LABOUR" && block.labourMode === "PERSON") {
-                    // Person labour = operator maths (planned hours x rate; OT folded into regular
-                    // when the OT switch is off). Decided from the labour row's own mode.
+                    // Person labour = operator maths over the actual days (weekend rules, shift pattern,
+                    // planned OT only while the OT switch is on), mirroring the time-log generator.
+                    // Decided from the labour row's own mode. A detour child shares its parent
+                    // block's pattern, like the generator.
                     const lRate = Number(block.labourHourlyRate || 0);
-                    const plannedOt = days * (block.plannedOvertimeHours || 0);
-                    const lReg = days * fullDayHours + (labourOtEnabled ? 0 : plannedOt);
-                    const lOt = labourOtEnabled ? plannedOt : 0;
-                    const lTotal = lReg * lRate + lOt * lRate * overtimeMultiplier;
+                    const pattern = block.detourBlockId && block.parentIncludeWeekends !== undefined && block.parentIncludeWeekends !== null
+                        ? { includeWeekends: block.parentIncludeWeekends, plannedOvertimeHours: block.parentPlannedOvertimeHours, isTimedShift: block.parentIsTimedShift, shiftDurationHours: block.parentShiftDurationHours }
+                        : { includeWeekends: block.includeWeekendsForAutoLogs, plannedOvertimeHours: block.plannedOvertimeHours, isTimedShift: block.isTimedShift, shiftDurationHours: block.shiftDurationHours };
+                    const { otLimit } = resolveDayHourLimits({
+                        projectFullDayHours: assignment.project_fullDayHours,
+                        projectOvertimeStartsAfter: assignment.project_overtimeStartsAfter,
+                        globalFullDayHours: companyFullDayHours,
+                        globalOvertimeStartsAfter: companySettings.overtimeStartsAfter ?? companyFullDayHours,
+                    });
+                    const est = estimatePersonLabourHours({
+                        startDate: effectiveStart, endDate: effectiveEnd, fullDayHours, otLimit,
+                        plannedOvertimeHours: pattern.plannedOvertimeHours,
+                        isTimedShift: !!pattern.isTimedShift, shiftDurationHours: pattern.shiftDurationHours,
+                        includeWeekends: pattern.includeWeekends ?? globalIncludeWeekends,
+                        weekendDays, weekendTreatedAs, labourOtEnabled,
+                    });
+                    const lReg = est.regularHours, lOt = est.overtimeHours, lHol = est.holidayHours;
+                    const lTotal = lReg * lRate + lOt * lRate * overtimeMultiplier + lHol * lRate * holidayMultiplier;
                     items.push({
                         description: cleanDescription(`Labour: ${block.labourTypeName || "N/A"}`),
                         blockType: "LABOUR",
                         labourMode: "PERSON",
-                        quantity: parseFloat((lReg + lOt).toFixed(2)),
-                        days: days,
+                        quantity: parseFloat((lReg + lOt + lHol).toFixed(2)),
+                        days: est.billedDays,
                         unitPrice: parseFloat(lRate.toFixed(2)),
                         total: parseFloat(lTotal.toFixed(2)),
                         regularHours: lReg,
                         overtimeHours: lOt,
-                        holidayHours: 0,
+                        holidayHours: lHol,
                         details: {
                             period: `${effectiveStart.toLocaleDateString()} - ${effectiveEnd.toLocaleDateString()}`
                         }

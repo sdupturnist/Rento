@@ -1,5 +1,6 @@
 import { dbTenant } from "@/app/lib/db";
 import { reserveSequentialCode } from "@/app/lib/sequential-code";
+import { getLabourSettingsStrict } from "@/app/lib/labour-mode";
 import { loadExistingSet } from "../lookups";
 
 export const labours = {
@@ -19,6 +20,13 @@ export const labours = {
         { key: "remarks", header: "Remarks", type: "text" },
     ],
     notes: [],
+    // Imports follow the CURRENT labour mode and never change it.
+    async importBlockedReason() {
+        const { labourMode } = await getLabourSettingsStrict();
+        return labourMode === "QUANTITY"
+            ? null
+            : "Labour types (Quantity mode) can only be imported while Labour Mode is set to Quantity. The current mode is Person, so nothing was imported. Change it under Settings > Labour, or import labourers instead.";
+    },
     async loadContext() { return {}; },
     validValues() { return []; },
     sampleRows() {

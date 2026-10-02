@@ -4,6 +4,8 @@ import { verifySession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { ensureQuoteSchema } from "@/app/lib/quote-schema";
+import { quoteSettingsSchema, firstIssueMessage } from "@/app/lib/settings-validation";
+import { ZodError } from "zod";
 
 const defaults = {
     codePrefix: "QUO",
@@ -45,16 +47,16 @@ export async function PUT(request) {
         const {
             codePrefix, startingNumber, numberPadding, defaultValidityDays, defaultTerms,
             defaultShowOperatorInPdf, defaultGroupDetourInPdf, defaultShowInDaysInPdf, defaultShowNarrationInPdf,
-        } = body;
+        } = quoteSettingsSchema.parse(body);
 
         const [existingRows] = await dbTenant("SELECT id FROM `quote_settings` LIMIT 1");
         const existing = existingRows?.[0];
 
         const values = [
-            codePrefix || "QUO", Number(startingNumber || 1), Number(numberPadding || 5), Number(defaultValidityDays || 30),
+            codePrefix, startingNumber, numberPadding, defaultValidityDays,
             defaultTerms || null,
             defaultShowOperatorInPdf ? 1 : 0, defaultGroupDetourInPdf ? 1 : 0, defaultShowInDaysInPdf ? 1 : 0,
-            defaultShowNarrationInPdf === undefined ? 1 : (defaultShowNarrationInPdf ? 1 : 0),
+            defaultShowNarrationInPdf ? 1 : 0,
         ];
 
         if (existing) {
@@ -81,6 +83,7 @@ export async function PUT(request) {
         await logActivity("SETTINGS", 0, "UPDATE", "Quote settings updated");
         return NextResponse.json(updRows[0]);
     } catch (error) {
+        if (error instanceof ZodError) return NextResponse.json({ error: firstIssueMessage(error.issues), message: firstIssueMessage(error.issues), errors: error.issues }, { status: 400 });
         console.error("Failed to update quote settings:", error);
         return NextResponse.json({ error: "Failed to update quote settings" }, { status: 500 });
     }

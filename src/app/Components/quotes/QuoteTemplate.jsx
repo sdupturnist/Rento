@@ -5,6 +5,13 @@ function fmt(amount) {
     return new Intl.NumberFormat('en-AE', { minimumFractionDigits: 2 }).format(Number(amount || 0));
 }
 
+// Null-safe date formatting: a missing/invalid date yields "" instead of throwing.
+function fmtDate(value) {
+    if (!value) return "";
+    const d = new Date(value);
+    return isNaN(d.getTime()) ? "" : format(d, "dd MMM yyyy");
+}
+
 /**
  * On-screen HTML mirror of quote-pdf.js — both consume the SAME
  * buildQuoteDisplayItems() output (passed in as `quote.items`, already
@@ -28,10 +35,10 @@ export function QuoteTemplate({ quote, companySettings, branding }) {
                 ) : (<h1 className="text-2xl font-bold mb-4">{branding?.appName}</h1>)}
                 <div className="text-sm text-gray-600 space-y-1">
                     <p className="font-bold text-gray-900">{companySettings?.companyName}</p>
-                    <p>{companySettings?.address}</p>
-                    <p>{companySettings?.city}, {companySettings?.country}</p>
-                    <p>Phone: {companySettings?.phone}</p>
-                    <p>Email: {companySettings?.companyEmail || "info@company.com"}</p>
+                    {companySettings?.address && <p>{companySettings.address}</p>}
+                    {(companySettings?.city || companySettings?.country) && <p>{[companySettings?.city, companySettings?.country].filter(Boolean).join(", ")}</p>}
+                    {companySettings?.phone && <p>Phone: {companySettings.phone}</p>}
+                    {companySettings?.companyEmail && <p>Email: {companySettings.companyEmail}</p>}
                     {companySettings?.taxNumber && <p>TRN: {companySettings.taxNumber}</p>}
                 </div>
             </div>
@@ -45,12 +52,12 @@ export function QuoteTemplate({ quote, companySettings, branding }) {
                     </div>
                     <div className="flex justify-end gap-4">
                         <span className="text-gray-600">Date:</span>
-                        <span className="font-medium">{format(new Date(quote.date), "dd MMM yyyy")}</span>
+                        <span className="font-medium">{fmtDate(quote.date) || "-"}</span>
                     </div>
-                    {quote.validUntil && (
+                    {fmtDate(quote.validUntil) && (
                         <div className="flex justify-end gap-4">
                             <span className="text-gray-600">Valid Until:</span>
-                            <span className="font-medium">{format(new Date(quote.validUntil), "dd MMM yyyy")}</span>
+                            <span className="font-medium">{fmtDate(quote.validUntil)}</span>
                         </div>
                     )}
                     {quote.reference && (
@@ -67,7 +74,7 @@ export function QuoteTemplate({ quote, companySettings, branding }) {
         <div className="flex justify-between mb-8 border-t border-b py-6 border-slate-200">
             <div className="w-1/2 space-y-1">
                 <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2">Quote For</h3>
-                <p className="font-bold text-lg text-slate-900">{quote.customer?.companyName}</p>
+                {quote.customer?.companyName && <p className="font-bold text-lg text-slate-900">{quote.customer.companyName}</p>}
                 {quote.customer?.address && <p className="text-sm text-gray-600 whitespace-pre-line">{quote.customer.address}</p>}
                 {quote.customer?.phone && (
                     <p className="text-sm text-gray-600">
@@ -169,8 +176,8 @@ export function QuoteTemplate({ quote, companySettings, branding }) {
             </table>
         </div>
 
-        {quote.validUntil && (
-            <p className="text-sm text-gray-500 italic mb-6">This quotation is valid until {format(new Date(quote.validUntil), "dd MMM yyyy")}.</p>
+        {fmtDate(quote.validUntil) && (
+            <p className="text-sm text-gray-500 italic mb-6">This quotation is valid until {fmtDate(quote.validUntil)}.</p>
         )}
 
         {/* Footer */}

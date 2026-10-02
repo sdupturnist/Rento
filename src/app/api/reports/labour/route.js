@@ -65,9 +65,9 @@ export async function GET(request) {
                 SUM(d.regularHours) as regularHours,
                 SUM(d.overtimeHours) as overtimeHours,
                 SUM(d.holidayHours) as holidayHours,
-                SUM(d.regularHours * COALESCE(d.rateSnapshot, 0)
-                    + d.overtimeHours * COALESCE(d.rateSnapshot, 0) * ?
-                    + d.holidayHours * COALESCE(d.rateSnapshot, 0) * ?) as estimatedCost,
+                SUM(d.regularHours * COALESCE(d.rateSnapshot, lab.hourlyRate, 0)
+                    + d.overtimeHours * COALESCE(d.rateSnapshot, lab.hourlyRate, 0) * ?
+                    + d.holidayHours * COALESCE(d.rateSnapshot, lab.hourlyRate, 0) * ?) as estimatedCost,
                 MIN(d.date) as firstDate,
                 MAX(d.date) as lastDate
             FROM \`daily_time_logs\` d

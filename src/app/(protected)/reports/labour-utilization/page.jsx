@@ -21,14 +21,23 @@ function LabourUtilizationInner() {
     const [labourId, setLabourId] = useState("all");
 
     // Query for labourer options
-    const { data: labourOptions = [] } = useQuery({
+    // A role with Reports:View but no Labours:View gets a 403 object here, never an array.
+    const { data: labourOptionsData, error: labourOptionsError } = useQuery({
         queryKey: ["labours-person-options"],
-        queryFn: () => fetch("/api/labours?mode=PERSON").then(res => res.json()),
+        queryFn: async () => {
+            const res = await fetch("/api/labours?mode=PERSON");
+            if (res.status === 403) throw new Error("NO_ACCESS");
+            const json = await res.json().catch(() => []);
+            return Array.isArray(json) ? json : [];
+        },
+        retry: false,
         staleTime: 30 * 1000,
     });
+    const labourOptions = Array.isArray(labourOptionsData) ? labourOptionsData : [];
+    const noLabourListAccess = labourOptionsError?.message === "NO_ACCESS";
 
     // Query for utilization report data
-    const { data, isLoading: loading } = useQuery({
+    const { data, isLoading: loading, error: reportError } = useQuery({
         queryKey: ["report", "labour-utilization", page, dateFrom, dateTo, labourId],
         queryFn: async () => {
             const params = new URLSearchParams();
@@ -38,13 +47,18 @@ function LabourUtilizationInner() {
             if (dateTo) params.append("dateTo", dateTo.toISOString());
             if (labourId !== "all") params.append("labourId", labourId);
             const res = await fetch(`/api/reports/labour-utilization?${params.toString()}`);
-            if (!res.ok) throw new Error("Failed to fetch report data");
+            if (!res.ok) {
+                const body = await res.json().catch(() => ({}));
+                if (res.status === 403) throw new Error("You do not have permission to view this report.");
+                if (res.status === 409 || body?.unavailable) throw new Error("Labour Utilization is available in Labour Person mode only. Switch Labour Mode to Person under Settings → Labour.");
+                throw new Error(body?.message || "Failed to fetch report data");
+            }
             return res.json();
         },
         staleTime: 60 * 1000,
     });
 
-    const labourers = data?.labourers || [];
+    const labourers = Array.isArray(data?.labourers) ? data.labourers : [];
     const total = data?.total || 0;
 
     const clearFilters = () => {
@@ -97,6 +111,7 @@ function LabourUtilizationInner() {
                 </div>
                 <div className="space-y-2">
                     <Label>Labour</Label>
+                    {noLabourListAccess && <p className="text-xs text-muted-foreground">You do not have permission to view the labour list (Labours: View is required to filter by labourer).</p>}
                     <Select value={labourId} onValueChange={setLabourId}>
                         <SelectTrigger>
                             <SelectValue placeholder="All"/>
@@ -124,6 +139,8 @@ function LabourUtilizationInner() {
                             <TableBody>
                                 {loading ? (<TableRow>
                                         <TableCell colSpan={4} className="h-24 text-center">Loading...</TableCell>
+                                    </TableRow>) : reportError ? (<TableRow>
+                                        <TableCell colSpan={4} className="h-24 text-center text-muted-foreground">{reportError.message}</TableCell>
                                     </TableRow>) : labourers.length === 0 ? (<TableRow>
                                         <TableCell colSpan={4} className="h-24 text-center">No labourers found.</TableCell>
                                     </TableRow>) : (labourers.map((labourer, idx) => (<TableRow key={idx} className="hover:bg-muted/40 border-border">
@@ -148,6 +165,15 @@ function LabourUtilizationInner() {
         </div>);
 }
 
+function NoAccessNotice({ title }) {
+    return (
+        <div className="p-6 space-y-4">
+            <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
+            <p className="text-muted-foreground">You do not have permission to view this report, or its settings could not be loaded. Please contact your administrator.</p>
+        </div>
+    );
+}
+
 function PersonModeNotice({ title }) {
     return (
         <div className="p-6 space-y-4">
@@ -160,10 +186,11 @@ function PersonModeNotice({ title }) {
 export default function LabourUtilizationReportPage() {
     const { data: labourSettings, isLoading: settingsLoading } = useQuery({
         queryKey: ["labour-settings-public"],
-        queryFn: () => fetch("/api/labours/settings").then((r) => (r.ok ? r.json() : null)),
+        queryFn: () => fetch("/api/labours/settings").then((r) => (r.ok ? r.json() : { accessError: r.status })),
         staleTime: 0, refetchOnMount: "always",
     });
     if (settingsLoading) return null;
+    if (labourSettings?.accessError) return <NoAccessNotice title="Labour Utilization Report" />;
     if (labourSettings?.labourMode !== "PERSON") return <PersonModeNotice title="Labour Utilization Report" />;
     return <LabourUtilizationInner />;
 }

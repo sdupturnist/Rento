@@ -9,7 +9,7 @@ export async function ensureDailyTimeLogColumns() {
          WHERE TABLE_SCHEMA = DATABASE()
            AND TABLE_NAME = 'daily_time_logs'
            AND COLUMN_NAME IN ('operatorRateSnapshot', 'isTimedShift', 'shiftStartAt',
-                                'operatorRegularHours', 'operatorOvertimeHours', 'operatorHolidayHours', 'operatorIsHoliday', 'labourMode')`
+                                'operatorRegularHours', 'operatorOvertimeHours', 'operatorHolidayHours', 'operatorIsHoliday', 'labourMode', 'rentTypeSnapshot')`
     );
     const existingColumns = new Set((rows || []).map((row) => row.COLUMN_NAME));
 
@@ -43,5 +43,11 @@ export async function ensureDailyTimeLogColumns() {
     // branch on this, never on the live global setting.
     if (!existingColumns.has("labourMode")) {
         await pool.query("ALTER TABLE `daily_time_logs` ADD COLUMN `labourMode` VARCHAR(10) NULL");
+    }
+    // Unit (HOURLY/DAILY/MONTHLY) that rateSnapshot is expressed in — set whenever a VEHICLE
+    // row snapshots the vehicle's baseRentAmount. NULL on older rows (readers fall back to the
+    // vehicle's current baseRentType; scripts/apply-rent-type-snapshot.js backfills them).
+    if (!existingColumns.has("rentTypeSnapshot")) {
+        await pool.query("ALTER TABLE `daily_time_logs` ADD COLUMN `rentTypeSnapshot` VARCHAR(10) NULL");
     }
 }

@@ -14,7 +14,7 @@ import { usePermissions } from "@/app/Components/auth/PermissionsProvider";
 import { DIAL_CODES } from "@/app/lib/phone-codes";
 
 export function CompanySettings({ onDirtyStateChange }) {
-    const { register, handleSubmit, reset, control, watch, formState: { isSubmitting, isDirty } } = useForm({
+    const { register, handleSubmit, reset, control, watch, formState: { isSubmitting, isDirty, errors } } = useForm({
         defaultValues: {
             companyName: "",
             companyEmail: "",
@@ -66,7 +66,8 @@ export function CompanySettings({ onDirtyStateChange }) {
                 const updated = await res.json();
                 reset({ ...sanitizeData(updated) });
             } else {
-                toast.error("Failed to save settings");
+                const err = await res.json().catch(() => null);
+                toast.error(err?.message || "Failed to save settings");
             }
         } catch (e) {
             toast.error("Error saving settings");
@@ -163,7 +164,12 @@ export function CompanySettings({ onDirtyStateChange }) {
                     {watchVatEnabled && (<div className="grid grid-cols-1 md:grid-cols-2 gap-4 animate-in fade-in slide-in-from-top-2 duration-300">
                         <div className="space-y-2">
                             <Label htmlFor="vatPercentage">VAT Percentage (%) <span className="text-red-500">*</span></Label>
-                            <Input id="vatPercentage" type="number" step="0.01" {...register("vatPercentage", { required: watchVatEnabled, valueAsNumber: true })} />
+                            <Input id="vatPercentage" type="number" step="0.01" min={0} max={100} aria-invalid={!!errors.vatPercentage} {...register("vatPercentage", {
+                                required: watchVatEnabled ? "VAT percentage is required" : false,
+                                valueAsNumber: true,
+                                validate: (v) => !watchVatEnabled || (Number.isFinite(v) && v >= 0 && v <= 100) || "VAT percentage must be between 0 and 100",
+                            })} />
+                            {errors.vatPercentage && <p className="text-xs text-destructive">{errors.vatPercentage.message || "VAT percentage must be between 0 and 100"}</p>}
                         </div>
                         <div className="space-y-2">
                             <Label htmlFor="taxNumber">VAT / Tax Number <span className="text-red-500">*</span></Label>

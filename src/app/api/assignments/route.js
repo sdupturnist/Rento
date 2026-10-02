@@ -1,6 +1,7 @@
 import { resolveBlockQuantity } from "@/app/lib/labour-mode";
 import { NextResponse } from "next/server";
 import { dbTenant, withTenantTransaction } from "@/app/lib/db";
+import { resolveBundlePrice } from "@/app/lib/bundle-price";
 import { z } from "zod";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
@@ -138,6 +139,21 @@ export async function GET(request) {
     if (hasDTL === "true") {
         whereClause += " AND EXISTS (SELECT 1 FROM `daily_time_logs` dtl WHERE dtl.assignmentId = a.id)";
     }
+    if (hideFullyBilled) {
+        // "Fully billed" = has billable logs and every billable log date sits inside a timesheet period
+        // linked to this assignment. Applied in SQL (before LIMIT/COUNT) so pages and totals stay correct.
+        whereClause += ` AND NOT (
+            EXISTS (SELECT 1 FROM \`daily_time_logs\` bd WHERE bd.assignmentId = a.id AND bd.isBillable = 1)
+            AND NOT EXISTS (
+                SELECT 1 FROM \`daily_time_logs\` bd WHERE bd.assignmentId = a.id AND bd.isBillable = 1
+                AND NOT EXISTS (
+                    SELECT 1 FROM \`timesheet_assignments\` bta
+                    JOIN \`timesheets\` bt ON bt.id = bta.timesheetId
+                    WHERE bta.assignmentId = a.id AND bd.date >= bt.periodStart AND bd.date <= bt.periodEnd
+                )
+            )
+        )`;
+    }
     if (search) {
         whereClause += " AND (a.assignmentCode LIKE ? OR c.companyName LIKE ? OR p.name LIKE ?)";
         const s = `%${search}%`;
@@ -208,12 +224,11 @@ export async function GET(request) {
         }));
 
         // Compute per-assignment DTL-vs-timesheet coverage — powers the "timesheet coverage" ring
-        // shown per assignment, and (opt-in) lets us hide assignments whose entire billable DTL
+        // shown per assignment, and (opt-in) lets us hide (in SQL, see hideFullyBilled above) assignments whose entire billable DTL
         // history is already covered by some existing timesheet(s), i.e. nothing left to bill.
         // Deliberately period-independent (compares against all DTL dates and all timesheet coverage
         // for the assignment) so it works the moment the assignment list loads, without requiring a
         // period to be selected first.
-        let finalAssignments = enriched;
         if (assignmentIds.length > 0) {
             const excludePlaceholders = assignmentIds.map(() => "?").join(",");
 
@@ -255,18 +270,11 @@ export async function GET(request) {
                 const totalDays = (dtlDatesByAssignment[a.id] || []).length;
                 a.timesheetCoverage = { coveredDays: coveredDaysFor(a.id), totalDays };
             }
-
-            if (hideFullyBilled) {
-                finalAssignments = enriched.filter((a) => {
-                    const { coveredDays, totalDays } = a.timesheetCoverage;
-                    return !(totalDays > 0 && coveredDays === totalDays);
-                });
-            }
         }
 
         return NextResponse.json({
-            assignments: finalAssignments,
-            total: finalAssignments === enriched ? countResult[0].total : finalAssignments.length,
+            assignments: enriched,
+            total: countResult[0].total,
             page,
             perPage,
         });
@@ -336,7 +344,7 @@ export async function POST(request) {
             // inside this transaction so concurrent bookings can't double-allocate
             // the same vehicle/operator/material/labour on the same date (TOCTOU).
             await lockAssignmentResources(tx, parsed.blocks);
-            await validateAssignmentBlocks(parsed.blocks);
+            await validateAssignmentBlocks(parsed.blocks, null, tx);
 
             const { code } = await reserveSequentialCode(tx, {
                 tableName: "assignment_settings",
@@ -370,6 +378,8 @@ export async function POST(request) {
 
             for (const block of parsed.blocks) {
                 if (block.blockType === "DETOUR") {
+                    // Freeze the template's bundle price on the block so later template edits can't re-price it.
+                    const bundlePrice = await resolveBundlePrice(tx, block);
                     // Insert DETOUR parent block
                     const [detourResult] = await tx.execute(`
                         INSERT INTO \`assignment_blocks\`
@@ -387,7 +397,7 @@ export async function POST(request) {
                         block.defaultHours ?? 8,
                         block.plannedOvertimeHours ?? 0,
                         block.bundleBilling ? 1 : 0,
-                        block.bundlePrice ?? null,
+                        bundlePrice,
                         block.billingCycle ?? null,
                         block.enableAutoTimeLogs ? 1 : 0,
                         block.includeWeekendsForAutoLogs ? 1 : 0,

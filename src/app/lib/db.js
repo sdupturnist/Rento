@@ -168,7 +168,10 @@ const createDbProxy = (dbFn) => {
             if (modelName === '$transaction') {
                 return async (callbackOrArray) => {
                     if (Array.isArray(callbackOrArray)) {
-                        return Promise.all(callbackOrArray);
+                        // Array form receives promises that are already running on separate pool
+                        // connections, so it can never be atomic. Fail loudly instead of
+                        // pretending (use withTenantTransaction / the callback form).
+                        throw new Error("$transaction([...]) array form is not supported by the Db shim; use withTenantTransaction() or the callback form.");
                     }
                     return withTenantTransaction(async (tx) => {
                         const txProxy = createDbProxy(async (sql, params) => tx.execute(sql, params));
@@ -180,6 +183,7 @@ const createDbProxy = (dbFn) => {
                 get: (modelTarget, methodName) => {
                     return async (args) => {
                         const tableName = tableMap[modelName] || modelName;
+                        assertShimArgsSupported(modelName, methodName, args);
                         if (methodName === 'findMany') {
                             let sql = `SELECT * FROM \`${tableName}\``;
                             const params = [];
@@ -326,11 +330,38 @@ function flattenData(data) {
     return result;
 }
 
+const SUPPORTED_WHERE_OPERATORS = new Set(['gte', 'lte', 'gt', 'lt', 'contains', 'not', 'in', 'notIn', 'mode']);
+
+// The shim only translates flat scalar `where`, `orderBy`, `take`/`skip`. Anything else that
+// Prisma would honour (relation `include`, nested `select`, `OR`/`AND`/`NOT`, `distinct`,
+// `cursor`, `groupBy`...) used to be dropped silently and returned wrong/partial data
+// (e.g. `include: { documents: true }` left `vehicle.documents` undefined). Throw instead.
+// Plain `select` is tolerated: the shim returns all columns, a harmless superset.
+function assertShimArgsSupported(modelName, methodName, args) {
+    if (!args || typeof args !== 'object') return;
+    const unsupportedKeys = ['include', 'distinct', 'cursor', 'having', 'by', '_count', '_avg', '_min', '_max'];
+    for (const k of unsupportedKeys) {
+        if (args[k] !== undefined) {
+            throw new Error(`Db shim: "${k}" is not supported (${modelName}.${methodName}); write a raw dbTenant() query with JOINs instead.`);
+        }
+    }
+    if (args.select && typeof args.select === 'object') {
+        for (const [field, v] of Object.entries(args.select)) {
+            if (v && typeof v === 'object') {
+                throw new Error(`Db shim: nested select on "${field}" is not supported (${modelName}.${methodName}); use a raw dbTenant() query.`);
+            }
+        }
+    }
+}
+
 function buildWhereClause(where, params) {
     if (!where || Object.keys(where).length === 0) return '';
     const parts = [];
     for (const [key, value] of Object.entries(where)) {
-        if (key === 'OR' || key === 'AND' || key === 'NOT') continue;
+        if (key === 'OR' || key === 'AND' || key === 'NOT') {
+            // Previously skipped silently, which widened the query to ignore the filter.
+            throw new Error(`Db shim does not support "${key}" in where; write a raw dbTenant() query instead.`);
+        }
         if (value === null) {
             parts.push(`\`${key}\` IS NULL`);
         } else if (typeof value === 'object' && !(value instanceof Date)) {
@@ -348,8 +379,9 @@ function buildWhereClause(where, params) {
                 parts.push(`\`${key}\` NOT IN (${value.notIn.map(() => '?').join(',')})`);
                 params.push(...value.notIn);
             }
-            if (value.is !== null && value.is !== undefined) {
-                if (value.is === null) parts.push(`\`${key}\` IS NULL`);
+            const unsupported = Object.keys(value).filter((op) => !SUPPORTED_WHERE_OPERATORS.has(op));
+            if (unsupported.length > 0 || Array.isArray(value)) {
+                throw new Error(`Db shim does not support where operator(s) [${unsupported.join(", ") || "array"}] on "${key}"; write a raw dbTenant() query instead.`);
             }
         } else {
             parts.push(`\`${key}\` = ?`);

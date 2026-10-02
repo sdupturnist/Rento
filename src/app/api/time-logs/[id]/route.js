@@ -6,12 +6,13 @@ import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { toLocalDateStr } from "@/app/lib/date-utils";
 import { findBlockingTimesheet } from "@/app/lib/timesheet-helpers";
+import { isDateWithinRange } from "@/app/lib/booking-guards";
 import { computeShiftStartAt, computeShiftEndAt, formatShiftLabel, isValidShiftTimeString } from "@/app/lib/shift-utils";
 import { ensureDailyTimeLogColumns } from "@/app/lib/daily-time-log-columns";
 import { ensureAssignmentBlockShiftColumns } from "@/app/lib/assignment-block-columns";
 import { checkTimeLogShiftConflict, checkFutureBlockShiftConflict } from "@/app/lib/availability";
 import { splitOperatorHours, splitLabourHours } from "@/app/lib/hour-split";
-import { getLabourSettings } from "@/app/lib/labour-mode";
+import { getLabourSettingsStrict } from "@/app/lib/labour-mode";
 
 const timeLogUpdateSchema = z.object({
     date: z.coerce.date().optional(),
@@ -94,7 +95,8 @@ export async function PUT(request, { params }) {
 
         // Fetch existing log
         const [existing] = await dbTenant(`
-            SELECT dtl.*, b.blockType as block_blockType, b.shiftStartTime as block_shiftStartTime
+            SELECT dtl.*, b.blockType as block_blockType, b.shiftStartTime as block_shiftStartTime,
+                   b.startDate as block_startDate, b.endDate as block_endDate
             FROM \`daily_time_logs\` dtl
             LEFT JOIN \`assignment_blocks\` b ON b.id = dtl.assignmentBlockId
             WHERE dtl.id = ? LIMIT 1
@@ -109,6 +111,42 @@ export async function PUT(request, { params }) {
                 { message: `Cannot edit — this log is part of ${blockingTimesheet.status === "INVOICED" ? "an invoiced" : "an approved"} timesheet (${blockingTimesheet.timesheetCode}).` },
                 { status: 403 }
             );
+        }
+
+        // Moving a log to another day: the target day must stay inside the log's own block range,
+        // must not land in an approved/invoiced timesheet period (the source-day lock above only
+        // covers where it is today), and must not collide with the block's log for that day.
+        if (data.date !== undefined && toLocalDateStr(data.date) !== toLocalDateStr(existingLog.date)) {
+            const targetDateStr = toLocalDateStr(data.date);
+            if (existingLog.block_startDate && existingLog.block_endDate) {
+                const bStart = toLocalDateStr(existingLog.block_startDate);
+                const bEnd = toLocalDateStr(existingLog.block_endDate);
+                if (!isDateWithinRange(targetDateStr, bStart, bEnd)) {
+                    return NextResponse.json(
+                        { message: `Date ${targetDateStr} is outside this log's block date range (${bStart} – ${bEnd}).` },
+                        { status: 400 }
+                    );
+                }
+            }
+            const targetLock = await findBlockingTimesheet({ ...existingLog, date: targetDateStr });
+            if (targetLock) {
+                return NextResponse.json(
+                    { message: `Cannot move to ${targetDateStr} — that day is part of ${targetLock.status === "INVOICED" ? "an invoiced" : "an approved"} timesheet (${targetLock.timesheetCode}).` },
+                    { status: 403 }
+                );
+            }
+            if (existingLog.assignmentBlockId) {
+                const [dupRows] = await dbTenant(
+                    `SELECT id FROM \`daily_time_logs\` WHERE assignmentBlockId = ? AND date = ? AND id != ? LIMIT 1`,
+                    [existingLog.assignmentBlockId, `${targetDateStr} 00:00:00`, id]
+                );
+                if (dupRows?.[0]) {
+                    return NextResponse.json(
+                        { message: `A time log already exists for this block on ${targetDateStr}. Edit that one instead.` },
+                        { status: 409 }
+                    );
+                }
+            }
         }
 
         const blockType = existingLog.blockType || existingLog.block_blockType || "VEHICLE";
@@ -174,7 +212,7 @@ export async function PUT(request, { params }) {
                         operatorHoursChanged = true;
                     }
                 } else if (isPersonLabour) {
-                    const { labourOtEnabled } = await getLabourSettings();
+                    const { labourOtEnabled } = await getLabourSettingsStrict();
                     const split = splitLabourHours(worked, { isWeekend: isHoliday || isWeekend, weekendTreatedAs: overrideWeekendTreatedAs, otLimit }, labourOtEnabled);
                     regularHours = split.regularHours;
                     overtimeHours = split.overtimeHours;

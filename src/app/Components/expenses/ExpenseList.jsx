@@ -2,7 +2,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { format } from "date-fns";
-import { Edit, Trash2, Eye, CheckCircle, Loader2 } from "lucide-react";
+import { Edit, Trash2, Eye, CheckCircle, Loader2, Undo2 } from "lucide-react";
 import { Button } from "@/app/Components/ui/button";
 import { Input } from "@/app/Components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, } from "@/app/Components/ui/card";
@@ -58,28 +58,29 @@ export function ExpenseList() {
     const [updatingId, setUpdatingId] = useState(null);
 
     const { mutate: confirmExpenseMutation } = useMutation({
-        mutationFn: async (id) => {
+        mutationFn: async ({ id, status }) => {
             const res = await fetch(`/api/expenses/${id}/status`, {
                 method: "PATCH",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ status: "CONFIRMED" })
+                body: JSON.stringify({ status })
             });
-            if (!res.ok) throw new Error("Failed to confirm expense");
+            if (!res.ok) throw new Error(status === "DRAFT" ? "Failed to revert expense" : "Failed to confirm expense");
             return res.json();
         },
-        onMutate: (id) => setUpdatingId(id),
-        onSuccess: async () => {
-            toast.success("Expense confirmed");
+        onMutate: ({ id }) => setUpdatingId(id),
+        onSuccess: async (_data, { status }) => {
+            toast.success(status === "DRAFT" ? "Expense reverted to Draft" : "Expense confirmed");
             await queryClient.refetchQueries({
                 queryKey: ["expenses"],
                 exact: false,
             });
         },
-        onError: () => toast.error("Failed to confirm expense"),
+        onError: (error) => toast.error(error.message),
         onSettled: () => setUpdatingId(null),
     });
 
-    const confirmExpense = (id) => confirmExpenseMutation(id);
+    const confirmExpense = (id) => confirmExpenseMutation({ id, status: "CONFIRMED" });
+    const revertExpense = (id) => confirmExpenseMutation({ id, status: "DRAFT" });
 
     const { mutate: deleteExpenseMutation, isPending: isDeleting } = useMutation({
         mutationFn: async (id) => {
@@ -235,14 +236,27 @@ export function ExpenseList() {
                                             <Eye className="h-3.5 w-3.5 mr-1" /> Details
                                         </Link>
                                     </Button>
-                                    {canEdit && (
+                                    {canEdit && record.status === "CONFIRMED" && (
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={() => revertExpense(record.id)}
+                                            disabled={updatingId === record.id}
+                                            className="h-8 text-xs px-2 text-amber-600 hover:text-amber-700 shrink-0"
+                                            title="Confirmed expenses are locked. Revert to Draft to edit or delete."
+                                        >
+                                            {updatingId === record.id ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <Undo2 className="h-3.5 w-3.5 mr-1" />}
+                                            Revert
+                                        </Button>
+                                    )}
+                                    {canEdit && record.status !== "CONFIRMED" && (
                                         <Button variant="ghost" size="sm" asChild className="h-8 text-xs px-2">
                                             <Link href={`/expenses/edit/${record.id}`}>
                                                 <Edit className="h-3.5 w-3.5 mr-1" /> Edit
                                             </Link>
                                         </Button>
                                     )}
-                                    {canDelete && (
+                                    {canDelete && record.status !== "CONFIRMED" && (
                                         <Button
                                             variant="ghost"
                                             size="sm"
@@ -318,14 +332,26 @@ export function ExpenseList() {
                                                         <Eye className="h-4 w-4" />
                                                     </Button>
                                                 </Link>
-                                                <Link href={`/expenses/edit/${record.id}`}>
-                                                    {canEdit && (
+                                                {canEdit && record.status === "CONFIRMED" && (
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        title="Confirmed expenses are locked. Revert to Draft to edit or delete."
+                                                        onClick={() => revertExpense(record.id)}
+                                                        disabled={updatingId === record.id}
+                                                        className="text-amber-600 hover:text-amber-700"
+                                                    >
+                                                        {updatingId === record.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Undo2 className="h-4 w-4" />}
+                                                    </Button>
+                                                )}
+                                                {canEdit && record.status !== "CONFIRMED" && (
+                                                    <Link href={`/expenses/edit/${record.id}`}>
                                                         <Button variant="ghost" size="icon" title="Edit">
                                                             <Edit className="h-4 w-4" />
                                                         </Button>
-                                                    )}
-                                                </Link>
-                                                {canDelete && (
+                                                    </Link>
+                                                )}
+                                                {canDelete && record.status !== "CONFIRMED" && (
                                                     <Button variant="ghost" size="icon" onClick={() => setRecordToDelete(record.id)}>
                                                         <Trash2 className="h-4 w-4 text-red-500" />
                                                     </Button>

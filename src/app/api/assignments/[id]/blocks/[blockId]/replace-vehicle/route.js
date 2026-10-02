@@ -5,7 +5,9 @@ import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { AppError } from "@/app/lib/errors";
-import { checkVehicleAvailability } from "@/app/lib/availability";
+import { checkVehicleAvailability, lockAssignmentResources, withAvailabilityExecutor } from "@/app/lib/availability";
+import { moveLogsToSplitBlock } from "@/app/lib/booking-guards";
+import { ensureDailyTimeLogColumns } from "@/app/lib/daily-time-log-columns";
 
 const replaceVehicleSchema = z.object({
     replacementDate: z.string().transform((val) => new Date(val)),
@@ -31,9 +33,17 @@ export async function POST(request, { params }) {
 
         // Split logic runs inside a transaction: fetch + availability re-check + writes must be
         // atomic, otherwise a concurrent request could pass the conflict check before either commits.
+        // DDL auto-commits, so make sure rentTypeSnapshot exists BEFORE the transaction opens.
+        await ensureDailyTimeLogColumns();
         const newBlock = await withTenantTransaction(async (tx) => {
+            // Same locking as a normal save, and it MUST be the first statement of the transaction:
+            // lock the new resource row before any plain read so the snapshot used by the availability
+            // check below is taken after the lock is held (REPEATABLE READ), otherwise a concurrent
+            // booking committed while we waited would be invisible (TOCTOU double-booking).
+            await lockAssignmentResources(tx, [{ vehicleId: newVehicleId }]);
+
             const [bRows] = await tx.execute(
-                `SELECT * FROM \`assignment_blocks\` WHERE id = ? AND assignmentId = ? LIMIT 1`,
+                `SELECT * FROM \`assignment_blocks\` WHERE id = ? AND assignmentId = ? LIMIT 1 FOR UPDATE`,
                 [blockId, assignmentId]
             );
             const originalBlock = bRows?.[0];
@@ -46,6 +56,16 @@ export async function POST(request, { params }) {
                 throw new AppError("Cannot replace vehicle on a stopped block", 400);
             }
 
+            // Timed-shift patterns live on the parent detour block for detour slots.
+            let shiftSrc = originalBlock;
+            if (originalBlock.detourBlockId) {
+                const [pRows] = await tx.execute(`SELECT isTimedShift, shiftStartTime, shiftDurationHours FROM \`assignment_blocks\` WHERE id = ? LIMIT 1`, [originalBlock.detourBlockId]);
+                if (pRows?.[0]) shiftSrc = pRows[0];
+            }
+            const shiftOptions = shiftSrc.isTimedShift
+                ? { shiftStartTime: shiftSrc.shiftStartTime, shiftDurationHours: shiftSrc.shiftDurationHours }
+                : null;
+
             const originalStart = new Date(originalBlock.startDate);
             const originalEnd = new Date(originalBlock.endDate);
 
@@ -55,15 +75,20 @@ export async function POST(request, { params }) {
 
             // Validate availability of the new vehicle over the remaining window, excluding this
             // same assignment (the block being split away from is not itself a real conflict).
-            const availability = await checkVehicleAvailability(
+            const availability = await withAvailabilityExecutor(tx, () => checkVehicleAvailability(
                 newVehicleId,
                 replacementDate,
                 originalEnd,
                 !!originalBlock.includeWeekendsForAutoLogs,
-                assignmentId
-            );
+                assignmentId,
+                shiftOptions
+            ));
             if (!availability.available) {
                 const conf = availability.conflicts[0];
+                if (!conf) {
+                    // No conflicting booking: the replacement vehicle itself is not ACTIVE.
+                    throw new AppError("Replacement vehicle is not available (it is not ACTIVE).", 409);
+                }
                 throw new AppError(
                     `Replacement vehicle is already assigned to ${conf.customer} from ${new Date(conf.startDate).toDateString()} to ${new Date(conf.endDate).toDateString()}`,
                     409
@@ -91,15 +116,18 @@ export async function POST(request, { params }) {
             // Create the new segment block with the replacement vehicle, same operator.
             const [insertResult] = await tx.execute(
                 `INSERT INTO \`assignment_blocks\`
-                 (assignmentId, blockType, vehicleId, operatorId, withOperator, billingCycle,
+                 (assignmentId, blockType, vehicleId, operatorId, withOperator, workType, isBillable, detourBlockId, billingCycle,
                   startDate, endDate, enableAutoTimeLogs, plannedOvertimeHours, includeWeekendsForAutoLogs,
                   isTimedShift, shiftStartTime, shiftDurationHours, status, createdAt, updatedAt)
-                 VALUES (?, 'VEHICLE', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', NOW(), NOW())`,
+                 VALUES (?, 'VEHICLE', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', NOW(), NOW())`,
                 [
                     assignmentId,
                     newVehicleId,
                     originalBlock.operatorId,
                     originalBlock.withOperator,
+                    originalBlock.workType ?? null,
+                    originalBlock.isBillable ?? 1,
+                    originalBlock.detourBlockId ?? null,
                     originalBlock.billingCycle,
                     replacementDate,
                     originalBlock.endDate,
@@ -112,6 +140,18 @@ export async function POST(request, { params }) {
                 ]
             );
             const newBlockId = insertResult.insertId;
+
+            // Hand the old block's logs from the replacement date onward to the new segment (new
+            // vehicle + its snapshots) so the swap day is billed once, not for both vehicles.
+            const [nvRows] = await tx.execute(`SELECT regNo, baseRentAmount, baseRentType FROM \`vehicles\` WHERE id = ? LIMIT 1`, [newVehicleId]);
+            await moveLogsToSplitBlock(tx, {
+                fromBlockId: blockId,
+                toBlockId: newBlockId,
+                fromDate: replacementDate,
+                // Repricing to the new vehicle: the unit travels with the rate (new vehicle's rent type).
+                setSql: "vehicleId = ?, resourceNameSnapshot = ?, rateSnapshot = ?, rentTypeSnapshot = ?",
+                setParams: [newVehicleId, nvRows?.[0]?.regNo ?? null, nvRows?.[0]?.baseRentAmount ?? null, nvRows?.[0]?.baseRentAmount != null ? (nvRows?.[0]?.baseRentType ?? null) : null],
+            });
 
             const [attachments] = await tx.execute(
                 `SELECT name, url, remarks FROM \`assignment_block_attachments\` WHERE assignmentBlockId = ?`,

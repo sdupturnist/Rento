@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { useState } from "react";
 import { PermissionGate } from "@/app/Components/auth/PermissionGate";
 import { generateQuotePDF } from "@/app/lib/quote-pdf";
+import { canDeleteQuoteStatus } from "@/app/lib/quote-status";
 
 export function QuoteActions({ quote, companySettings, branding, showOperator, groupDetour, showInDays, showNarration }) {
     const router = useRouter();
@@ -113,11 +114,14 @@ export function QuoteActions({ quote, companySettings, branding, showOperator, g
             </PermissionGate>
         )}
 
+        {/* Accepted quotes are binding and superseded ones are revision history: neither can be deleted (the API enforces it too). */}
+        {canDeleteQuoteStatus(quote.status) && (
         <PermissionGate module="Quotes" action="Delete">
             <Button variant="destructive" onClick={() => setShowDelete(true)} className="gap-2">
                 <Trash2 className="h-4 w-4" /> Delete
             </Button>
         </PermissionGate>
+        )}
 
         <AlertDialog open={showDelete} onOpenChange={setShowDelete}>
             <AlertDialogContent>

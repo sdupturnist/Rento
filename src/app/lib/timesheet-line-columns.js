@@ -21,7 +21,7 @@ export async function ensureTimesheetLineColumns() {
          FROM INFORMATION_SCHEMA.COLUMNS
          WHERE TABLE_SCHEMA = DATABASE()
            AND TABLE_NAME = 'timesheet_lines'
-           AND COLUMN_NAME IN ('assignmentBlockId', 'billedHours', 'labourMode')`
+           AND COLUMN_NAME IN ('assignmentBlockId', 'billedHours', 'labourMode', 'rentTypeSnapshot')`
     );
     const existingColumns = new Set((rows || []).map((row) => row.COLUMN_NAME));
 
@@ -34,5 +34,10 @@ export async function ensureTimesheetLineColumns() {
     // Snapshot of the labour row's mode (QUANTITY/PERSON); NULL for non-labour lines.
     if (!existingColumns.has("labourMode")) {
         await pool.query("ALTER TABLE `timesheet_lines` ADD COLUMN `labourMode` VARCHAR(10) NULL");
+    }
+    // Unit (HOURLY/DAILY/MONTHLY) that a VEHICLE line's rateSnapshot is expressed in, carried
+    // over from the daily_time_logs row so invoices don't re-read the vehicle's current type.
+    if (!existingColumns.has("rentTypeSnapshot")) {
+        await pool.query("ALTER TABLE `timesheet_lines` ADD COLUMN `rentTypeSnapshot` VARCHAR(10) NULL");
     }
 }

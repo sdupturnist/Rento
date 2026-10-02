@@ -10,7 +10,7 @@ import { ensureTimesheetSettingsColumns } from "@/app/lib/timesheet-settings-sch
 import { ensureTimesheetColumns } from "@/app/lib/timesheet-schema";
 import { ensureDailyTimeLogColumns } from "@/app/lib/daily-time-log-columns";
 import { ensureTimesheetLineColumns } from "@/app/lib/timesheet-line-columns";
-import { getLabourSettings } from "@/app/lib/labour-mode";
+import { getLabourSettingsStrict } from "@/app/lib/labour-mode";
 import { AppError } from "@/app/lib/errors";
 
 export async function POST(request) {
@@ -123,7 +123,7 @@ export async function POST(request) {
 
         // 4. Aggregation — one line per resource per day (Detailed mode)
         // The labour OT switch is snapshotted onto the timesheet header below.
-        const { labourOtEnabled } = await getLabourSettings();
+        const { labourOtEnabled } = await getLabourSettingsStrict();
         const linesToCreate = aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter, overtimeMultiplier, holidayMultiplier, weekendTreatedAs, labourOtEnabled });
 
         // Fetch project LPO to carry forward to timesheet

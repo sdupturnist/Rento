@@ -4,7 +4,7 @@ import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { checkEntityUsage, buildUsageError } from "@/app/lib/entity-usage";
-import { labourQuantitySchema, labourPersonSchema } from "@/app/lib/labour-schema";
+import { labourQuantitySchema, labourPersonSchema, findDuplicateLabourPerson } from "@/app/lib/labour-schema";
 import { deleteFilesByUrl } from "@/app/lib/storage";
 import { revalidatePath } from "next/cache";
 import * as z from "zod";
@@ -57,7 +57,12 @@ export async function PUT(request, props) {
                 if (dupe?.[0])
                     return NextResponse.json({ message: `A labourer with email "${data.email}" already exists (${dupe[0].labourType}).` }, { status: 409 });
             }
-            const [oldDocRows] = await dbTenant("SELECT url FROM `labour_documents` WHERE labourId = ?", [id]);
+            if (!["INACTIVE", "DISABLED"].includes(data.status)) {
+                const dupe = await findDuplicateLabourPerson(dbTenant, { name: data.name, phoneNumber: data.phoneNumber, excludeId: id });
+                if (dupe)
+                    return NextResponse.json({ message: `A labourer named "${dupe.labourType}" with phone number "${data.phoneNumber}" already exists.` }, { status: 409 });
+            }
+            const [oldDocRows] = await dbTenant("SELECT id, documentTypeId, name, url, expiryDate FROM `labour_documents` WHERE labourId = ?", [id]);
             const oldDocUrls = (oldDocRows || []).map((d) => d.url).filter(Boolean);
 
             await withTenantTransaction(async (tx) => {
@@ -69,13 +74,30 @@ export async function PUT(request, props) {
                         data.email || null, data.address || null, data.status, data.baseRateType, data.hourlyRate, id,
                     ]
                 );
-                await tx.execute("DELETE FROM `labour_documents` WHERE labourId = ?", [id]);
+                // Merge instead of delete-all + re-insert: a document whose file (url) is unchanged
+                // keeps its row (id / createdAt), changed metadata is updated in place, new ones
+                // are inserted and only documents missing from the payload are deleted.
+                const existingByUrl = new Map((oldDocRows || []).map((d) => [d.url, d]));
+                const keptIds = new Set();
                 for (const doc of data.documents || []) {
-                    await tx.execute(
-                        `INSERT INTO \`labour_documents\` (labourId, documentTypeId, name, url, expiryDate, createdAt)
-                         VALUES (?, ?, ?, ?, ?, NOW())`,
-                        [id, doc.documentTypeId, doc.name ?? "", doc.url, doc.expiryDate ? new Date(doc.expiryDate) : null]
-                    );
+                    const expiry = doc.expiryDate ? new Date(doc.expiryDate) : null;
+                    const existing = existingByUrl.get(doc.url);
+                    if (existing && !keptIds.has(existing.id)) {
+                        keptIds.add(existing.id);
+                        await tx.execute(
+                            "UPDATE `labour_documents` SET documentTypeId = ?, name = ?, expiryDate = ? WHERE id = ? AND labourId = ?",
+                            [doc.documentTypeId, doc.name ?? "", expiry, existing.id, id]
+                        );
+                    } else {
+                        await tx.execute(
+                            `INSERT INTO \`labour_documents\` (labourId, documentTypeId, name, url, expiryDate, createdAt)
+                             VALUES (?, ?, ?, ?, ?, NOW())`,
+                            [id, doc.documentTypeId, doc.name ?? "", doc.url, expiry]
+                        );
+                    }
+                }
+                for (const old of oldDocRows || []) {
+                    if (!keptIds.has(old.id)) await tx.execute("DELETE FROM `labour_documents` WHERE id = ? AND labourId = ?", [old.id, id]);
                 }
             });
 

@@ -6,6 +6,7 @@ import { Input } from "@/app/Components/ui/input";
 import { Button } from "@/app/Components/ui/button";
 import { Switch } from "@/app/Components/ui/switch";
 import { toast } from "sonner";
+import { timesheetSettingsSchema, issuesToFieldErrors, firstIssueMessage, LIMITS } from "@/app/lib/settings-validation";
 import { Loader2 } from "lucide-react";
 import { Separator } from "@/app/Components/ui/separator";
 import { PermissionGate } from "@/app/Components/auth/PermissionGate";
@@ -26,6 +27,7 @@ export function TimesheetSettings({ onDirtyStateChange }) {
     });
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
+    const [fieldErrors, setFieldErrors] = useState({});
     useEffect(() => {
         fetchSettings();
     }, []);
@@ -53,6 +55,13 @@ export function TimesheetSettings({ onDirtyStateChange }) {
         }
     };
     const handleSave = async () => {
+        const check = timesheetSettingsSchema.safeParse(settings);
+        if (!check.success) {
+            setFieldErrors(issuesToFieldErrors(check.error.issues));
+            toast.error(firstIssueMessage(check.error.issues));
+            return;
+        }
+        setFieldErrors({});
         setSaving(true);
         try {
             const response = await fetch("/api/settings/timesheet", {
@@ -67,12 +76,13 @@ export function TimesheetSettings({ onDirtyStateChange }) {
                 toast.success("Timesheet settings updated successfully");
             }
             else {
-                throw new Error("Failed to update");
+                const err = await response.json().catch(() => null);
+                throw new Error(err?.message || err?.error || "Failed to update");
             }
         }
         catch (error) {
             console.error("Failed to save settings", error);
-            toast.error("Failed to save timesheet settings");
+            toast.error(error?.message && error.message !== "Failed to update" ? error.message : "Failed to save timesheet settings");
         }
         finally {
             setSaving(false);
@@ -92,22 +102,25 @@ export function TimesheetSettings({ onDirtyStateChange }) {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div className="space-y-2">
                     <Label htmlFor="prefix">Prefix</Label>
-                    <Input id="prefix" value={settings.codePrefix} onChange={(e) => setSettings({ ...settings, codePrefix: e.target.value })} placeholder="TS" />
+                    <Input id="prefix" maxLength={LIMITS.prefixMax} aria-invalid={!!fieldErrors.codePrefix} value={settings.codePrefix} onChange={(e) => setSettings({ ...settings, codePrefix: e.target.value })} placeholder="TS" />
                     <p className="text-xs text-muted-foreground">e.g., TS</p>
+                    {fieldErrors.codePrefix && <p className="text-xs text-destructive">{fieldErrors.codePrefix}</p>}
                 </div>
                 <div className="space-y-2">
                     <Label htmlFor="start">Starting Number</Label>
-                    <Input id="start" type="number" min={1} value={settings.startingNumber} onChange={(e) => setSettings({ ...settings, startingNumber: parseInt(e.target.value) })} />
+                    <Input id="start" type="number" min={LIMITS.startingMin} max={LIMITS.startingMax} aria-invalid={!!fieldErrors.startingNumber} value={settings.startingNumber ?? ""} onChange={(e) => setSettings({ ...settings, startingNumber: e.target.value })} />
                     <p className="text-xs text-muted-foreground">e.g., 1</p>
+                    {fieldErrors.startingNumber && <p className="text-xs text-destructive">{fieldErrors.startingNumber}</p>}
                 </div>
                 <div className="space-y-2">
                     <Label htmlFor="padding">Padding</Label>
-                    <Input id="padding" type="number" min={2} max={10} value={settings.numberPadding} onChange={(e) => setSettings({ ...settings, numberPadding: parseInt(e.target.value) })} />
+                    <Input id="padding" type="number" min={LIMITS.paddingMin} max={LIMITS.paddingMax} aria-invalid={!!fieldErrors.numberPadding} value={settings.numberPadding ?? ""} onChange={(e) => setSettings({ ...settings, numberPadding: e.target.value })} />
                     <p className="text-xs text-muted-foreground">Digits (e.g., 5 for 00001)</p>
+                    {fieldErrors.numberPadding && <p className="text-xs text-destructive">{fieldErrors.numberPadding}</p>}
                 </div>
             </div>
             <div className="bg-muted p-4 rounded-md">
-                <p className="text-sm text-muted-foreground">Preview: <span className="font-mono font-medium text-foreground">{settings.codePrefix}-{String(settings.startingNumber).padStart(Number(settings.numberPadding), '0')}</span></p>
+                <p className="text-sm text-muted-foreground">Preview: <span className="font-mono font-medium text-foreground">{settings.codePrefix}-{String(settings.startingNumber).padStart(Math.min(Math.max(Number(settings.numberPadding) || 0, 0), LIMITS.paddingMax), '0')}</span></p>
             </div>
 
             <Separator />

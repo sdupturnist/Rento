@@ -2,6 +2,7 @@ import { dbTenant } from "@/app/lib/db";
 import { format } from "date-fns";
 import { formatShiftLabel } from "@/app/lib/shift-utils";
 import { splitOperatorHours, splitLabourHours } from "@/app/lib/hour-split";
+import { effectiveRentType, toHourlyRate } from "@/app/lib/rent-type-snapshot";
 
 /**
  * Appended to a grouping key for a timed-shift DTL row so two different
@@ -145,6 +146,8 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
                     assignmentBlockId: log.assignmentBlockId ?? null,
                     resourceNameSnapshot: appendShiftLabel(log.vehicle_regNo ?? log.resourceNameSnapshot ?? null, log),
                     rateSnapshot: log.rateSnapshot ?? log.baseRentAmount ?? null,
+                    // Unit rateSnapshot is in: the log's own snapshot, else the vehicle's current type.
+                    rentTypeSnapshot: effectiveRentType({ rateSnapshot: log.rateSnapshot, rentTypeSnapshot: log.rentTypeSnapshot, currentRentType: log.baseRentType }) ?? null,
                 });
             }
 
@@ -164,9 +167,7 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
             // live-joined rate only for DTL rows created before rateSnapshot/operatorRateSnapshot
             // existed on this row.
             const rawRate = Number(log.rateSnapshot ?? log.baseRentAmount ?? 0);
-            const vHourlyRate = log.baseRentType === "HOURLY" ? rawRate
-                : log.baseRentType === "DAILY" ? rawRate / fullDayHours
-                : rawRate / 30 / fullDayHours;
+            const vHourlyRate = toHourlyRate(rawRate, effectiveRentType({ rateSnapshot: log.rateSnapshot, rentTypeSnapshot: log.rentTypeSnapshot, currentRentType: log.baseRentType }), fullDayHours);
             const totalHrs = logRegular + logOvertime + logHoliday;
             // Block override wins if set; otherwise the assignment's own billingCycle is the
             // real default (what the "Default (DAILY)" placeholder on the block's override
@@ -247,8 +248,11 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
             else key = `L-${dateStr}-${log.labourTypeId}`;
 
             if (!groupedLines.has(key)) {
-                let resourceNameSnapshot = null, rateSnapshot = null;
-                if (blockType === "VEHICLE") { resourceNameSnapshot = log.vehicle_regNo; rateSnapshot = log.rateSnapshot ?? log.baseRentAmount; }
+                let resourceNameSnapshot = null, rateSnapshot = null, rentTypeSnapshot = null;
+                if (blockType === "VEHICLE") {
+                    resourceNameSnapshot = log.vehicle_regNo; rateSnapshot = log.rateSnapshot ?? log.baseRentAmount;
+                    rentTypeSnapshot = effectiveRentType({ rateSnapshot: log.rateSnapshot, rentTypeSnapshot: log.rentTypeSnapshot, currentRentType: log.baseRentType }) ?? null;
+                }
                 else if (blockType === "OPERATOR") { resourceNameSnapshot = log.operator_name; rateSnapshot = log.rateSnapshot ?? log.hourlyRate; }
                 else if (blockType === "MATERIAL") { resourceNameSnapshot = log.material_name; rateSnapshot = log.rateSnapshot ?? log.material_costPerDay; }
                 else if (isPersonLabour) { resourceNameSnapshot = log.labour_type_name; rateSnapshot = log.rateSnapshot ?? log.labour_hourlyRate; }
@@ -273,6 +277,7 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
                     assignmentBlockId: log.assignmentBlockId ?? null,
                     resourceNameSnapshot,
                     rateSnapshot: rateSnapshot ?? null,
+                    rentTypeSnapshot,
                 });
             }
 
@@ -316,9 +321,7 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
 
                 if (blockType === "VEHICLE") {
                     const rawRate = Number(log.rateSnapshot ?? log.baseRentAmount ?? 0);
-                    const vHourlyRate = log.baseRentType === "HOURLY" ? rawRate
-                        : log.baseRentType === "DAILY" ? rawRate / fullDayHours
-                        : rawRate / 30 / fullDayHours;
+                    const vHourlyRate = toHourlyRate(rawRate, effectiveRentType({ rateSnapshot: log.rateSnapshot, rentTypeSnapshot: log.rentTypeSnapshot, currentRentType: log.baseRentType }), fullDayHours);
                     const totalHrs = logRegular + logOvertime + logHoliday;
                     // Block override wins if set; otherwise the assignment's own billingCycle is
                     // the real default (what the "Default (DAILY)" placeholder on the block's
@@ -398,9 +401,9 @@ export async function insertTimesheetLines(tx, timesheetId, lines) {
                 vehicleId, operatorId, materialId, labourTypeId,
                 regularHours, overtimeHours, holidayHours, totalHours, billedHours,
                 quantity, calculatedAmount,
-                detourBlockId, assignmentBlockId, resourceNameSnapshot, rateSnapshot, labourMode,
+                detourBlockId, assignmentBlockId, resourceNameSnapshot, rateSnapshot, labourMode, rentTypeSnapshot,
                 createdAt, updatedAt
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
         `, [
             timesheetId, line.date,
             line.blockType, line.isBillable,
@@ -408,7 +411,7 @@ export async function insertTimesheetLines(tx, timesheetId, lines) {
             line.regularHours, line.overtimeHours, line.holidayHours, totalHours, line.billedHours ?? null,
             line.quantity || null, line.calculatedAmount,
             line.detourBlockId, line.assignmentBlockId ?? null, line.resourceNameSnapshot, line.rateSnapshot,
-            line.labourMode ?? null,
+            line.labourMode ?? null, line.rentTypeSnapshot ?? null,
         ]);
     }
 }

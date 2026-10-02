@@ -31,6 +31,7 @@ rento.sql
 rentodemo.sql
 rentoautomation.bat
 rentoproduction.sql
+rento_highway_standalone.sql
 website design and development email template.html
 demo_data.md
 RentO_Video_Walkthrough_Scripts.docx
@@ -50,3 +51,6 @@ sql_changes15sept.sql
 newchanges*.md
 changesincode*.md
 sql_changes*.sql
+
+# Separate multi-tenant SaaS repo (own .git) - never commit from this repo
+RentO/

@@ -4,6 +4,7 @@ import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { validateMaintenanceCost } from "@/app/lib/maintenance-utils";
 import { logActivity } from "@/app/lib/logger";
+import { maintenanceNeedsConflictCheck, maintenanceConflictWindow, findMaintenanceAssignmentConflict, maintenanceConflictMessage } from "@/app/lib/maintenance-conflicts";
 
 export async function GET(request, { params }) {
     try {
@@ -73,6 +74,23 @@ export async function PUT(request, { params }) {
         if (!costValidation.valid)
             return NextResponse.json({ message: costValidation.error }, { status: 400 });
 
+        // Same maintenance-vs-assignment rule as creating one: a live (scheduled/in-progress)
+        // record may not take a vehicle out of service while an assignment block holds it.
+        const nextEndDate = endDate
+            ? new Date(endDate)
+            : (status === "COMPLETED" ? (existing.endDate || new Date()) : null);
+        const nextRecord = {
+            status: status !== undefined ? status : existing.status,
+            startDate: startDate !== undefined ? new Date(startDate) : existing.startDate,
+            endDate: nextEndDate,
+        };
+        if (maintenanceNeedsConflictCheck(existing, nextRecord)) {
+            const win = maintenanceConflictWindow(nextRecord);
+            const conflict = win && await findMaintenanceAssignmentConflict(existing.vehicleId, win.start, win.end);
+            if (conflict)
+                return NextResponse.json({ message: maintenanceConflictMessage(conflict) }, { status: 400 });
+        }
+
         const fields = [];
         const values = [];
         if (maintenanceTypeId !== undefined) { fields.push("maintenanceTypeId = ?"); values.push(parseInt(maintenanceTypeId)); }
@@ -99,13 +117,15 @@ export async function PUT(request, { params }) {
         } else if (status !== undefined && existing.status === "IN_PROGRESS") {
             // Moving away from IN_PROGRESS (completed/cancelled/rescheduled) — release the
             // vehicle back to ACTIVE, unless another maintenance on it is still IN_PROGRESS.
+            // Only a vehicle still marked UNDER_MAINTENANCE is released: one someone has since
+            // set to INACTIVE (or any other status) is left exactly as it is.
             const [[{ count }]] = await dbTenant(
                 `SELECT COUNT(*) as count FROM \`maintenances\` WHERE vehicleId = ? AND status = 'IN_PROGRESS' AND id != ?`,
                 [existing.vehicleId, maintenanceId]
             );
             if (count === 0) {
                 await dbTenant(
-                    `UPDATE \`vehicles\` SET status = 'ACTIVE', updatedAt = NOW() WHERE id = ?`,
+                    `UPDATE \`vehicles\` SET status = 'ACTIVE', updatedAt = NOW() WHERE id = ? AND status = 'UNDER_MAINTENANCE'`,
                     [existing.vehicleId]
                 );
             }
@@ -160,7 +180,7 @@ export async function DELETE(request, { params }) {
             );
             if (count === 0) {
                 await dbTenant(
-                    `UPDATE \`vehicles\` SET status = 'ACTIVE', updatedAt = NOW() WHERE id = ?`,
+                    `UPDATE \`vehicles\` SET status = 'ACTIVE', updatedAt = NOW() WHERE id = ? AND status = 'UNDER_MAINTENANCE'`,
                     [existing.vehicleId]
                 );
             }

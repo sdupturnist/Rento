@@ -39,7 +39,7 @@ export async function GET(request) {
         const session = await getSession();
         if (!session)
             return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
-        const canView = await verifySessionPermission(session, "Operators", "View");
+        const canView = (await verifySessionPermission(session, "Operators", "View")) || (await verifySessionPermission(session, "Reports", "View")); // Reports-only roles need this list for report filter dropdowns
         if (!canView)
             return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 

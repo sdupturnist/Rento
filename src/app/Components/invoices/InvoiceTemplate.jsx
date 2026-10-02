@@ -3,12 +3,26 @@ import { CurrencySymbol } from "@/app/Components/ui/CurrencySymbol";
 
 // Helper: format amount with official symbol for AED, else use currency code
 function fmt(amount, currency) {
-    const num = new Intl.NumberFormat('en-AE', { minimumFractionDigits: 2 }).format(Number(amount));
+    const num = new Intl.NumberFormat('en-AE', { minimumFractionDigits: 2 }).format(Number(amount) || 0);
     return num;
 }
 
-export function InvoiceTemplate({ invoice, settings, companySettings, branding }) {
-    const totalAmount = Number(invoice.totalAmount);
+// Null-safe date formatting: a missing/invalid date yields "" instead of throwing (date-fns
+// format() throws a RangeError on an Invalid Date, and new Date(null) would print 1970).
+function fmtDate(value) {
+    if (!value) return "";
+    const d = new Date(value);
+    return isNaN(d.getTime()) ? "" : format(d, "dd MMM yyyy");
+}
+
+export function InvoiceTemplate({ invoice, settings: settingsProp, companySettings: companyProp, branding: brandingProp }) {
+    // Every nested object can be absent (deleted customer, unset settings): default to {} and
+    // omit absent fields instead of crashing or printing placeholders.
+    const customer = invoice.customer || {};
+    const companySettings = companyProp || {};
+    const settings = settingsProp || {};
+    const branding = brandingProp || {};
+    const items = Array.isArray(invoice.items) ? invoice.items : [];
     const pdfLogoUrl = companySettings?.pdfLogoUrl || branding?.logoUrl || "";
     const tableHeaderBg = "#37414f"; // same dark slate as PDF [55, 65, 81]
     return (<div className="bg-white text-black p-8 max-w-4xl mx-auto shadow-none print:shadow-none min-w-[768px]" id="invoice-template">
@@ -20,10 +34,10 @@ export function InvoiceTemplate({ invoice, settings, companySettings, branding }
                     <img src={pdfLogoUrl} alt="Company Logo" className="h-16 object-contain mb-4 w-auto self-start" />) : (<h1 className="text-2xl font-bold mb-4">{branding.appName}</h1>)}
                 <div className="text-sm text-gray-600 space-y-1">
                     <p className="font-bold text-gray-900">{companySettings.companyName}</p>
-                    <p>{companySettings.address}</p>
-                    <p>{companySettings.city}, {companySettings.country}</p>
-                    <p>Phone: {companySettings.phone}</p>
-                    <p>Email: {companySettings.companyEmail || "info@company.com"}</p>
+                    {companySettings.address && <p>{companySettings.address}</p>}
+                    {(companySettings.city || companySettings.country) && <p>{[companySettings.city, companySettings.country].filter(Boolean).join(", ")}</p>}
+                    {companySettings.phone && <p>Phone: {companySettings.phone}</p>}
+                    {companySettings.companyEmail && <p>Email: {companySettings.companyEmail}</p>}
                     {companySettings.taxNumber && <p>TRN: {companySettings.taxNumber}</p>}
                 </div>
             </div>
@@ -39,11 +53,11 @@ export function InvoiceTemplate({ invoice, settings, companySettings, branding }
                     </div>
                     <div className="flex justify-end gap-4">
                         <span className="text-gray-600">Date:</span>
-                        <span className="font-medium">{format(new Date(invoice.date), "dd MMM yyyy")}</span>
+                        <span className="font-medium">{fmtDate(invoice.date) || "-"}</span>
                     </div>
                     <div className="flex justify-end gap-4">
                         <span className="text-gray-600">Due Date:</span>
-                        <span className="font-medium">{invoice.dueDate ? format(new Date(invoice.dueDate), "dd MMM yyyy") : "On Receipt"}</span>
+                        <span className="font-medium">{fmtDate(invoice.dueDate) || "On Receipt"}</span>
                     </div>
                     {invoice.lpoNumber && (<div className="flex justify-end gap-4">
                         <span className="text-gray-600">LPO #:</span>
@@ -62,22 +76,22 @@ export function InvoiceTemplate({ invoice, settings, companySettings, branding }
         <div className="flex justify-between mb-8 border-t border-b py-6 border-slate-200">
             <div className="w-1/2 space-y-1">
                 <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Bill To</h3>
-                <p className="font-bold text-lg text-slate-900">{invoice.customer.companyName}</p>
-                {invoice.customer.address && <p className="text-sm text-gray-600 whitespace-pre-line">{invoice.customer.address}</p>}
-                {invoice.customer.phone && (
+                {customer.companyName && <p className="font-bold text-lg text-slate-900">{customer.companyName}</p>}
+                {customer.address && <p className="text-sm text-gray-600 whitespace-pre-line">{customer.address}</p>}
+                {customer.phone && (
                     <p className="text-sm text-gray-600">
-                        Phone: {invoice.customer.phoneCountryCode ? (invoice.customer.phoneCountryCode.startsWith('+') ? '' : '+') + invoice.customer.phoneCountryCode + ' ' : ''}{invoice.customer.phone}
+                        Phone: {customer.phoneCountryCode ? (customer.phoneCountryCode.startsWith('+') ? '' : '+') + customer.phoneCountryCode + ' ' : ''}{customer.phone}
                     </p>
                 )}
-                {invoice.customer.email && <p className="text-sm text-gray-600">{invoice.customer.email}</p>}
-                {invoice.customer.trn && <p className="text-sm text-gray-600 font-medium">TRN: {invoice.customer.trn}</p>}
+                {customer.email && <p className="text-sm text-gray-600">{customer.email}</p>}
+                {customer.trn && <p className="text-sm text-gray-600 font-medium">TRN: {customer.trn}</p>}
             </div>
             <div className="w-1/2 flex flex-col items-end text-right">
                 <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Project Details</h3>
                 <p className="font-medium text-slate-900">{invoice.project?.name || "General Project"}</p>
-                <p className="text-sm text-gray-600">
-                    Period: {format(new Date(invoice.periodStart), "dd MMM yyyy")} - {format(new Date(invoice.periodEnd), "dd MMM yyyy")}
-                </p>
+                {fmtDate(invoice.periodStart) && fmtDate(invoice.periodEnd) && (<p className="text-sm text-gray-600">
+                    Period: {fmtDate(invoice.periodStart)} - {fmtDate(invoice.periodEnd)}
+                </p>)}
                 {settings.showTimesheetReference && (invoice.timesheets?.length > 0 || invoice.timesheet) && (<p className="text-sm text-gray-600 mt-1">
                     Timesheet{(invoice.timesheets?.length || 0) > 1 ? "s" : ""}: {(invoice.timesheets?.length > 0 ? invoice.timesheets : [invoice.timesheet]).map(t => t.timesheetCode).join(", ")}
                 </p>)}
@@ -95,7 +109,7 @@ export function InvoiceTemplate({ invoice, settings, companySettings, branding }
                     </tr>
                 </thead>
                 <tbody className="text-slate-700">
-                    {invoice.items.map((item, index) => (<tr key={index} className="border-b border-slate-100 last:border-0">
+                    {items.map((item, index) => (<tr key={index} className="border-b border-slate-100 last:border-0">
                         <td className="py-3 pr-4 pl-4 font-medium">
                             {item.description}
                         </td>

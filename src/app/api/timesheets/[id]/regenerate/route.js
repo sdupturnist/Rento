@@ -7,7 +7,7 @@ import { buildDTLQuery, aggregateLogsIntoLines, insertTimesheetLines } from "@/a
 import { ensureDailyTimeLogColumns } from "@/app/lib/daily-time-log-columns";
 import { ensureTimesheetLineColumns } from "@/app/lib/timesheet-line-columns";
 import { ensureTimesheetColumns } from "@/app/lib/timesheet-schema";
-import { getLabourSettings } from "@/app/lib/labour-mode";
+import { getLabourSettingsStrict } from "@/app/lib/labour-mode";
 
 export async function POST(request, props) {
     const params = await props.params;
@@ -54,13 +54,14 @@ export async function POST(request, props) {
 
         const isInternal = !!timesheet.isInternal;
 
+        // mysql2 returns DATE columns as local-midnight Dates: read them with local accessors.
         const formatDBDate = (date) => {
             if (!date) return null;
             const d = new Date(date);
             if (isNaN(d.getTime())) return null;
-            const y = d.getUTCFullYear();
-            const m = String(d.getUTCMonth() + 1).padStart(2, '0');
-            const dStr = String(d.getUTCDate()).padStart(2, '0');
+            const y = d.getFullYear();
+            const m = String(d.getMonth() + 1).padStart(2, '0');
+            const dStr = String(d.getDate()).padStart(2, '0');
             return `${y}-${m}-${dStr}`;
         };
         const periodStartStr = `${formatDBDate(timesheet.periodStart)} 00:00:00`;
@@ -83,7 +84,7 @@ export async function POST(request, props) {
         // Regenerate keeps the OT switch snapshotted at the original generation; only a
         // legacy timesheet with no snapshot falls back to the live setting (and then stores it).
         const labourOtEnabled = timesheet.labourOtEnabled === null || timesheet.labourOtEnabled === undefined
-            ? (await getLabourSettings()).labourOtEnabled
+            ? (await getLabourSettingsStrict()).labourOtEnabled
             : Number(timesheet.labourOtEnabled) !== 0;
         const linesToCreate = aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter, overtimeMultiplier, holidayMultiplier, weekendTreatedAs, labourOtEnabled });
 

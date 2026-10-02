@@ -1,7 +1,22 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { dbTenant } from "@/app/lib/db";
 import { AppError } from "@/app/lib/errors";
 import { toLocalDateStr, toLocalMidnight } from "@/app/lib/date-utils";
 import { shiftInterval, intervalsOverlap, computeShiftEndAt } from "@/app/lib/shift-utils";
+
+// Availability reads normally go through the shared pool. A caller that already holds a
+// transaction connection (assignment create/update/reactivate, which take the resource row
+// locks first) runs its checks via `withAvailabilityExecutor(tx, fn)` so the reads reuse THAT
+// connection instead of grabbing a second pooled one — otherwise N concurrent saves each
+// holding a connection while waiting for another can exhaust the 15-connection pool.
+const executorStore = new AsyncLocalStorage();
+function dbq(sql, params = []) {
+    const tx = executorStore.getStore();
+    return tx ? tx.execute(sql, params) : dbTenant(sql, params);
+}
+export function withAvailabilityExecutor(tx, fn) {
+    return tx ? executorStore.run(tx, fn) : fn();
+}
 
 const DAY_NAME_TO_NUM = {
     Sunday: 0, Monday: 1, Tuesday: 2, Wednesday: 3, Thursday: 4, Friday: 5, Saturday: 6,
@@ -35,7 +50,7 @@ export function normalizeOperatorId(block) {
 }
 
 async function getWeekendNumbers() {
-    const [rows] = await dbTenant("SELECT weekendDays FROM `company_settings` LIMIT 1");
+    const [rows] = await dbq("SELECT weekendDays FROM `company_settings` LIMIT 1");
     const days = rows?.[0]?.weekendDays ?? [];
     return days.map(d => DAY_NAME_TO_NUM[d] ?? -1).filter(n => n >= 0);
 }
@@ -217,7 +232,7 @@ function blockConflictsWithProposed(
 }
 
 export async function checkVehicleAvailability(vehicleId, startDate, endDate, includeWeekends = true, excludeAssignmentId = null, shiftOptions = null) {
-    const [vRows] = await dbTenant("SELECT status FROM `vehicles` WHERE id = ? LIMIT 1", [vehicleId]);
+    const [vRows] = await dbq("SELECT status FROM `vehicles` WHERE id = ? LIMIT 1", [vehicleId]);
     if (!vRows?.[0] || vRows[0].status !== "ACTIVE") {
         return { available: false, conflicts: [] };
     }
@@ -229,7 +244,7 @@ export async function checkVehicleAvailability(vehicleId, startDate, endDate, in
     const params = [vehicleId];
     if (excludeAssignmentId) params.push(excludeAssignmentId);
 
-    const [blocks] = await dbTenant(`
+    const [blocks] = await dbq(`
         SELECT b.id AS blockId, b.startDate, b.endDate, b.includeWeekendsForAutoLogs,
                b.isTimedShift, b.shiftStartTime, b.shiftDurationHours,
                a.id AS assignmentId, a.assignmentCode, c.companyName, p.name AS projectName,
@@ -265,7 +280,7 @@ export async function checkVehicleAvailability(vehicleId, startDate, endDate, in
 }
 
 export async function checkOperatorAvailability(operatorId, startDate, endDate, includeWeekends = true, excludeAssignmentId = null, shiftOptions = null) {
-    const [oRows] = await dbTenant("SELECT status FROM `operators` WHERE id = ? LIMIT 1", [operatorId]);
+    const [oRows] = await dbq("SELECT status FROM `operators` WHERE id = ? LIMIT 1", [operatorId]);
     if (!oRows?.[0] || oRows[0].status !== "ACTIVE") {
         return { available: false, conflicts: [] };
     }
@@ -277,7 +292,7 @@ export async function checkOperatorAvailability(operatorId, startDate, endDate, 
     const params = [operatorId];
     if (excludeAssignmentId) params.push(excludeAssignmentId);
 
-    const [blocks] = await dbTenant(`
+    const [blocks] = await dbq(`
         SELECT b.id AS blockId, b.startDate, b.endDate, b.includeWeekendsForAutoLogs,
                b.isTimedShift, b.shiftStartTime, b.shiftDurationHours,
                a.id AS assignmentId, a.assignmentCode, c.companyName, p.name AS projectName,
@@ -319,7 +334,7 @@ export async function checkOperatorAvailability(operatorId, startDate, endDate, 
  * assignment_blocks.labourTypeId for blockType='LABOUR' blocks.
  */
 export async function checkLabourPersonAvailability(labourId, startDate, endDate, includeWeekends = true, excludeAssignmentId = null, shiftOptions = null) {
-    const [lRows] = await dbTenant("SELECT status, labourMode FROM `labours` WHERE id = ? LIMIT 1", [labourId]);
+    const [lRows] = await dbq("SELECT status, labourMode FROM `labours` WHERE id = ? LIMIT 1", [labourId]);
     if (!lRows?.[0] || lRows[0].status !== "ACTIVE") {
         return { available: false, conflicts: [] };
     }
@@ -331,7 +346,7 @@ export async function checkLabourPersonAvailability(labourId, startDate, endDate
     const params = [labourId];
     if (excludeAssignmentId) params.push(excludeAssignmentId);
 
-    const [blocks] = await dbTenant(`
+    const [blocks] = await dbq(`
         SELECT b.id AS blockId, b.startDate, b.endDate, b.includeWeekendsForAutoLogs,
                b.isTimedShift, b.shiftStartTime, b.shiftDurationHours,
                a.id AS assignmentId, a.assignmentCode, c.companyName, p.name AS projectName,
@@ -401,7 +416,7 @@ export async function checkTimeLogShiftConflict({ excludeLogId = -1, vehicleId, 
 
     const findConflict = async (column, resourceId) => {
         if (!resourceId) return null;
-        const [rows] = await dbTenant(`
+        const [rows] = await dbq(`
             SELECT dtl.id, dtl.date, dtl.isTimedShift, dtl.shiftStartAt, dtl.workedHours, dtl.resourceNameSnapshot,
                    dtl.assignmentId, dtl.assignmentBlockId, a.assignmentCode, c.companyName, p.name AS projectName,
                    (SELECT COUNT(*) FROM \`assignment_blocks\` b2 WHERE b2.assignmentId = dtl.assignmentId
@@ -454,7 +469,7 @@ export async function checkFutureBlockShiftConflict({ excludeBlockId, vehicleId,
 
     const findConflict = async (column, resourceId) => {
         if (!resourceId) return null;
-        const [blocks] = await dbTenant(`
+        const [blocks] = await dbq(`
             SELECT b.id, b.startDate, b.endDate, b.isTimedShift, b.shiftStartTime, b.shiftDurationHours,
                    b.includeWeekendsForAutoLogs,
                    a.id AS assignmentId, a.assignmentCode, c.companyName, p.name AS projectName,
@@ -481,7 +496,7 @@ export async function checkFutureBlockShiftConflict({ excludeBlockId, vehicleId,
                 if (candDate < blockStartStr || candDate > blockEndStr) continue;
                 if (!includeWeekends && weekendNumbers.includes(toLocalMidnight(candDate).getDay())) continue;
 
-                const [existingRows] = await dbTenant(
+                const [existingRows] = await dbq(
                     `SELECT id FROM \`daily_time_logs\` WHERE assignmentBlockId = ? AND date = ? LIMIT 1`,
                     [block.id, candDate]
                 );
@@ -514,15 +529,77 @@ export async function checkFutureBlockShiftConflict({ excludeBlockId, vehicleId,
     return { conflict: false };
 }
 
-export async function checkMaterialAvailability(materialId, startDate, endDate, requestedQty, excludeAssignmentId = null) {
-    const [mRows] = await dbTenant("SELECT totalQuantity FROM `materials` WHERE id = ? LIMIT 1", [materialId]);
+/**
+ * Per-day peak of committed quantity across `items` ({ startDate, endDate, quantity }) over the
+ * requested range. Stock is a concurrent limit, not a running total: 6 booked in week A and 6
+ * in week B never coexist, so a request spanning both only competes with the busiest single day.
+ * Returns { peak, peakDay (yyyy-mm-dd | null), onPeakDay: items active that day }.
+ */
+export function peakQuantityInRange(rangeStart, rangeEnd, items) {
+    const rs = toLocalMidnight(rangeStart);
+    const re = toLocalMidnight(rangeEnd);
+    const norm = (items || []).map(i => ({ item: i, s: toLocalMidnight(i.startDate), e: toLocalMidnight(i.endDate), q: Number(i.quantity) || 0 }));
+    let peak = 0;
+    let peakDay = null;
+    let onPeakDay = [];
+    for (let d = new Date(rs); d <= re; d.setDate(d.getDate() + 1)) {
+        const active = norm.filter(n => n.s <= d && n.e >= d);
+        const sum = active.reduce((acc, n) => acc + n.q, 0);
+        if (sum > peak) {
+            peak = sum;
+            peakDay = toLocalDateStr(d);
+            onPeakDay = active.map(n => n.item);
+        }
+    }
+    return { peak, peakDay, onPeakDay };
+}
+
+// Shared tail of checkMaterialAvailability / checkLabourAvailability. `rows` are the committed
+// DB blocks overlapping the range; `peers` are the other quantity blocks of the payload being
+// saved (same assignment, same resource) — those replace the excluded assignment's DB rows, so
+// two blocks inside one payload that together exceed stock on a shared day are caught too.
+function summariseQuantityAvailability(total, rows, startDate, endDate, requestedQty, peers) {
+    const contributors = (rows || []).map(r => ({
+        assignmentId: r.assignmentId,
+        assignmentBlockId: r.blockId,
+        blockPosition: r.blockPosition,
+        assignmentCode: r.assignmentCode,
+        customer: r.companyName || "Internal",
+        project: r.projectName || "N/A",
+        quantity: Number(r.quantity) || 0,
+        startDate: r.startDate,
+        endDate: r.endDate,
+    }));
+    const peerItems = (peers || []).map(p => ({
+        assignmentCode: "this assignment",
+        customer: "",
+        project: p.source || "another block in this assignment",
+        blockPosition: null,
+        quantity: Number(p.quantity) || 0,
+        startDate: p.startDate,
+        endDate: p.endDate,
+    }));
+    const { peak, onPeakDay } = peakQuantityInRange(startDate, endDate, [...contributors, ...peerItems]);
+    const available = Math.max(0, total - peak);
+    return {
+        available: available >= requestedQty,
+        totalQuantity: total,
+        committedQuantity: peak,
+        availableQuantity: available,
+        // Only the bookings that actually collide on the busiest day, for the error breakdown.
+        contributors: onPeakDay,
+    };
+}
+
+export async function checkMaterialAvailability(materialId, startDate, endDate, requestedQty, excludeAssignmentId = null, peers = []) {
+    const [mRows] = await dbq("SELECT totalQuantity FROM `materials` WHERE id = ? LIMIT 1", [materialId]);
     if (!mRows?.[0]) return { available: false, totalQuantity: 0, committedQuantity: 0, availableQuantity: 0 };
     const total = Number(mRows[0].totalQuantity);
 
     const params = [materialId, endDate, startDate];
     if (excludeAssignmentId) params.push(excludeAssignmentId);
 
-    const [rows] = await dbTenant(`
+    const [rows] = await dbq(`
         SELECT b.id AS blockId, b.quantity, a.id AS assignmentId, a.assignmentCode, c.companyName, p.name AS projectName,
                b.startDate, b.endDate,
                (SELECT COUNT(*) FROM \`assignment_blocks\` b2 WHERE b2.assignmentId = b.assignmentId
@@ -539,31 +616,18 @@ export async function checkMaterialAvailability(materialId, startDate, endDate, 
           ${excludeAssignmentId ? "AND a.id != ?" : ""}
     `, params);
 
-    const contributors = (rows || []).map(r => ({
-        assignmentId: r.assignmentId,
-        assignmentBlockId: r.blockId,
-        blockPosition: r.blockPosition,
-        assignmentCode: r.assignmentCode,
-        customer: r.companyName || "Internal",
-        project: r.projectName || "N/A",
-        quantity: Number(r.quantity) || 0,
-        startDate: r.startDate,
-        endDate: r.endDate,
-    }));
-    const committed = contributors.reduce((sum, c) => sum + c.quantity, 0);
-    const available = Math.max(0, total - committed);
-    return { available: available >= requestedQty, totalQuantity: total, committedQuantity: committed, availableQuantity: available, contributors };
+    return summariseQuantityAvailability(total, rows, startDate, endDate, requestedQty, peers);
 }
 
-export async function checkLabourAvailability(labourTypeId, startDate, endDate, requestedQty, excludeAssignmentId = null) {
-    const [lRows] = await dbTenant("SELECT totalQuantity FROM `labours` WHERE id = ? LIMIT 1", [labourTypeId]);
+export async function checkLabourAvailability(labourTypeId, startDate, endDate, requestedQty, excludeAssignmentId = null, peers = []) {
+    const [lRows] = await dbq("SELECT totalQuantity FROM `labours` WHERE id = ? LIMIT 1", [labourTypeId]);
     if (!lRows?.[0]) return { available: false, totalQuantity: 0, committedQuantity: 0, availableQuantity: 0 };
     const total = Number(lRows[0].totalQuantity);
 
     const params = [labourTypeId, endDate, startDate];
     if (excludeAssignmentId) params.push(excludeAssignmentId);
 
-    const [rows] = await dbTenant(`
+    const [rows] = await dbq(`
         SELECT b.id AS blockId, b.quantity, a.id AS assignmentId, a.assignmentCode, c.companyName, p.name AS projectName,
                b.startDate, b.endDate,
                (SELECT COUNT(*) FROM \`assignment_blocks\` b2 WHERE b2.assignmentId = b.assignmentId
@@ -580,20 +644,7 @@ export async function checkLabourAvailability(labourTypeId, startDate, endDate, 
           ${excludeAssignmentId ? "AND a.id != ?" : ""}
     `, params);
 
-    const contributors = (rows || []).map(r => ({
-        assignmentId: r.assignmentId,
-        assignmentBlockId: r.blockId,
-        blockPosition: r.blockPosition,
-        assignmentCode: r.assignmentCode,
-        customer: r.companyName || "Internal",
-        project: r.projectName || "N/A",
-        quantity: Number(r.quantity) || 0,
-        startDate: r.startDate,
-        endDate: r.endDate,
-    }));
-    const committed = contributors.reduce((sum, c) => sum + c.quantity, 0);
-    const available = Math.max(0, total - committed);
-    return { available: available >= requestedQty, totalQuantity: total, committedQuantity: committed, availableQuantity: available, contributors };
+    return summariseQuantityAvailability(total, rows, startDate, endDate, requestedQty, peers);
 }
 
 export function dateRangesOverlap(aStart, aEnd, bStart, bEnd) {
@@ -614,7 +665,7 @@ async function checkTimedShiftWeekendConsistency(type, id, startDate, endDate, i
     const params = [id];
     if (excludeAssignmentId) params.push(excludeAssignmentId);
 
-    const [blocks] = await dbTenant(`
+    const [blocks] = await dbq(`
         SELECT b.startDate, b.endDate, b.includeWeekendsForAutoLogs, a.id AS assignmentId, a.assignmentCode
         FROM \`assignment_blocks\` b
         JOIN \`assignments\` a ON a.id = b.assignmentId
@@ -695,7 +746,13 @@ function shiftOptionsFor(block) {
     return { shiftStartTime: block.shiftStartTime, shiftDurationHours: block.shiftDurationHours };
 }
 
-export async function validateAssignmentBlocks(blocks, excludeAssignmentId = null) {
+// Pass the caller's transaction connection as `tx` to run every availability read on it (see
+// withAvailabilityExecutor) — the row locks from lockAssignmentResources(tx, ...) are held there.
+export function validateAssignmentBlocks(blocks, excludeAssignmentId = null, tx = null) {
+    return withAvailabilityExecutor(tx, () => validateAssignmentBlocksImpl(blocks, excludeAssignmentId));
+}
+
+async function validateAssignmentBlocksImpl(blocks, excludeAssignmentId = null) {
     const weekendNumbers = await getWeekendNumbers();
     const allocations = [];
     const quantityAllocations = [];
@@ -713,7 +770,7 @@ export async function validateAssignmentBlocks(blocks, excludeAssignmentId = nul
     const labourModeById = new Map();
     if (labourIdsInPayload.size) {
         const ids = [...labourIdsInPayload];
-        const [mRows] = await dbTenant(
+        const [mRows] = await dbq(
             `SELECT id, labourMode FROM \`labours\` WHERE id IN (${ids.map(() => "?").join(",")})`,
             ids
         );
@@ -959,22 +1016,28 @@ export async function validateAssignmentBlocks(blocks, excludeAssignmentId = nul
     }
 
     // 3. Check quantity availability for material/labour allocations against the Database
+    // Other quantity blocks of the SAME payload for the same resource count toward each check
+    // (per-day peak), so two blocks that together exceed stock on a shared day are rejected.
+    const peersOf = (q) => quantityAllocations.filter(o => o !== q && o.type === q.type && o.id === q.id);
+    const describeContributor = (c) => c.blockPosition == null
+        ? `${c.quantity} on ${c.project}`
+        : `${c.quantity} on ${c.assignmentCode} (${c.project}, ${c.customer}, block #${c.blockPosition})`;
     for (const q of quantityAllocations) {
         if (q.type === "MATERIAL") {
-            const check = await checkMaterialAvailability(q.id, q.startDate, q.endDate, q.quantity, excludeAssignmentId);
+            const check = await checkMaterialAvailability(q.id, q.startDate, q.endDate, q.quantity, excludeAssignmentId, peersOf(q));
             if (!check.available) {
                 const breakdown = (check.contributors || [])
-                    .map(c => `${c.quantity} on ${c.assignmentCode} (${c.project}, ${c.customer}, block #${c.blockPosition})`)
+                    .map(describeContributor)
                     .join("; ");
-                throw new AppError(`Insufficient Material Quantity: ${q.source} requests ${q.quantity}, but only ${check.availableQuantity} of ${check.totalQuantity} total is available during this period${breakdown ? ` — already committed: ${breakdown}` : ""}.`, 409);
+                throw new AppError(`Insufficient Material Quantity: ${q.source} requests ${q.quantity}, but only ${check.availableQuantity} of ${check.totalQuantity} total is available on its busiest day in this period${breakdown ? ` — already committed: ${breakdown}` : ""}.`, 409);
             }
         } else if (q.type === "LABOUR") {
-            const check = await checkLabourAvailability(q.id, q.startDate, q.endDate, q.quantity, excludeAssignmentId);
+            const check = await checkLabourAvailability(q.id, q.startDate, q.endDate, q.quantity, excludeAssignmentId, peersOf(q));
             if (!check.available) {
                 const breakdown = (check.contributors || [])
-                    .map(c => `${c.quantity} on ${c.assignmentCode} (${c.project}, ${c.customer}, block #${c.blockPosition})`)
+                    .map(describeContributor)
                     .join("; ");
-                throw new AppError(`Insufficient Labour Quantity: ${q.source} requests ${q.quantity}, but only ${check.availableQuantity} of ${check.totalQuantity} total is available during this period${breakdown ? ` — already committed: ${breakdown}` : ""}.`, 409);
+                throw new AppError(`Insufficient Labour Quantity: ${q.source} requests ${q.quantity}, but only ${check.availableQuantity} of ${check.totalQuantity} total is available on its busiest day in this period${breakdown ? ` — already committed: ${breakdown}` : ""}.`, 409);
             }
         }
     }

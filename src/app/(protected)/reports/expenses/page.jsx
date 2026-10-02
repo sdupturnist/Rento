@@ -57,7 +57,9 @@ export default function ExpenseReportPage() {
         queryKey: ["expense-types"],
         queryFn: async () => {
             const res = await fetch("/api/settings/master/expense");
-            return res.json();
+            const data = await res.json().catch(() => []);
+            // A 403 body is an object, not a list: never hand it to .map().
+            return res.ok && Array.isArray(data) ? data : [];
         },
     });
 

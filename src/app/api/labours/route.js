@@ -4,8 +4,8 @@ import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { reserveSequentialCode } from "@/app/lib/sequential-code";
-import { getLabourSettings } from "@/app/lib/labour-mode";
-import { labourQuantitySchema, labourPersonSchema } from "@/app/lib/labour-schema";
+import { getLabourSettingsStrict } from "@/app/lib/labour-mode";
+import { labourQuantitySchema, labourPersonSchema, findDuplicateLabourPerson } from "@/app/lib/labour-schema";
 import { revalidatePath } from "next/cache";
 import * as z from "zod";
 
@@ -13,7 +13,7 @@ export async function GET(req) {
     try {
         const session = await getSession();
         if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
-        const canView = await verifySessionPermission(session, "Labours", "View");
+        const canView = (await verifySessionPermission(session, "Labours", "View")) || (await verifySessionPermission(session, "Reports", "View")); // Reports-only roles need this list for report filter dropdowns
         if (!canView) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
         const { searchParams } = new URL(req.url);
@@ -27,7 +27,7 @@ export async function GET(req) {
         const requestedMode = (searchParams.get("mode") || "").toUpperCase();
         const mode = ["QUANTITY", "PERSON", "ALL"].includes(requestedMode)
             ? requestedMode
-            : (await getLabourSettings()).labourMode;
+            : (await getLabourSettingsStrict()).labourMode;
 
         const whereClauses = [];
         const whereParams = [];
@@ -108,8 +108,9 @@ export async function POST(req) {
         if (!canAdd) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
         const body = await req.json();
-        // New records are always created in the currently active mode.
-        const { labourMode } = await getLabourSettings();
+        // New records are always created in the currently active mode. Strict read: a DB hiccup
+        // must fail the request, never silently create the record in the wrong mode.
+        const { labourMode } = await getLabourSettingsStrict();
         const codeConfig = {
             tableName: "entity_code_settings",
             createSql: "INSERT INTO `entity_code_settings` (entityType, codePrefix, startingNumber, numberPadding, labourMode) VALUES (?, ?, ?, ?, ?)",
@@ -130,6 +131,11 @@ export async function POST(req) {
                 const [existing] = await dbTenant("SELECT id, labourType FROM `labours` WHERE email = ? LIMIT 1", [data.email]);
                 if (existing?.[0])
                     return NextResponse.json({ message: `A labourer with email "${data.email}" already exists (${existing[0].labourType}).` }, { status: 409 });
+            }
+            if (!["INACTIVE", "DISABLED"].includes(data.status)) {
+                const dupe = await findDuplicateLabourPerson(dbTenant, { name: data.name, phoneNumber: data.phoneNumber });
+                if (dupe)
+                    return NextResponse.json({ message: `A labourer named "${dupe.labourType}" with phone number "${data.phoneNumber}" already exists.` }, { status: 409 });
             }
             const labourId = await withTenantTransaction(async (tx) => {
                 const { code } = await reserveSequentialCode(tx, codeConfig);

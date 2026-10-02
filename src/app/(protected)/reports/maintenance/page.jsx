@@ -49,7 +49,9 @@ export default function MaintenanceReportPage() {
         queryKey: ["maintenance-types"],
         queryFn: async () => {
             const res = await fetch("/api/master-config/maintenance-types");
-            return res.json();
+            const data = await res.json().catch(() => []);
+            // A 403 body is an object, not a list: never hand it to .map().
+            return res.ok && Array.isArray(data) ? data : [];
         },
     });
 

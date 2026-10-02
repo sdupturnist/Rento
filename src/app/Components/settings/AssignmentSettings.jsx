@@ -11,16 +11,17 @@ import { Checkbox } from "@/app/Components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, } from "@/app/Components/ui/select";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/app/Components/ui/card";
 import { toast } from "sonner";
+import { prefixField, startingNumberField, paddingField, strictBool, LIMITS } from "@/app/lib/settings-validation";
 import { usePermissions } from "@/app/Components/auth/PermissionsProvider";
 const assignmentSettingsSchema = z.object({
-    prefix: z.string().min(1, "Prefix is required"),
-    startingNumber: z.coerce.number().min(1),
-    padding: z.coerce.number().min(1).max(10),
-    enforceStrictAvailabilityLock: z.coerce.boolean(),
-    defaultEnableAutoTimeLogs: z.coerce.boolean(),
-    includeWeekendsForAutoLogs: z.coerce.boolean(),
+    prefix: prefixField(),
+    startingNumber: startingNumberField(),
+    padding: paddingField(),
+    enforceStrictAvailabilityLock: strictBool,
+    defaultEnableAutoTimeLogs: strictBool,
+    includeWeekendsForAutoLogs: strictBool,
     defaultBillingCycle: z.enum(["HOURLY", "DAILY"]),
-    defaultWithOperator: z.coerce.boolean(),
+    defaultWithOperator: strictBool,
 });
 export function AssignmentSettings({ onDirtyStateChange }) {
     const [isSaving, setIsSaving] = useState(false);
@@ -92,7 +93,8 @@ export function AssignmentSettings({ onDirtyStateChange }) {
                 form.reset(data);
             }
             else {
-                toast.error("Failed to save settings");
+                const err = await settingsRes.json().catch(() => null);
+                toast.error(err?.message || "Failed to save settings");
             }
         }
         catch (error) {
@@ -123,7 +125,7 @@ export function AssignmentSettings({ onDirtyStateChange }) {
                             <FormField control={form.control} name="startingNumber" render={({ field }) => (<FormItem>
                                     <FormLabel>Starting Number</FormLabel>
                                     <FormControl>
-                                        <Input type="number" value={field.value} onChange={(e) => field.onChange(parseInt(e.target.value) || 1)}/>
+                                        <Input type="number" min={LIMITS.startingMin} max={LIMITS.startingMax} value={field.value} onChange={(e) => field.onChange(e.target.value)}/>
                                     </FormControl>
                                     <FormDescription>e.g., 1001</FormDescription>
                                     <FormMessage />
@@ -131,14 +133,14 @@ export function AssignmentSettings({ onDirtyStateChange }) {
                             <FormField control={form.control} name="padding" render={({ field }) => (<FormItem>
                                     <FormLabel>Padding</FormLabel>
                                     <FormControl>
-                                        <Input type="number" value={field.value} onChange={(e) => field.onChange(parseInt(e.target.value) || 1)}/>
+                                        <Input type="number" min={LIMITS.paddingMin} max={LIMITS.paddingMax} value={field.value} onChange={(e) => field.onChange(e.target.value)}/>
                                     </FormControl>
                                     <FormDescription>Digits (e.g., 4 for 0001)</FormDescription>
                                     <FormMessage />
                                 </FormItem>)}/>
                         </div>
                         <div className="bg-muted p-4 rounded-md">
-                            <p className="text-sm text-muted-foreground">Preview: <span className="font-mono font-medium text-foreground">{form.watch("prefix")}-{String(form.watch("startingNumber")).padStart(Number(form.watch("padding")), '0')}</span></p>
+                            <p className="text-sm text-muted-foreground">Preview: <span className="font-mono font-medium text-foreground">{form.watch("prefix")}-{String(form.watch("startingNumber")).padStart(Math.min(Math.max(Number(form.watch("padding")) || 0, 0), LIMITS.paddingMax), '0')}</span></p>
                         </div>
                     </CardContent>
                 </Card>

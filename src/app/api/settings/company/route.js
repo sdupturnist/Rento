@@ -5,6 +5,7 @@ import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { ensureCompanySettingsColumns } from "@/app/lib/company-settings-columns";
 import { logActivity } from "@/app/lib/logger";
+import { companyBillingFields, firstIssueMessage } from "@/app/lib/settings-validation";
 const settingsSchema = z.object({
     companyName: z.string().min(1).optional(),
     companyEmail: z.string().email().optional().nullable().or(z.literal("")).transform(val => val || null),
@@ -23,15 +24,9 @@ const settingsSchema = z.object({
     currencySymbol: z.string().optional(),
     currencyPosition: z.string().optional(),
     weekStartsOn: z.string().optional(),
-    fullDayHours: z.number().min(0).max(24).optional(),
-    overtimeStartsAfter: z.number().min(0).max(24).optional(),
-    overtimeMultiplier: z.number().min(1).optional(),
-    holidayMultiplier: z.number().min(1).optional(),
-    weekendMultiplier: z.number().min(1).optional(),
+    ...companyBillingFields,
     weekendTreatedAs: z.enum(["NORMAL", "OVERTIME", "HOLIDAY"]).optional(),
     weekendDays: z.array(z.string()).optional(),
-    enableVat: z.preprocess(val => (val === undefined || val === null) ? undefined : (typeof val === "number" ? Boolean(val) : val), z.coerce.boolean().optional()),
-    vatPercentage: z.preprocess(val => (val === undefined || val === null || val === "") ? undefined : Number(val), z.number().min(0).optional()),
 });
 
 export async function GET(request) {
@@ -144,7 +139,7 @@ export async function POST(request) {
     }
     catch (error) {
         console.error("Error saving settings:", error);
-        if (error instanceof z.ZodError) return NextResponse.json({ message: "Validation error", errors: error.errors }, { status: 400 });
+        if (error instanceof z.ZodError) return NextResponse.json({ message: firstIssueMessage(error.issues), errors: error.issues }, { status: 400 });
         return NextResponse.json({ message: "Error saving settings" }, { status: 500 });
     }
 }

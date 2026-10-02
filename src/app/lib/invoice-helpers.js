@@ -1,4 +1,5 @@
 import { dbTenant } from "@/app/lib/db";
+import { effectiveRentType } from "@/app/lib/rent-type-snapshot";
 
 function cleanDescription(desc) {
     if (!desc) return "";
@@ -59,13 +60,16 @@ export async function fetchAndAggregateTimesheetLines(timesheetIds, { fullDayHou
         // (or cross-timesheet) rate change starts a new group instead of silently averaging a
         // blended total against a stale unitPrice.
         const rateKey = line.rateSnapshot != null ? Number(line.rateSnapshot) : "null";
+        // Unit the VEHICLE rate is expressed in: the line's own rentTypeSnapshot (carried from the
+        // time logs), else the vehicle's CURRENT baseRentType for lines that predate the column.
+        const lineRentType = effectiveRentType({ rateSnapshot: line.rateSnapshot, rentTypeSnapshot: line.rentTypeSnapshot, currentRentType: line.baseRentType });
         let key, description;
         if (isBundled) {
             key = `BUNDLE-${line.detourBlockId}`;
             description = line.detourTemplateName || "Detour Service";
         } else if (bt === "VEHICLE" || !line.blockType) {
             const vc = line.vehicleCode || line.resourceNameSnapshot || "N/A";
-            key = `V-${line.vehicleId || vc}-${rateKey}`;
+            key = `V-${line.vehicleId || vc}-${rateKey}-${lineRentType || ""}`;
             description = `${line.vehicleTypeName || "Vehicle"} - ${vc}`;
         } else if (bt === "OPERATOR") {
             key = `OP-${line.operatorId}-${rateKey}`;
@@ -95,7 +99,7 @@ export async function fetchAndAggregateTimesheetLines(timesheetIds, { fullDayHou
                 // line's join still carries the paired vehicle's baseRentType (they share
                 // vehicleId) — don't let that leak in, or the "bill at least a full day"
                 // DAILY-rate protection below ends up inflating the operator's regular hours too.
-                baseRentType: bt === "VEHICLE" ? (line.baseRentType || null) : null,
+                baseRentType: bt === "VEHICLE" ? (lineRentType || null) : null,
                 // Preserve a genuinely-NULL rateSnapshot as null (not 0) — the fallbackRate
                 // lookup below only fires on `g.rateSnapshot != null ? ... : fallbackRate`, and
                 // `0 != null` is true, so coercing NULL to 0 here would make that fallback
@@ -112,7 +116,7 @@ export async function fetchAndAggregateTimesheetLines(timesheetIds, { fullDayHou
                 totalAmount: 0,
                 dates: new Set(),
             };
-        } else if (bt === "VEHICLE" && line.baseRentType === "DAILY") {
+        } else if (bt === "VEHICLE" && lineRentType === "DAILY") {
             groups[key].baseRentType = "DAILY";
         }
 

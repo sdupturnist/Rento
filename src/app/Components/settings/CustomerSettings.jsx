@@ -9,11 +9,8 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDes
 import { Input } from "@/app/Components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/app/Components/ui/card";
 import { toast } from "sonner";
-const customerRuleSchema = z.object({
-    prefix: z.string().min(1, "Prefix is required"),
-    startingNumber: z.coerce.number().min(1, "Must be at least 1"),
-    padding: z.coerce.number().min(1).max(10),
-});
+import { customerRulesSchema, LIMITS } from "@/app/lib/settings-validation";
+const customerRuleSchema = customerRulesSchema;
 export function CustomerSettings({ onDirtyStateChange }) {
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -72,7 +69,8 @@ export function CustomerSettings({ onDirtyStateChange }) {
                 form.reset(data); // Reset dirty state with new values
             }
             else {
-                toast.error("Failed to save settings");
+                const err = await res.json().catch(() => null);
+                toast.error(err?.message || "Failed to save settings");
             }
         }
         catch (error) {
@@ -84,7 +82,7 @@ export function CustomerSettings({ onDirtyStateChange }) {
     };
     if (loading)
         return <div>Loading settings...</div>;
-    const previewCode = `${form.watch("prefix")}-${String(form.watch("startingNumber")).padStart(form.watch("padding"), "0")}`;
+    const previewCode = `${form.watch("prefix")}-${String(form.watch("startingNumber")).padStart(Math.min(Math.max(Number(form.watch("padding")) || 0, 0), LIMITS.paddingMax), "0")}`;
     return (<div className="space-y-6">
             <Form {...form}>
                 <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
@@ -108,7 +106,7 @@ export function CustomerSettings({ onDirtyStateChange }) {
                                 <FormField control={form.control} name="startingNumber" render={({ field }) => (<FormItem>
                                             <FormLabel>Starting Number</FormLabel>
                                             <FormControl>
-                                                <Input type="number" {...field}/>
+                                                <Input type="number" min={LIMITS.startingMin} max={LIMITS.startingMax} {...field}/>
                                             </FormControl>
                                             <FormDescription>e.g., 1001</FormDescription>
                                             <FormMessage />
@@ -116,7 +114,7 @@ export function CustomerSettings({ onDirtyStateChange }) {
                                 <FormField control={form.control} name="padding" render={({ field }) => (<FormItem>
                                             <FormLabel>Padding</FormLabel>
                                             <FormControl>
-                                                <Input type="number" {...field}/>
+                                                <Input type="number" min={LIMITS.paddingMin} max={LIMITS.paddingMax} {...field}/>
                                             </FormControl>
                                             <FormDescription>Digits (e.g., 4 for 0001)</FormDescription>
                                             <FormMessage />

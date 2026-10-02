@@ -4,16 +4,16 @@ import { z } from "zod";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
+import { assignmentCodeFields, strictBool, firstIssueMessage } from "@/app/lib/settings-validation";
 
+const optBool = (def) => z.preprocess((v) => (v === undefined || v === null ? def : v), strictBool);
 const updateSettingsSchema = z.object({
-    codePrefix: z.string().min(1).default("ASG"),
-    codeStartingNumber: z.number().int().min(1).default(1001),
-    codePadding: z.number().int().min(1).max(10).default(4),
-    enforceStrictAvailabilityLock: z.coerce.boolean(),
-    defaultEnableAutoTimeLogs: z.coerce.boolean().default(true),
-    includeWeekendsForAutoLogs: z.coerce.boolean().default(false),
+    ...assignmentCodeFields,
+    enforceStrictAvailabilityLock: optBool(true),
+    defaultEnableAutoTimeLogs: optBool(true),
+    includeWeekendsForAutoLogs: optBool(false),
     defaultBillingCycle: z.enum(["HOURLY", "DAILY"]).default("DAILY"),
-    defaultWithOperator: z.coerce.boolean().default(false),
+    defaultWithOperator: optBool(false),
 });
 
 export async function GET(request) {
@@ -93,7 +93,7 @@ export async function PUT(request) {
         return NextResponse.json(coerceSettingsBooleans(rows?.[0]));
     } catch (error) {
         if (error instanceof z.ZodError) {
-            return NextResponse.json({ message: "Validation error", errors: error.issues }, { status: 400 });
+            return NextResponse.json({ message: firstIssueMessage(error.issues), errors: error.issues }, { status: 400 });
         }
         console.error("Error updating assignment settings:", error);
         return NextResponse.json({ message: "Error updating settings" }, { status: 500 });

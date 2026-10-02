@@ -53,11 +53,20 @@ function LabourPersonReportInner() {
     const [projectFilter, setProjectFilter] = useState("all");
     const [assignmentFilter, setAssignmentFilter] = useState("all");
 
-    const { data: labourOptions = [] } = useQuery({
+    // A role with Reports:View but no Labours:View gets a 403 object here, never an array.
+    const { data: labourOptionsData, error: labourOptionsError } = useQuery({
         queryKey: ["labours-person-options"],
-        queryFn: () => fetch("/api/labours?mode=PERSON").then((res) => res.json()),
+        queryFn: async () => {
+            const res = await fetch("/api/labours?mode=PERSON");
+            if (res.status === 403) throw new Error("NO_ACCESS");
+            const json = await res.json().catch(() => []);
+            return Array.isArray(json) ? json : [];
+        },
+        retry: false,
         staleTime: 30 * 1000,
     });
+    const labourOptions = Array.isArray(labourOptionsData) ? labourOptionsData : [];
+    const noLabourListAccess = labourOptionsError?.message === "NO_ACCESS";
 
     const { data: reportData, isLoading, error: reportError } = useQuery({
         queryKey: ["report-labour", labourId, reportType, dateFrom?.toISOString(), dateTo?.toISOString()],
@@ -66,7 +75,12 @@ function LabourPersonReportInner() {
             if (dateFrom) params.append("dateFrom", dateFrom.toISOString());
             if (dateTo) params.append("dateTo", dateTo.toISOString());
             const res = await fetch(`/api/reports/labour-person?${params.toString()}`);
-            if (!res.ok) throw new Error("Failed to fetch labour report");
+            if (!res.ok) {
+                const body = await res.json().catch(() => ({}));
+                if (res.status === 403) throw new Error("You do not have permission to view this report.");
+                if (res.status === 409 || body?.unavailable) throw new Error("Labour reports are available in Labour Person mode only. Switch Labour Mode to Person under Settings → Labour.");
+                throw new Error(body?.message || "Failed to fetch labour report");
+            }
             return res.json();
         },
         enabled: !!labourId,
@@ -216,6 +230,7 @@ function LabourPersonReportInner() {
                 </div>
                 <div className="space-y-2">
                     <Label>Labour <span className="text-red-500">*</span></Label>
+                    {noLabourListAccess && <p className="text-xs text-muted-foreground">You do not have permission to view the labour list (Labours: View is required to pick a labourer).</p>}
                     <Select value={labourId} onValueChange={handleLabourChange}>
                         <SelectTrigger><SelectValue placeholder="Select Labour" /></SelectTrigger>
                         <SelectContent>
@@ -479,6 +494,15 @@ function buildExportSections(reportData, currencySymbol, reportType) {
     ];
 }
 
+function NoAccessNotice({ title }) {
+    return (
+        <div className="p-6 space-y-4">
+            <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
+            <p className="text-muted-foreground">You do not have permission to view this report, or its settings could not be loaded. Please contact your administrator.</p>
+        </div>
+    );
+}
+
 function PersonModeNotice({ title }) {
     return (
         <div className="p-6 space-y-4">
@@ -491,10 +515,11 @@ function PersonModeNotice({ title }) {
 export default function LabourPersonReportPage() {
     const { data: labourSettings, isLoading: settingsLoading } = useQuery({
         queryKey: ["labour-settings-public"],
-        queryFn: () => fetch("/api/labours/settings").then((r) => (r.ok ? r.json() : null)),
+        queryFn: () => fetch("/api/labours/settings").then((r) => (r.ok ? r.json() : { accessError: r.status })),
         staleTime: 0, refetchOnMount: "always",
     });
     if (settingsLoading) return null;
+    if (labourSettings?.accessError) return <NoAccessNotice title="Labour Report" />;
     if (labourSettings?.labourMode !== "PERSON") return <PersonModeNotice title="Labour Report" />;
     return <LabourPersonReportInner />;
 }

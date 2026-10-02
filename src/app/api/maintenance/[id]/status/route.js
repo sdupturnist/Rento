@@ -3,6 +3,7 @@ import { dbTenant } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
+import { maintenanceNeedsConflictCheck, maintenanceConflictWindow, findMaintenanceAssignmentConflict, maintenanceConflictMessage } from "@/app/lib/maintenance-conflicts";
 
 export async function PATCH(request, { params }) {
     try {
@@ -38,6 +39,15 @@ export async function PATCH(request, { params }) {
             ? (existing.endDate || new Date())
             : null;
 
+        // Same maintenance-vs-assignment rule as creating one (see api/maintenance/route.js POST).
+        const nextRecord = { status, startDate: existing.startDate, endDate };
+        if (maintenanceNeedsConflictCheck(existing, nextRecord)) {
+            const win = maintenanceConflictWindow(nextRecord);
+            const conflict = win && await findMaintenanceAssignmentConflict(existing.vehicleId, win.start, win.end);
+            if (conflict)
+                return NextResponse.json({ message: maintenanceConflictMessage(conflict) }, { status: 400 });
+        }
+
         await dbTenant(
             `UPDATE \`maintenances\` SET status = ?, endDate = ?, updatedAt = NOW() WHERE id = ?`,
             [status, endDate, maintenanceId]
@@ -56,8 +66,9 @@ export async function PATCH(request, { params }) {
                 [existing.vehicleId, maintenanceId]
             );
             if (count === 0) {
+                // Only release a vehicle still marked UNDER_MAINTENANCE; never override INACTIVE etc.
                 await dbTenant(
-                    `UPDATE \`vehicles\` SET status = 'ACTIVE', updatedAt = NOW() WHERE id = ?`,
+                    `UPDATE \`vehicles\` SET status = 'ACTIVE', updatedAt = NOW() WHERE id = ? AND status = 'UNDER_MAINTENANCE'`,
                     [existing.vehicleId]
                 );
             }

@@ -5,7 +5,8 @@ import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { AppError } from "@/app/lib/errors";
-import { checkOperatorAvailability } from "@/app/lib/availability";
+import { checkOperatorAvailability, lockAssignmentResources, withAvailabilityExecutor } from "@/app/lib/availability";
+import { moveLogsToSplitBlock } from "@/app/lib/booking-guards";
 
 const changeOperatorSchema = z.object({
     changeDate: z.string().transform((val) => new Date(val)),
@@ -32,8 +33,14 @@ export async function POST(request, { params }) {
         // Split logic runs inside a transaction: fetch + availability re-check + writes must be
         // atomic, otherwise a concurrent request could pass the conflict check before either commits.
         const newBlock = await withTenantTransaction(async (tx) => {
+            // Same locking as a normal save, and it MUST be the first statement of the transaction:
+            // lock the new resource row before any plain read so the snapshot used by the availability
+            // check below is taken after the lock is held (REPEATABLE READ), otherwise a concurrent
+            // booking committed while we waited would be invisible (TOCTOU double-booking).
+            await lockAssignmentResources(tx, [{ operatorId: newOperatorId }]);
+
             const [bRows] = await tx.execute(
-                `SELECT * FROM \`assignment_blocks\` WHERE id = ? AND assignmentId = ? LIMIT 1`,
+                `SELECT * FROM \`assignment_blocks\` WHERE id = ? AND assignmentId = ? LIMIT 1 FOR UPDATE`,
                 [blockId, assignmentId]
             );
             const originalBlock = bRows?.[0];
@@ -46,6 +53,16 @@ export async function POST(request, { params }) {
                 throw new AppError("Cannot change operator on a stopped block", 400);
             }
 
+            // Timed-shift patterns live on the parent detour block for detour slots.
+            let shiftSrc = originalBlock;
+            if (originalBlock.detourBlockId) {
+                const [pRows] = await tx.execute(`SELECT isTimedShift, shiftStartTime, shiftDurationHours FROM \`assignment_blocks\` WHERE id = ? LIMIT 1`, [originalBlock.detourBlockId]);
+                if (pRows?.[0]) shiftSrc = pRows[0];
+            }
+            const shiftOptions = shiftSrc.isTimedShift
+                ? { shiftStartTime: shiftSrc.shiftStartTime, shiftDurationHours: shiftSrc.shiftDurationHours }
+                : null;
+
             const originalStart = new Date(originalBlock.startDate);
             const originalEnd = new Date(originalBlock.endDate);
 
@@ -55,15 +72,20 @@ export async function POST(request, { params }) {
 
             // Validate availability of the new operator over the remaining window, excluding this
             // same assignment (the block being split away from is not itself a real conflict).
-            const availability = await checkOperatorAvailability(
+            const availability = await withAvailabilityExecutor(tx, () => checkOperatorAvailability(
                 newOperatorId,
                 changeDate,
                 originalEnd,
                 !!originalBlock.includeWeekendsForAutoLogs,
-                assignmentId
-            );
+                assignmentId,
+                shiftOptions
+            ));
             if (!availability.available) {
                 const conf = availability.conflicts[0];
+                if (!conf) {
+                    // No conflicting booking: the replacement operator itself is not ACTIVE.
+                    throw new AppError("Replacement operator is not available (it is not ACTIVE).", 409);
+                }
                 throw new AppError(
                     `Replacement operator is already assigned to ${conf.customer} from ${new Date(conf.startDate).toDateString()} to ${new Date(conf.endDate).toDateString()}`,
                     409
@@ -82,14 +104,17 @@ export async function POST(request, { params }) {
             // Create the new segment block with the replacement operator, same vehicle.
             const [insertResult] = await tx.execute(
                 `INSERT INTO \`assignment_blocks\`
-                 (assignmentId, blockType, vehicleId, operatorId, withOperator, billingCycle,
+                 (assignmentId, blockType, vehicleId, operatorId, withOperator, workType, isBillable, detourBlockId, billingCycle,
                   startDate, endDate, enableAutoTimeLogs, plannedOvertimeHours, includeWeekendsForAutoLogs,
                   isTimedShift, shiftStartTime, shiftDurationHours, status, createdAt, updatedAt)
-                 VALUES (?, 'VEHICLE', ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', NOW(), NOW())`,
+                 VALUES (?, 'VEHICLE', ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', NOW(), NOW())`,
                 [
                     assignmentId,
                     originalBlock.vehicleId,
                     newOperatorId,
+                    originalBlock.workType ?? null,
+                    originalBlock.isBillable ?? 1,
+                    originalBlock.detourBlockId ?? null,
                     originalBlock.billingCycle,
                     changeDate,
                     originalBlock.endDate,
@@ -102,6 +127,17 @@ export async function POST(request, { params }) {
                 ]
             );
             const newBlockId = insertResult.insertId;
+
+            // Hand the old block's logs from the change date onward to the new segment (new operator +
+            // rate snapshot) so the swap day is billed once, not for both operators.
+            const [noRows] = await tx.execute(`SELECT hourlyRate FROM \`operators\` WHERE id = ? LIMIT 1`, [newOperatorId]);
+            await moveLogsToSplitBlock(tx, {
+                fromBlockId: blockId,
+                toBlockId: newBlockId,
+                fromDate: changeDate,
+                setSql: "operatorId = ?, operatorRateSnapshot = ?",
+                setParams: [newOperatorId, noRows?.[0]?.hourlyRate ?? null],
+            });
 
             const [attachments] = await tx.execute(
                 `SELECT name, url, remarks FROM \`assignment_block_attachments\` WHERE assignmentBlockId = ?`,

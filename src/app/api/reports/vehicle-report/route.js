@@ -4,6 +4,7 @@ import { dbTenant } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { ensureDailyTimeLogColumns } from "@/app/lib/daily-time-log-columns";
+import { effectiveRentType, toHourlyRate } from "@/app/lib/rent-type-snapshot";
 
 export async function GET(request) {
     try {
@@ -80,7 +81,7 @@ export async function GET(request) {
         const [rawRows] = await dbTenant(
             `
             SELECT dtl.assignmentId, dtl.date, dtl.workedHours, dtl.detourBlockId, dtl.assignmentBlockId,
-                   dtl.isTimedShift, dtl.shiftStartAt, dtl.rateSnapshot,
+                   dtl.isTimedShift, dtl.shiftStartAt, dtl.rateSnapshot, dtl.rentTypeSnapshot,
                    a.assignmentCode, a.isInternal, a.status as assignmentStatus,
                    a.billingCycle as assignment_billingCycle, ab.billingCycle as block_billingCycle,
                    p.id as projectId, p.projectCode, p.name as projectName, p.fullDayHours as projFullDayHours,
@@ -114,9 +115,9 @@ export async function GET(request) {
             // Prefer the rate captured on the DTL row at log-creation time (rateSnapshot) so a
             // later rent change doesn't retroactively alter historical billing.
             const rawRate = Number(r.rateSnapshot ?? baseRentAmount);
-            const vHourlyRate = baseRentType === "HOURLY" ? rawRate
-                : baseRentType === "DAILY" ? rawRate / fullDayHours
-                : rawRate / 30 / fullDayHours;
+            // The unit rateSnapshot was captured in (rentTypeSnapshot); falls back to the vehicle's
+            // CURRENT baseRentType only for rows that predate the column.
+            const vHourlyRate = toHourlyRate(rawRate, effectiveRentType({ rateSnapshot: r.rateSnapshot, rentTypeSnapshot: r.rentTypeSnapshot, currentRentType: baseRentType }), fullDayHours);
 
             // Block override wins if set; otherwise the assignment's own billingCycle, else the
             // vehicle's master-record default.

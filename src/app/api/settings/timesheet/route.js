@@ -4,6 +4,8 @@ import { verifySession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { ensureTimesheetSettingsColumns } from "@/app/lib/timesheet-settings-schema";
+import { timesheetSettingsSchema, firstIssueMessage } from "@/app/lib/settings-validation";
+import { ZodError } from "zod";
 
 const defaults = {
     codePrefix: "TS",
@@ -41,7 +43,7 @@ export async function PUT(request) {
     try {
         await ensureTimesheetSettingsColumns();
         const body = await request.json();
-        const { codePrefix, startingNumber, numberPadding, allowRegenerationBeforeInvoice, lockTimesheetAfterInvoice, hideCompletedAssignments, defaultIncludeVehicleDetailsInPdf, defaultIncludeOperatorInPdf, defaultIncludeShiftTimeInPdf, defaultIncludeBilledHoursInPdf } = body;
+        const { codePrefix, startingNumber, numberPadding, allowRegenerationBeforeInvoice, lockTimesheetAfterInvoice, hideCompletedAssignments, defaultIncludeVehicleDetailsInPdf, defaultIncludeOperatorInPdf, defaultIncludeShiftTimeInPdf, defaultIncludeBilledHoursInPdf } = timesheetSettingsSchema.parse(body);
 
         const [rows] = await dbTenant("SELECT id FROM `timesheet_settings` LIMIT 1");
         const existing = rows?.[0];
@@ -54,7 +56,7 @@ export async function PUT(request) {
                     defaultIncludeVehicleDetailsInPdf = ?, defaultIncludeOperatorInPdf = ?, defaultIncludeShiftTimeInPdf = ?, defaultIncludeBilledHoursInPdf = ?, updatedAt = NOW()
                 WHERE id = ?
             `, [
-                codePrefix, Number(startingNumber), Number(numberPadding),
+                codePrefix, startingNumber, numberPadding,
                 allowRegenerationBeforeInvoice ? 1 : 0, lockTimesheetAfterInvoice ? 1 : 0, hideCompletedAssignments ? 1 : 0,
                 defaultIncludeVehicleDetailsInPdf ? 1 : 0, defaultIncludeOperatorInPdf ? 1 : 0, defaultIncludeShiftTimeInPdf ? 1 : 0, defaultIncludeBilledHoursInPdf ? 1 : 0, existing.id
             ]);
@@ -66,7 +68,7 @@ export async function PUT(request) {
                     defaultIncludeVehicleDetailsInPdf, defaultIncludeOperatorInPdf, defaultIncludeShiftTimeInPdf, defaultIncludeBilledHoursInPdf, updatedAt
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
             `, [
-                codePrefix, Number(startingNumber), Number(numberPadding),
+                codePrefix, startingNumber, numberPadding,
                 allowRegenerationBeforeInvoice ? 1 : 0, lockTimesheetAfterInvoice ? 1 : 0, hideCompletedAssignments ? 1 : 0,
                 defaultIncludeVehicleDetailsInPdf ? 1 : 0, defaultIncludeOperatorInPdf ? 1 : 0, defaultIncludeShiftTimeInPdf ? 1 : 0, defaultIncludeBilledHoursInPdf ? 1 : 0
             ]);
@@ -76,6 +78,7 @@ export async function PUT(request) {
         await logActivity("SETTINGS", 0, "UPDATE", "Timesheet settings updated");
         return NextResponse.json(updRows[0]);
     } catch (error) {
+        if (error instanceof ZodError) return NextResponse.json({ error: firstIssueMessage(error.issues), message: firstIssueMessage(error.issues), errors: error.issues }, { status: 400 });
         console.error("Failed to update timesheet settings:", error);
         return NextResponse.json({ error: "Failed to update timesheet settings" }, { status: 500 });
     }

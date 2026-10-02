@@ -6,6 +6,7 @@ import { logActivity } from "@/app/lib/logger";
 import { ensureQuoteSchema } from "@/app/lib/quote-schema";
 import { computeQuoteTotals, deriveEffectiveStatus } from "@/app/lib/quote-helpers";
 import { fetchQuoteItems, insertQuoteItems } from "@/app/lib/quote-item-helpers";
+import { canTransitionQuoteStatus, quoteDeleteBlockedMessage } from "@/app/lib/quote-status";
 
 export async function GET(request, { params }) {
     const { id: paramId } = await params;
@@ -77,11 +78,15 @@ export async function DELETE(request, { params }) {
         return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
     }
     try {
-        const [rows] = await dbTenant("SELECT id, quoteNumber, revision FROM `quotes` WHERE id = ? LIMIT 1", [id]);
+        const [rows] = await dbTenant("SELECT id, quoteNumber, revision, status FROM `quotes` WHERE id = ? LIMIT 1", [id]);
         if (!rows || rows.length === 0) {
             return NextResponse.json({ error: "Quote not found" }, { status: 404 });
         }
         const quote = rows[0];
+        const blockedMessage = quoteDeleteBlockedMessage(quote.status);
+        if (blockedMessage) {
+            return NextResponse.json({ error: blockedMessage }, { status: 400 });
+        }
 
         // quote_items cascades on quoteId (ON DELETE CASCADE) — no manual item cleanup needed.
         await dbTenant("DELETE FROM `quotes` WHERE id = ?", [id]);
@@ -141,6 +146,9 @@ export async function PATCH(request, { params }) {
             const allowed = ["DRAFT", "EXPORTED", "SENT", "ACCEPTED", "REJECTED"];
             if (!allowed.includes(status)) {
                 return NextResponse.json({ error: `status must be one of ${allowed.join(", ")}` }, { status: 400 });
+            }
+            if (!canTransitionQuoteStatus(quote.status, status)) {
+                return NextResponse.json({ error: `A ${String(quote.status).toLowerCase()} quote can't be changed to ${status.toLowerCase()}.` }, { status: 400 });
             }
             const stampField = status === "EXPORTED" ? "exportedAt" : status === "SENT" ? "sentAt" : status === "ACCEPTED" ? "acceptedAt" : status === "REJECTED" ? "rejectedAt" : null;
             await dbTenant(

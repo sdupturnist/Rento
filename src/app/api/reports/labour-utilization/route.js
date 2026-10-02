@@ -3,7 +3,7 @@ import { dbTenant } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { differenceInDays } from "date-fns";
-import { getLabourSettings } from "@/app/lib/labour-mode";
+import { getLabourSettingsStrict } from "@/app/lib/labour-mode";
 
 export async function GET(request) {
     try {
@@ -12,7 +12,7 @@ export async function GET(request) {
         const hasPermission = await verifySessionPermission(session, "Reports", "View");
         if (!hasPermission) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
-        const { labourMode } = await getLabourSettings();
+        const { labourMode } = await getLabourSettingsStrict();
         if (labourMode !== "PERSON") {
             return NextResponse.json({ message: "Labour Utilization is available in Labour Person mode only", unavailable: true }, { status: 409 });
         }

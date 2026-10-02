@@ -6,20 +6,20 @@
  * quote-pdf.js imports from here for now; migrating the other two to this file
  * is a follow-up, not part of this change.
  *
- * formatPDFDate here uses invoice's UTC variant (getUTCDate/getUTCMonth), not
- * timesheet-pdf.js's local-timezone variant (getDate/getMonth) — picked for
- * consistency with the invoice, the other financial document in this codebase.
+ * formatPDFDate uses local-time accessors (getDate/getMonth/getFullYear), same as
+ * timesheet-pdf.js. mysql2 returns DATE columns as local-midnight Dates, so UTC
+ * accessors would print the previous day on any host east of UTC (e.g. Asia/Dubai).
  */
 
 export function formatPDFDate(dateVal, formatType = "dd/MM/yyyy") {
     if (!dateVal) return "-";
     const d = new Date(dateVal);
     if (isNaN(d.getTime())) return "-";
-    const day = d.getUTCDate();
+    const day = d.getDate();
     const dayStr = String(day).padStart(2, "0");
-    const month = d.getUTCMonth();
+    const month = d.getMonth();
     const monthStr = String(month + 1).padStart(2, "0");
-    const year = d.getUTCFullYear();
+    const year = d.getFullYear();
     if (formatType === "PPP") {
         const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
         return `${months[month]} ${day}, ${year}`;

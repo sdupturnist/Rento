@@ -23,6 +23,8 @@ export default function VATSummaryReportPage() {
     const [dateFrom, setDateFrom] = useState(undefined);
     const [dateTo, setDateTo] = useState(undefined);
     const [customerId, setCustomerId] = useState("all");
+    // "default" = server default (everything except DRAFT and CANCELLED).
+    const [status, setStatus] = useState("default");
 
     const { data: customers = [] } = useQuery({
         queryKey: ["clients"],
@@ -34,13 +36,15 @@ export default function VATSummaryReportPage() {
     });
 
     const { data: reportData, isLoading: loading } = useQuery({
-        queryKey: ["report-vat-summary", page, dateFrom?.toISOString(), dateTo?.toISOString(), customerId],
+        queryKey: ["report-vat-summary", page, dateFrom ? format(dateFrom, "yyyy-MM-dd") : null, dateTo ? format(dateTo, "yyyy-MM-dd") : null, customerId, status],
         queryFn: async () => {
             const params = new URLSearchParams();
             params.append("page", page.toString());
             params.append("perPage", perPage.toString());
-            if (dateFrom) params.append("dateFrom", dateFrom.toISOString());
-            if (dateTo) params.append("dateTo", dateTo.toISOString());
+            // Local calendar day (format), not toISOString(): that shifts the day back in UTC+ zones.
+            if (dateFrom) params.append("dateFrom", format(dateFrom, "yyyy-MM-dd"));
+            if (dateTo) params.append("dateTo", format(dateTo, "yyyy-MM-dd"));
+            if (status !== "default") params.append("status", status);
             if (customerId !== "all") params.append("customerId", customerId);
             const res = await fetch(`/api/reports/vat-summary?${params.toString()}`);
             if (res.status === 400) {
@@ -55,7 +59,7 @@ export default function VATSummaryReportPage() {
                 vatAmount: Number(inv.vatAmount || 0),
                 total: Number(inv.total || inv.grandTotal || 0),
             }));
-            return { invoices: mapped, total: data.total || 0, totalVat: Number(data.totalVat || 0), vatEnabled: data.vatEnabled !== false };
+            return { invoices: mapped, total: data.total || 0, totalVat: Number(data.totalVat || 0), totalSubtotal: Number(data.totalSubtotal || 0), totalGrand: Number(data.totalGrand || 0), vatEnabled: data.vatEnabled !== false };
         },
     });
 
@@ -67,11 +71,14 @@ export default function VATSummaryReportPage() {
         setDateFrom(undefined);
         setDateTo(undefined);
         setCustomerId("all");
+        setStatus("default");
         setPage(1);
     };
     // The grand total across ALL invoices matching the applied filters, not just the current
     // page (invoices.reduce would silently understate it once results span multiple pages).
     const totalVAT = reportData?.totalVat ?? 0;
+    const totalSubtotal = reportData?.totalSubtotal ?? 0;
+    const totalGrand = reportData?.totalGrand ?? 0;
     if (!vatEnabled && !loading) {
         return (<div className="p-6 space-y-6">
                 <ReportHeader title="VAT Summary Report" description="VAT breakdown by invoice" canExport={false}/>
@@ -140,6 +147,23 @@ export default function VATSummaryReportPage() {
                     </Select>
                 </div>
                 <div className="space-y-2">
+                    <Label>Status</Label>
+                    <Select value={status} onValueChange={(val) => { setStatus(val); setPage(1); }}>
+                        <SelectTrigger>
+                            <SelectValue placeholder="Issued (excl. Draft/Cancelled)"/>
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="default">Issued (excl. Draft/Cancelled)</SelectItem>
+                            <SelectItem value="ALL">All statuses</SelectItem>
+                            <SelectItem value="GENERATED">Generated</SelectItem>
+                            <SelectItem value="SENT">Sent</SelectItem>
+                            <SelectItem value="PAID">Paid</SelectItem>
+                            <SelectItem value="DRAFT">Draft</SelectItem>
+                            <SelectItem value="CANCELLED">Cancelled</SelectItem>
+                        </SelectContent>
+                    </Select>
+                </div>
+                <div className="space-y-2">
                     <Label>To Date</Label>
                     <FormattedDatePicker value={dateTo} onChange={setDateTo} placeholder="Select end date"/>
                 </div>
@@ -178,9 +202,11 @@ export default function VATSummaryReportPage() {
                                                 <TableCell className="text-right font-bold"><CurrencySymbol symbol={currencySymbol} />{invoice.total.toFixed(2)}</TableCell>
                                             </TableRow>))}
                                         <TableRow className="bg-muted/50 font-bold">
-                                            <TableCell colSpan={6} className="text-right">Total VAT:</TableCell>
-                                            <TableCell className="text-right"><CurrencySymbol symbol={currencySymbol} />{totalVAT.toFixed(2)}</TableCell>
+                                            <TableCell colSpan={4} className="text-right">Totals (all {total} matching invoices):</TableCell>
+                                            <TableCell className="text-right"><CurrencySymbol symbol={currencySymbol} />{totalSubtotal.toFixed(2)}</TableCell>
                                             <TableCell></TableCell>
+                                            <TableCell className="text-right"><CurrencySymbol symbol={currencySymbol} />{totalVAT.toFixed(2)}</TableCell>
+                                            <TableCell className="text-right"><CurrencySymbol symbol={currencySymbol} />{totalGrand.toFixed(2)}</TableCell>
                                         </TableRow>
                                     </>)}
                             </TableBody>

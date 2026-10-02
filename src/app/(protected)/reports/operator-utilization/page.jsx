@@ -20,12 +20,20 @@ export default function OperatorUtilizationReportPage() {
     const [dateTo, setDateTo] = useState(undefined);
     const [operatorId, setOperatorId] = useState("all");
 
-    // Query for operator options
-    const { data: operatorOptions = [] } = useQuery({
+    // A role with Reports:View but no Operators:View gets a 403 object (never an array) here.
+    const { data: operatorOptionsData, error: operatorOptionsError } = useQuery({
         queryKey: ["operators"],
-        queryFn: () => fetch("/api/operators").then(res => res.json()),
+        queryFn: async () => {
+            const res = await fetch("/api/operators");
+            if (res.status === 403) throw new Error("NO_ACCESS");
+            const json = await res.json().catch(() => []);
+            return Array.isArray(json) ? json : Array.isArray(json?.data) ? json.data : [];
+        },
+        retry: false,
         staleTime: 30 * 1000,
     });
+    const operatorOptions = Array.isArray(operatorOptionsData) ? operatorOptionsData : [];
+    const noOperatorListAccess = operatorOptionsError?.message === "NO_ACCESS";
 
     // Query for utilization report data
     const { data, isLoading: loading } = useQuery({
@@ -44,7 +52,7 @@ export default function OperatorUtilizationReportPage() {
         staleTime: 60 * 1000,
     });
 
-    const operators = data?.operators || [];
+    const operators = Array.isArray(data?.operators) ? data.operators : [];
     const total = data?.total || 0;
 
     const clearFilters = () => {
@@ -106,6 +114,7 @@ export default function OperatorUtilizationReportPage() {
                             {operatorOptions.map((o) => (<SelectItem key={o.id} value={String(o.id)}>{o.name}</SelectItem>))}
                         </SelectContent>
                     </Select>
+                    {noOperatorListAccess && <p className="text-xs text-muted-foreground">You do not have permission to view the operator list (Operators: View is required to pick an operator).</p>}
                 </div>
             </ReportFilterPanel>
 

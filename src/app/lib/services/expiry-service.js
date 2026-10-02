@@ -1,4 +1,4 @@
-import { startOfDay, differenceInDays } from "date-fns";
+import { startOfDay } from "date-fns";
 import { dbTenant } from "@/app/lib/db";
 
 /**
@@ -17,12 +17,20 @@ export function getUrgency(daysRemaining, thresholds) {
 }
 
 /**
+ * Whole days from `today` (local midnight) to `expiry`; same ceil formula as
+ * RENT_CRON/jobs/expiryEmailReminders.js so the dashboard widget and the emails agree.
+ */
+export function daysUntilExpiry(expiry, today) {
+    return Math.ceil((new Date(expiry).getTime() - new Date(today).getTime()) / (1000 * 60 * 60 * 24));
+}
+
+/**
  * Fetches and models expiry items for a specific tenant given their configured thresholds.
- * @param {import("@dbQuery/client").PrismaClient} dbQuery - The tenant's Db client instance.
+ * @param {*} _unused - legacy Db-client argument; ignored (raw SQL via dbTenant is used).
  * @param {Object} settings - The NotificationSettings for the tenant.
  * @returns {Promise<Array>} List of expiry items
  */
-export async function getExpiryItemsForTenant(dbQuery, settings) {
+export async function getExpiryItemsForTenant(_unused, settings) {
     // Ensure thresholds are numbers
     let rawVeh = settings.vehicleExpiryThresholds;
     if (typeof rawVeh === "string") {
@@ -40,113 +48,107 @@ export async function getExpiryItemsForTenant(dbQuery, settings) {
     const today = startOfDay(new Date());
     const items = [];
 
-    // 1. Fetch Vehicles & Vehicle Documents
+    // 1. Vehicles & vehicle documents — raw SQL joins (the Prisma-like compat proxy has no
+    // `include`, which previously made `vehicle.documents` undefined so document expiries
+    // never surfaced). Mirrors RENT_CRON/jobs/expiryEmailReminders.js so widget == email.
     if (maxVehicleThreshold > 0) {
-        const vehicles = await dbQuery.vehicle.findMany({
-            where: {
-                status: 'ACTIVE'
-            },
-            include: {
-                documents: true,
-                brand: true,
-            }
-        });
-
-        vehicles.forEach(vehicle => {
-            // Vehicle Registration Expiry
-            if (vehicle.registrationExpiry) {
-                const daysRemaining = differenceInDays(new Date(vehicle.registrationExpiry), today);
-                if (daysRemaining <= maxVehicleThreshold) {
-                    items.push({
-                        id: `v-reg-${vehicle.id}`,
-                        type: "Vehicle Registration",
-                        entityId: vehicle.id,
-                        entityName: vehicle.regNo || vehicle.registrationNumber || "Unknown Registration",
-                        reference: vehicle.brand?.name || "Unknown Brand",
-                        expiryDate: vehicle.registrationExpiry,
-                        daysRemaining,
-                        urgency: getUrgency(daysRemaining, vehicleThresholds),
-                        link: `/vehicles/${vehicle.id}`,
-                        category: "vehicle"
-                    });
-                }
-            }
-
-            // Vehicle Documents
-            if (vehicle.documents && Array.isArray(vehicle.documents)) {
-                vehicle.documents.forEach(doc => {
-                    if (doc.expiryDate) {
-                        const daysRemaining = differenceInDays(new Date(doc.expiryDate), today);
-                        if (daysRemaining <= maxVehicleThreshold) {
-                            items.push({
-                                id: `v-doc-${doc.id}`,
-                                type: "Vehicle Document",
-                                entityId: vehicle.id,
-                                entityName: doc.title || doc.name || "Vehicle Document",
-                                reference: vehicle.regNo || vehicle.registrationNumber || "Unknown Registration",
-                                expiryDate: doc.expiryDate,
-                                daysRemaining,
-                                urgency: getUrgency(daysRemaining, vehicleThresholds),
-                                link: `/vehicles/${vehicle.id}`,
-                                category: "document"
-                            });
-                        }
-                    }
+        const [vehicles] = await dbTenant(
+            `SELECT v.id, v.regNo, v.registrationExpiry, b.name AS brandName
+             FROM \`vehicles\` v
+             LEFT JOIN \`vehicle_brands\` b ON b.id = v.brandId
+             WHERE v.status = 'ACTIVE'`
+        );
+        for (const vehicle of vehicles || []) {
+            if (!vehicle.registrationExpiry) continue;
+            const daysRemaining = daysUntilExpiry(vehicle.registrationExpiry, today);
+            if (daysRemaining <= maxVehicleThreshold) {
+                items.push({
+                    id: `v-reg-${vehicle.id}`,
+                    type: "Vehicle Registration",
+                    entityId: vehicle.id,
+                    entityName: vehicle.regNo || "Unknown Registration",
+                    reference: vehicle.brandName || "Unknown Brand",
+                    expiryDate: vehicle.registrationExpiry,
+                    daysRemaining,
+                    urgency: getUrgency(daysRemaining, vehicleThresholds),
+                    link: `/vehicles/${vehicle.id}`,
+                    category: "vehicle"
                 });
             }
-        });
+        }
+
+        const [vehicleDocs] = await dbTenant(
+            `SELECT d.id, d.name, d.expiryDate, d.vehicleId, v.regNo
+             FROM \`vehicle_documents\` d
+             JOIN \`vehicles\` v ON v.id = d.vehicleId
+             WHERE v.status = 'ACTIVE' AND d.expiryDate IS NOT NULL`
+        );
+        for (const doc of vehicleDocs || []) {
+            const daysRemaining = daysUntilExpiry(doc.expiryDate, today);
+            if (daysRemaining <= maxVehicleThreshold) {
+                items.push({
+                    id: `v-doc-${doc.id}`,
+                    type: "Vehicle Document",
+                    entityId: doc.vehicleId,
+                    entityName: doc.name || "Vehicle Document",
+                    reference: doc.regNo || "Unknown Registration",
+                    expiryDate: doc.expiryDate,
+                    daysRemaining,
+                    urgency: getUrgency(daysRemaining, vehicleThresholds),
+                    link: `/vehicles/${doc.vehicleId}`,
+                    category: "document"
+                });
+            }
+        }
     }
 
-    // 2. Fetch Operators & Operator Documents
+    // 2. Operators & operator documents (same approach).
     if (maxOperatorThreshold > 0) {
-        const operators = await dbQuery.operator.findMany({
-            where: { status: 'ACTIVE' },
-            include: { documents: true },
-        });
-
-        operators.forEach(operator => {
-            // Operator License Expiry
-            if (operator.licenseExpiry) {
-                const daysRemaining = differenceInDays(new Date(operator.licenseExpiry), today);
-                if (daysRemaining <= maxOperatorThreshold) {
-                    items.push({
-                        id: `o-lic-${operator.id}`,
-                        type: "Operator License",
-                        entityId: operator.id,
-                        entityName: operator.name || "Unknown Operator",
-                        reference: operator.licenseNumber || "N/A",
-                        expiryDate: operator.licenseExpiry,
-                        daysRemaining,
-                        urgency: getUrgency(daysRemaining, operatorThresholds),
-                        link: `/operators/${operator.id}`,
-                        category: "operator"
-                    });
-                }
-            }
-
-            // Operator Documents
-            if (operator.documents && Array.isArray(operator.documents)) {
-                operator.documents.forEach(doc => {
-                    if (doc.expiryDate) {
-                        const daysRemaining = differenceInDays(new Date(doc.expiryDate), today);
-                        if (daysRemaining <= maxOperatorThreshold) {
-                            items.push({
-                                id: `o-doc-${doc.id}`,
-                                type: "Operator Document",
-                                entityId: operator.id,
-                                entityName: doc.title || doc.name || "Operator Document",
-                                reference: operator.name || "Unknown Operator",
-                                expiryDate: doc.expiryDate,
-                                daysRemaining,
-                                urgency: getUrgency(daysRemaining, operatorThresholds),
-                                link: `/operators/${operator.id}`,
-                                category: "document"
-                            });
-                        }
-                    }
+        const [operators] = await dbTenant(
+            `SELECT id, name, licenseNumber, licenseExpiry FROM \`operators\` WHERE status = 'ACTIVE'`
+        );
+        for (const operator of operators || []) {
+            if (!operator.licenseExpiry) continue;
+            const daysRemaining = daysUntilExpiry(operator.licenseExpiry, today);
+            if (daysRemaining <= maxOperatorThreshold) {
+                items.push({
+                    id: `o-lic-${operator.id}`,
+                    type: "Operator License",
+                    entityId: operator.id,
+                    entityName: operator.name || "Unknown Operator",
+                    reference: operator.licenseNumber || "N/A",
+                    expiryDate: operator.licenseExpiry,
+                    daysRemaining,
+                    urgency: getUrgency(daysRemaining, operatorThresholds),
+                    link: `/operators/${operator.id}`,
+                    category: "operator"
                 });
             }
-        });
+        }
+
+        const [operatorDocs] = await dbTenant(
+            `SELECT d.id, d.name, d.expiryDate, d.operatorId, o.name AS operatorName
+             FROM \`operator_documents\` d
+             JOIN \`operators\` o ON o.id = d.operatorId
+             WHERE o.status = 'ACTIVE' AND d.expiryDate IS NOT NULL`
+        );
+        for (const doc of operatorDocs || []) {
+            const daysRemaining = daysUntilExpiry(doc.expiryDate, today);
+            if (daysRemaining <= maxOperatorThreshold) {
+                items.push({
+                    id: `o-doc-${doc.id}`,
+                    type: "Operator Document",
+                    entityId: doc.operatorId,
+                    entityName: doc.name || "Operator Document",
+                    reference: doc.operatorName || "Unknown Operator",
+                    expiryDate: doc.expiryDate,
+                    daysRemaining,
+                    urgency: getUrgency(daysRemaining, operatorThresholds),
+                    link: `/operators/${doc.operatorId}`,
+                    category: "document"
+                });
+            }
+        }
     }
 
     // 3. Labour documents (person-mode labourers) — raw SQL, since the compat proxy ignores `include`.
@@ -160,7 +162,7 @@ export async function getExpiryItemsForTenant(dbQuery, settings) {
                  WHERE l.status = 'ACTIVE' AND d.expiryDate IS NOT NULL`
             );
             for (const doc of labourDocs || []) {
-                const daysRemaining = differenceInDays(new Date(doc.expiryDate), today);
+                const daysRemaining = daysUntilExpiry(doc.expiryDate, today);
                 if (daysRemaining <= maxOperatorThreshold) {
                     items.push({
                         id: `l-doc-${doc.id}`,

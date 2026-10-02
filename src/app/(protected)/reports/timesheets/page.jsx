@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { ReportHeader } from "@/app/Components/reports/ReportHeader";
 import { ReportFilterPanel } from "@/app/Components/reports/ReportFilterPanel";
+import { FormattedDatePicker } from "@/app/Components/ui/formatted-date-picker";
 import { Label } from "@/app/Components/ui/label";
 import { Button } from "@/app/Components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/app/Components/ui/table";
@@ -39,6 +40,8 @@ export default function TimesheetsReportPage() {
     const [projectId, setProjectId] = useState("all");
     const [month, setMonth] = useState("all");
     const [year, setYear] = useState("all");
+    const [dateFrom, setDateFrom] = useState(undefined);
+    const [dateTo, setDateTo] = useState(undefined);
 
     const handleMonthChange = (val) => {
         setMonth(val);
@@ -66,7 +69,7 @@ export default function TimesheetsReportPage() {
     });
 
     const { data: reportData, isLoading: loading } = useQuery({
-        queryKey: ["report-timesheets", page, status, customerId, projectId, month, year],
+        queryKey: ["report-timesheets", page, status, customerId, projectId, month, year, dateFrom ? format(dateFrom, "yyyy-MM-dd") : null, dateTo ? format(dateTo, "yyyy-MM-dd") : null],
         queryFn: async () => {
             const params = new URLSearchParams();
             params.append("page", page.toString());
@@ -76,6 +79,9 @@ export default function TimesheetsReportPage() {
             if (projectId !== "all") params.append("projectId", projectId);
             if (year !== "all") params.append("year", year);
             if (month !== "all") params.append("month", month);
+            // Local calendar day (format), not toISOString(): that shifts the day back in UTC+ zones.
+            if (dateFrom) params.append("dateFrom", format(dateFrom, "yyyy-MM-dd"));
+            if (dateTo) params.append("dateTo", format(dateTo, "yyyy-MM-dd"));
             const res = await fetch(`/api/reports/timesheets?${params.toString()}`);
             if (!res.ok) throw new Error("Failed to fetch report data");
             return res.json();
@@ -91,6 +97,8 @@ export default function TimesheetsReportPage() {
         setProjectId("all");
         setMonth("all");
         setYear("all");
+        setDateFrom(undefined);
+        setDateTo(undefined);
         setPage(1);
     };
     // Labourer column only appears once a timesheet actually bills person-mode labour.
@@ -205,6 +213,14 @@ export default function TimesheetsReportPage() {
                         </SelectContent>
                     </Select>
                 </div>
+                <div className="space-y-2">
+                    <Label>From Date</Label>
+                    <FormattedDatePicker value={dateFrom} onChange={(d) => { setDateFrom(d); setPage(1); }} placeholder="Select start date"/>
+                </div>
+                <div className="space-y-2">
+                    <Label>To Date</Label>
+                    <FormattedDatePicker value={dateTo} onChange={(d) => { setDateTo(d); setPage(1); }} placeholder="Select end date"/>
+                </div>
             </ReportFilterPanel>
 
             <Card className="border-border bg-card shadow-xs rounded-xl overflow-hidden">
@@ -219,7 +235,7 @@ export default function TimesheetsReportPage() {
                                     <TableHead className="h-10 text-center">Vehicles</TableHead>
                                     <TableHead className="h-10 text-center">Operators</TableHead>
                                     {showLabourers && <TableHead className="h-10 text-center">Labourers</TableHead>}
-                                    <TableHead className="h-10 text-center">Total Hours</TableHead>
+                                    <TableHead className="h-10 text-center">{month !== "all" || year !== "all" || dateFrom || dateTo ? "Hours in Period" : "Total Hours"}</TableHead>
                                     <TableHead className="h-10 text-center">Status</TableHead>
                                     <TableHead className="h-10">Created</TableHead>
                                 </TableRow>

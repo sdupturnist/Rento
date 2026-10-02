@@ -5,6 +5,7 @@ import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { ensureDailyTimeLogColumns } from "@/app/lib/daily-time-log-columns";
 import { splitOperatorHours } from "@/app/lib/hour-split";
+import { getStoredHourBuckets, getRowHourlyRate, priceHours } from "@/app/lib/report-snapshots";
 
 export async function GET(request) {
     try {
@@ -67,8 +68,10 @@ export async function GET(request) {
         const globalOvertimeStartsAfter = Number(companySettingsRow?.overtimeStartsAfter || 8);
         const weekendTreatedAs = companySettingsRow?.weekendTreatedAs || "OVERTIME";
         const weekendDays = Array.isArray(companySettingsRow?.weekendDays) ? companySettingsRow.weekendDays : [];
-        const estimateCost = (regularHours, overtimeHours, holidayHours) =>
-            regularHours * hourlyRate + overtimeHours * hourlyRate * overtimeMultiplier + holidayHours * hourlyRate * holidayMultiplier;
+        // Cost is priced per log row from the rate stamped on that log (see computedRows below);
+        // `hourlyRate` (today's rate) is only the fallback for legacy rows with no snapshot.
+        const estimateCost = (regularHours, overtimeHours, holidayHours, rate = hourlyRate) =>
+            priceHours({ regularHours, overtimeHours, holidayHours }, rate, overtimeMultiplier, holidayMultiplier);
 
         const operator = {
             id: operatorRow.id,
@@ -81,6 +84,8 @@ export async function GET(request) {
             licenseType: operatorRow.licenseType_name || null,
         };
 
+        // NOTE (v-current): the stored buckets/rate snapshots are now PREFERRED (see computedRows);
+        // the live recompute described below only applies to legacy rows with NULL snapshot columns.
         // 2. Every raw daily_time_logs row this operator appears on, regardless of blockType —
         //    VEHICLE-with-operator, OPERATOR, or a detour service's VEHICLE/OPERATOR child block
         //    (a pure DETOUR parent block never writes its own log row: timeLogGenerator.js skips
@@ -99,7 +104,10 @@ export async function GET(request) {
         const [rawRows] = await dbTenant(
             `
             SELECT dtl.assignmentId, dtl.date, dtl.blockType, dtl.workedHours, dtl.detourBlockId,
-                   dtl.isTimedShift, dtl.shiftStartAt, dtl.isHoliday, dtl.operatorIsHoliday,
+                   dtl.isTimedShift, dtl.shiftStartAt, dtl.isHoliday, dtl.operatorIsHoliday, dtl.isWeekend,
+                   dtl.regularHours, dtl.overtimeHours, dtl.holidayHours,
+                   dtl.operatorRegularHours, dtl.operatorOvertimeHours, dtl.operatorHolidayHours,
+                   dtl.rateSnapshot, dtl.operatorRateSnapshot,
                    a.assignmentCode, a.isInternal, a.status as assignmentStatus, a.billingCycle,
                    p.id as projectId, p.projectCode, p.name as projectName,
                    p.fullDayHours as projFullDayHours, p.overtimeStartsAfter as projOvertimeStartsAfter,
@@ -162,8 +170,17 @@ export async function GET(request) {
             // real holiday flag lives in operatorIsHoliday instead; every other blockType uses
             // its own isHoliday directly.
             const rowIsHoliday = r.blockType === "VEHICLE" ? r.operatorIsHoliday : r.isHoliday;
-            const split = computeHourSplit(workedHours, r.date, r.projFullDayHours, r.projOvertimeStartsAfter, rowIsHoliday);
-            return { ...r, workedHours, ...split };
+            // Prefer the buckets and rate stamped on the log at generation time (what timesheets
+            // and invoices bill from); re-derive from today's settings / today's rate only for
+            // legacy rows where those columns are NULL.
+            const ridingOperator = r.blockType === "VEHICLE";
+            const live = computeHourSplit(workedHours, r.date, r.projFullDayHours, r.projOvertimeStartsAfter, rowIsHoliday);
+            const stored = getStoredHourBuckets({ ...r, workedHours }, { ridingOperator });
+            const buckets = stored || live;
+            const isWeekend = r.isWeekend === null || r.isWeekend === undefined ? live.isWeekend : !!r.isWeekend;
+            const rate = getRowHourlyRate(r, { ridingOperator, liveRate: hourlyRate });
+            const cost = estimateCost(buckets.regularHours, buckets.overtimeHours, buckets.holidayHours, rate);
+            return { ...r, workedHours, regularHours: buckets.regularHours, overtimeHours: buckets.overtimeHours, holidayHours: buckets.holidayHours, isWeekend, cost };
         });
 
         // 3. Group into one row per assignment ("period" mode) or per assignment+date ("daily"
@@ -195,6 +212,7 @@ export async function GET(request) {
                     overtimeHours: 0,
                     holidayHours: 0,
                     workedHours: 0,
+                    cost: 0,
                     date: isDaily ? dateKey : undefined,
                 };
                 groups.set(key, g);
@@ -206,6 +224,7 @@ export async function GET(request) {
             g.overtimeHours += r.overtimeHours;
             g.holidayHours += r.holidayHours;
             g.workedHours += r.workedHours;
+            g.cost += r.cost;
             g.isWeekend = g.isWeekend || r.isWeekend;
             g.hasDetour = g.hasDetour || !!r.detourBlockId;
             if (r.isTimedShift) g.timedDates.add(dateKey);
@@ -231,7 +250,7 @@ export async function GET(request) {
                 overtimeHours: g.overtimeHours,
                 holidayHours: g.holidayHours,
                 workedHours: g.workedHours,
-                estimatedCost: estimateCost(g.regularHours, g.overtimeHours, g.holidayHours),
+                estimatedCost: g.cost,
             };
             if (isDaily) {
                 return { ...base, date: `${g.date} 00:00:00`, isWeekend: g.isWeekend, shiftLabel: g.shifts.join(" + ") };
@@ -259,7 +278,7 @@ export async function GET(request) {
         const summaryDates = new Set();
         const summaryAssignmentIds = new Set();
         const summaryProjectIds = new Set();
-        let summaryRegular = 0, summaryOvertime = 0, summaryHoliday = 0, summaryWorked = 0;
+        let summaryRegular = 0, summaryOvertime = 0, summaryHoliday = 0, summaryWorked = 0, summaryCost = 0;
         for (const r of computedRows) {
             summaryDates.add(toDateKey(r.date));
             summaryAssignmentIds.add(r.assignmentId);
@@ -268,6 +287,7 @@ export async function GET(request) {
             summaryOvertime += r.overtimeHours;
             summaryHoliday += r.holidayHours;
             summaryWorked += r.workedHours;
+            summaryCost += r.cost;
         }
         const summary = {
             daysWorked: summaryDates.size,
@@ -277,7 +297,7 @@ export async function GET(request) {
             overtimeHours: summaryOvertime,
             holidayHours: summaryHoliday,
             workedHours: summaryWorked,
-            estimatedCost: estimateCost(summaryRegular, summaryOvertime, summaryHoliday),
+            estimatedCost: summaryCost,
         };
 
         return NextResponse.json({

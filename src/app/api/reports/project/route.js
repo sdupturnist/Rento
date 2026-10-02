@@ -190,15 +190,25 @@ async function buildProjectReport(pid, startDate, endDate) {
                    -- baseRentAmount uses (per-day or per-month for a DAILY/MONTHLY vehicle) —
                    -- workedHours can't be multiplied against it directly without converting to
                    -- an hourly-equivalent first, or the cost comes out 8x-240x too high. Every
-                   -- other blockType's rateSnapshot is already an hourly rate.
+                   -- other blockType's rateSnapshot is already an hourly rate. The unit is the log's
+                   -- own rentTypeSnapshot; the vehicle's CURRENT type is only the fallback for old rows.
                    SUM(COALESCE(dtl.workedHours,0) * (CASE
-                       WHEN dtl.blockType = 'VEHICLE' OR dtl.blockType IS NULL THEN (CASE v.baseRentType
-                           WHEN 'DAILY' THEN COALESCE(dtl.rateSnapshot,0) / ?
-                           WHEN 'MONTHLY' THEN COALESCE(dtl.rateSnapshot,0) / 30 / ?
-                           ELSE COALESCE(dtl.rateSnapshot,0)
+                       WHEN dtl.blockType = 'VEHICLE' OR dtl.blockType IS NULL THEN (CASE (CASE WHEN dtl.rateSnapshot IS NOT NULL AND dtl.rentTypeSnapshot IS NOT NULL THEN dtl.rentTypeSnapshot ELSE v.baseRentType END)
+                           WHEN 'DAILY' THEN COALESCE(dtl.rateSnapshot, v.baseRentAmount, 0) / ?
+                           WHEN 'MONTHLY' THEN COALESCE(dtl.rateSnapshot, v.baseRentAmount, 0) / 30 / ?
+                           ELSE COALESCE(dtl.rateSnapshot, v.baseRentAmount, 0)
                        END)
                        ELSE COALESCE(dtl.rateSnapshot,0)
                    END)) as hoursCost,
+                   -- A standalone OPERATOR block (and an operator on a detour) bills OT/holiday
+                   -- hours at a premium from the buckets stamped on the log, like the timesheet
+                   -- does; the flat workedHours*rate above understated it. Only used for
+                   -- blockType OPERATOR (see operatorBlockCost below).
+                   SUM(CASE WHEN dtl.blockType = 'OPERATOR' THEN
+                           COALESCE(dtl.regularHours,0) * COALESCE(dtl.rateSnapshot, opl.hourlyRate, 0)
+                         + COALESCE(dtl.overtimeHours,0) * COALESCE(dtl.rateSnapshot, opl.hourlyRate, 0) * ?
+                         + COALESCE(dtl.holidayHours,0) * COALESCE(dtl.rateSnapshot, opl.hourlyRate, 0) * ?
+                       ELSE 0 END) as operatorBlockCost,
                    SUM(COALESCE(dtl.quantity,0) * COALESCE(dtl.rateSnapshot,0)) as qtyCost,
                    -- Person-mode labour logs carry hours (like an operator) instead of a quantity:
                    -- cost them with the same OT/holiday premium. Decided per log from its own
@@ -214,15 +224,16 @@ async function buildProjectReport(pid, startDate, endDate) {
                    SUM(dtl.operatorHolidayHours) as operatorHolidayHours,
                    -- Riding operator's cost, with the same OT/holiday premium every other cost
                    -- site in the app applies — a flat workedHours*rate here understated it.
-                   SUM(COALESCE(dtl.operatorRegularHours,0) * COALESCE(dtl.operatorRateSnapshot,0)
-                       + COALESCE(dtl.operatorOvertimeHours,0) * COALESCE(dtl.operatorRateSnapshot,0) * ?
-                       + COALESCE(dtl.operatorHolidayHours,0) * COALESCE(dtl.operatorRateSnapshot,0) * ?) as operatorHoursCost
+                   SUM(COALESCE(dtl.operatorRegularHours,0) * COALESCE(dtl.operatorRateSnapshot, opl.hourlyRate, 0)
+                       + COALESCE(dtl.operatorOvertimeHours,0) * COALESCE(dtl.operatorRateSnapshot, opl.hourlyRate, 0) * ?
+                       + COALESCE(dtl.operatorHolidayHours,0) * COALESCE(dtl.operatorRateSnapshot, opl.hourlyRate, 0) * ?) as operatorHoursCost
             FROM \`daily_time_logs\` dtl
             LEFT JOIN \`vehicles\` v ON v.id = dtl.vehicleId
+            LEFT JOIN \`operators\` opl ON opl.id = dtl.operatorId
             WHERE dtl.assignmentId IN (${placeholders}) AND dtl.assignmentBlockId IS NOT NULL ${dtlDateWhere}
             GROUP BY dtl.assignmentBlockId
         `,
-            [fullDayHours, fullDayHours, overtimeMultiplier, holidayMultiplier, overtimeMultiplier, holidayMultiplier, ...assignmentIds, ...dateParams]
+            [fullDayHours, fullDayHours, overtimeMultiplier, holidayMultiplier, overtimeMultiplier, holidayMultiplier, overtimeMultiplier, holidayMultiplier, ...assignmentIds, ...dateParams]
         );
         for (const row of dtlBlockRows || []) {
             dtlByBlock[row.assignmentBlockId] = row;
@@ -267,7 +278,7 @@ async function buildProjectReport(pid, startDate, endDate) {
             if (dtl) {
                 const isPersonLabour = b.blockType === "LABOUR" && Number(dtl.personLogCount || 0) > 0;
                 const isQuantityBased = b.blockType === "MATERIAL" || (b.blockType === "LABOUR" && !isPersonLabour);
-                const estimatedCost = parseFloat((isPersonLabour ? dtl.personHoursCost : isQuantityBased ? dtl.qtyCost : dtl.hoursCost) || 0);
+                const estimatedCost = parseFloat((isPersonLabour ? dtl.personHoursCost : isQuantityBased ? dtl.qtyCost : b.blockType === "OPERATOR" ? dtl.operatorBlockCost : dtl.hoursCost) || 0);
                 actual = {
                     days: dtl.dtlCount || 0,
                     regularHours: parseFloat(dtl.regularHours || 0),

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { dbTenant } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
+import { resolveReportWindow } from "@/app/lib/report-window";
 
 export async function GET(request) {
     try {
@@ -18,6 +19,8 @@ export async function GET(request) {
         const status = searchParams.get("status");
         const month = searchParams.get("month");
         const year = searchParams.get("year");
+        const dateFrom = searchParams.get("dateFrom");
+        const dateTo = searchParams.get("dateTo");
         const offset = (page - 1) * perPage;
 
         let whereClause = "WHERE 1=1";
@@ -43,19 +46,18 @@ export async function GET(request) {
             whereClause += " AND t.status != 'INVOICED'";
         }
 
-        // A timesheet's periodStart/periodEnd range can span multiple calendar months,
-        // so a month/year filter must match on range overlap, not on a single date field.
-        const yearNum = year ? parseInt(year) : null;
-        const monthNum = month ? parseInt(month) : null;
-        if (yearNum && monthNum) {
-            const monthStart = `${yearNum}-${String(monthNum).padStart(2, "0")}-01 00:00:00`;
-            const lastDay = new Date(yearNum, monthNum, 0).getDate();
-            const monthEnd = `${yearNum}-${String(monthNum).padStart(2, "0")}-${String(lastDay).padStart(2, "0")} 23:59:59`;
-            whereClause += " AND t.periodStart <= ? AND t.periodEnd >= ?";
-            params.push(monthEnd, monthStart);
-        } else if (yearNum) {
-            whereClause += " AND t.periodStart <= ? AND t.periodEnd >= ?";
-            params.push(`${yearNum}-12-31 23:59:59`, `${yearNum}-01-01 00:00:00`);
+        // A timesheet's periodStart/periodEnd range can span multiple calendar months, so a
+        // month/year and/or dateFrom/dateTo filter selects timesheets by range overlap — and the
+        // hours/vehicle/operator figures below are then limited to the lines dated inside the same
+        // window, so a timesheet that straddles two months is not counted in full in both.
+        const { from: windowFrom, to: windowTo } = resolveReportWindow({ month, year, dateFrom, dateTo });
+        if (windowFrom) {
+            whereClause += " AND t.periodEnd >= ?";
+            params.push(`${windowFrom} 00:00:00`);
+        }
+        if (windowTo) {
+            whereClause += " AND t.periodStart <= ?";
+            params.push(`${windowTo} 23:59:59.999`);
         }
 
         const [timesheets] = await dbTenant(`
@@ -74,9 +76,13 @@ export async function GET(request) {
         let lineStats = {};
         if (timesheetIds.length > 0) {
             const placeholders = timesheetIds.map(() => "?").join(",");
+            let lineWhere = "";
+            const lineParams = [...timesheetIds];
+            if (windowFrom) { lineWhere += " AND date >= ?"; lineParams.push(`${windowFrom} 00:00:00`); }
+            if (windowTo) { lineWhere += " AND date <= ?"; lineParams.push(`${windowTo} 23:59:59.999`); }
             const [lineRows] = await dbTenant(
-                `SELECT timesheetId, vehicleId, operatorId, labourTypeId, labourMode, blockType, totalHours FROM \`timesheet_lines\` WHERE timesheetId IN (${placeholders})`,
-                timesheetIds
+                `SELECT timesheetId, vehicleId, operatorId, labourTypeId, labourMode, blockType, totalHours FROM \`timesheet_lines\` WHERE timesheetId IN (${placeholders})${lineWhere}`,
+                lineParams
             );
             for (const l of lineRows) {
                 if (!lineStats[l.timesheetId]) lineStats[l.timesheetId] = { vehicles: new Set(), operators: new Set(), labourers: new Set(), hours: 0 };
@@ -96,6 +102,7 @@ export async function GET(request) {
             totalOperators: lineStats[ts.id]?.operators.size ?? 0,
             totalLabourers: lineStats[ts.id]?.labourers.size ?? 0,
             totalWorkedHours: lineStats[ts.id]?.hours ?? 0,
+            periodFiltered: !!(windowFrom || windowTo),
         }));
 
         return NextResponse.json({

@@ -4,19 +4,21 @@ import { z } from "zod";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
+import { strictBool, thresholdArray, sendTimeField, firstIssueMessage } from "@/app/lib/settings-validation";
 
+const optBool = (def) => z.preprocess((v) => (v === undefined || v === null ? def : v), strictBool);
 const notificationSettingsSchema = z.object({
-    sendInvoiceToCustomer: z.coerce.boolean().default(false),
-    attachTimesheetWithInvoice: z.coerce.boolean().default(false),
-    enableExpiryNotifications: z.coerce.boolean().default(true),
-    vehicleExpiryThresholds: z.array(z.number()).default([7, 14, 30]),
-    operatorExpiryThresholds: z.array(z.number()).default([7, 14, 30]),
-    enableExpiryEmailReminders: z.coerce.boolean().default(false),
-    expiryReminderRecipients: z.array(z.string().email()).optional().default([]),
+    sendInvoiceToCustomer: optBool(false),
+    attachTimesheetWithInvoice: optBool(false),
+    enableExpiryNotifications: optBool(true),
+    vehicleExpiryThresholds: thresholdArray.default([7, 14, 30]),
+    operatorExpiryThresholds: thresholdArray.default([7, 14, 30]),
+    enableExpiryEmailReminders: optBool(false),
+    expiryReminderRecipients: z.array(z.string().email()).max(50).optional().default([]),
     expiryReminderFrequency: z.enum(["DAILY", "WEEKLY"]).default("DAILY"),
-    expiryReminderSendTime: z.string().default("08:00"),
-    enableMaintenanceReminders: z.coerce.boolean().default(true),
-    maintenanceReminderThresholds: z.array(z.number()).default([7, 14, 30]),
+    expiryReminderSendTime: sendTimeField.default("08:00"),
+    enableMaintenanceReminders: optBool(true),
+    maintenanceReminderThresholds: thresholdArray.default([7, 14, 30]),
 });
 
 function transformRow(settings, emailRemindersEnabled = true) {
@@ -142,7 +144,7 @@ export async function POST(request) {
         return NextResponse.json(transformRow(updRows[0], true));
     } catch (error) {
         console.error("Error saving notification settings:", error);
-        if (error instanceof z.ZodError) return NextResponse.json({ message: "Invalid input", errors: error.errors }, { status: 400 });
+        if (error instanceof z.ZodError) return NextResponse.json({ message: firstIssueMessage(error.issues, "Invalid input"), errors: error.issues }, { status: 400 });
         return NextResponse.json({ message: "Error saving settings" }, { status: 500 });
     }
 }
