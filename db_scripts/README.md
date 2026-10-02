@@ -1,0 +1,15 @@
+# db_scripts
+
+Database scripts that `git pull` can deliver (the old `scripts/` folder is gitignored, so these live here).
+
+| File | What it is |
+| --- | --- |
+| `apply-rent-type-snapshot.js` | One-off migration for v3.8.0: adds `rentTypeSnapshot` to `daily_time_logs` and `timesheet_lines` and backfills existing VEHICLE rows with each vehicle's CURRENT rent type (today's billing doesn't move). Idempotent; `--dry-run` writes nothing. |
+| `rento_baseline.sql` | Fresh-install schema (64 tables, `CREATE TABLE IF NOT EXISTS`, no DROP). New installs / reference only - do NOT run on the live database. |
+
+## Run (on the server, in the app folder, after a DB backup and `git pull`)
+```bash
+node db_scripts/apply-rent-type-snapshot.js --dry-run
+node db_scripts/apply-rent-type-snapshot.js
+```
+It reads the DB login from the app's `.env`. Run it before anyone edits a vehicle's rent type (history can't be recovered once a type has changed). Run `backfill-operator-hours.js` last, as before.
