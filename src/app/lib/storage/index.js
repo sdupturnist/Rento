@@ -1,6 +1,7 @@
 import { localAdapter } from "@/app/lib/storage/adapter-local";
 import { keyFromUrl } from "@/app/lib/storage/keys";
 import { logActivity } from "@/app/lib/logger";
+import { isDeletableUploadUrl } from "@/app/lib/upload-url";
 import { incrementStorageUsage, decrementStorageUsage, setStorageUsageStats } from "@/app/lib/storage/usage-tracker";
 
 let cachedAdapter = null;
@@ -73,7 +74,9 @@ export async function recalculateStorageUsage() {
 // record being deleted). Never throws — a missing/already-gone file must not
 // fail the request that's replacing or deleting the owning record.
 export async function deleteFilesByUrl(urls = []) {
-    const list = (Array.isArray(urls) ? urls : [urls]).filter(Boolean);
+    // Only ever delete files that live in the upload store: a stored value that is not an
+    // /api/uploads|storage (or legacy /uploads) URL (legacy/garbage/hostile) must never be turned into a storage key.
+    const list = (Array.isArray(urls) ? urls : [urls]).filter((u) => u && isDeletableUploadUrl(u));
     if (list.length === 0) return;
 
     const results = await Promise.allSettled(

@@ -8,6 +8,9 @@ import { z } from "zod";
 import { getTenantSecuritySettings, validatePasswordAgainstSettings } from "@/app/lib/security-settings";
 import { logActivity } from "@/app/lib/logger";
 import { deleteFilesByUrl } from "@/app/lib/storage";
+import { zodErrorBody } from "@/app/lib/zod-response";
+import { invalidateSessionCache } from "@/app/lib/session-validity";
+import { callerCanTouchSuperAdminCredentials, mustChangePasswordAfterAdminReset } from "@/app/lib/user-credential-rules";
 
 const updateUserSchema = z.object({
     name: z.string().min(1, "Name is required").optional(),
@@ -144,6 +147,24 @@ export async function PUT(request, props) {
             }
         }
 
+        // Only a Super Admin may change a Super Admin's password or email (account takeover path
+        // for any Users:Edit holder otherwise).
+        const targetIsSuperAdmin = !!(existingUser.role_isSystem || existingUser.role_name === "Super Admin" || existingUser.isSystem);
+        const changesCredentials = !!validatedData.password
+            || (validatedData.email !== undefined && validatedData.email !== existingUser.email);
+        if (targetIsSuperAdmin && changesCredentials) {
+            const callerRoleId = Number(session.roleId);
+            const [callerRoles] = callerRoleId
+                ? await dbTenant(`SELECT isSystem, name FROM \`roles\` WHERE id = ? LIMIT 1`, [callerRoleId])
+                : [[]];
+            if (!callerCanTouchSuperAdminCredentials(callerRoles?.[0])) {
+                return NextResponse.json(
+                    { message: "Only Super Admin users can change a Super Admin's password or email." },
+                    { status: 403 }
+                );
+            }
+        }
+
         // Email update check
         if (validatedData.email && validatedData.email !== existingUser.email) {
             const [emailRows] = await dbTenant(`SELECT id FROM \`users\` WHERE email = ? LIMIT 1`, [validatedData.email]);
@@ -169,11 +190,15 @@ export async function PUT(request, props) {
             }
             fields.push("password = ?");
             values.push(await hash(validatedData.password, 10));
-            fields.push("mustChangePassword = 0");
+            // An admin setting/resetting SOMEONE ELSE's password hands them a password they did
+            // not choose, so they must change it at next login. Changing your own password here
+            // is a deliberate choice and clears the flag.
+            fields.push(`mustChangePassword = ${mustChangePasswordAfterAdminReset(session.userId, userId) ? 1 : 0}`);
         }
         fields.push("updatedAt = NOW()");
 
         await dbTenant(`UPDATE \`users\` SET ${fields.join(", ")} WHERE id = ?`, [...values, userId]);
+        invalidateSessionCache(userId);
 
         // Refetch updated user
         const [updRows] = await dbTenant(`
@@ -193,7 +218,7 @@ export async function PUT(request, props) {
     }
     catch (error) {
         if (error instanceof z.ZodError) {
-            return NextResponse.json({ message: "Validation error", errors: error.errors }, { status: 400 });
+            return NextResponse.json(zodErrorBody(error, "Validation error"), { status: 400 });
         }
         console.error("Error updating user:", error);
         return NextResponse.json({ message: "Error updating user" }, { status: 500 });
@@ -240,6 +265,7 @@ export async function DELETE(request, props) {
         }
 
         await dbTenant(`DELETE FROM \`users\` WHERE id = ?`, [userId]);
+        invalidateSessionCache(userId);
 
         if (user.avatarUrl) {
             await deleteFilesByUrl([user.avatarUrl]);

@@ -4,6 +4,9 @@ import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { generateExpenseCode } from "@/app/lib/expense-utils";
 import { logActivity } from "@/app/lib/logger";
+import { expenseInputError } from "@/app/lib/field-limits";
+import { parsePaging } from "@/app/lib/paging";
+import { attachmentUrlError } from "@/app/lib/upload-url";
 
 export async function GET(request) {
     try {
@@ -13,8 +16,7 @@ export async function GET(request) {
         if (!canView) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
         const { searchParams } = new URL(request.url);
-        const page = parseInt(searchParams.get("page") || "1") || 1;
-        const perPage = parseInt(searchParams.get("perPage") || "50") || 50;
+        const { page, perPage } = parsePaging(searchParams, { defaultPerPage: 50 });
         const vehicleId = searchParams.get("vehicleId");
         const expenseTypeId = searchParams.get("expenseTypeId");
         const status = searchParams.get("status");
@@ -54,7 +56,7 @@ export async function GET(request) {
             query += " WHERE " + whereClauses.join(" AND ");
         }
 
-        query += ` ORDER BY e.date DESC LIMIT ${Number(perPage)} OFFSET ${Number(offset)}`;
+        query += ` ORDER BY e.date DESC, e.id DESC LIMIT ${Number(perPage)} OFFSET ${Number(offset)}`;
 
         const [expenses] = await dbTenant(query, params);
 
@@ -91,7 +93,10 @@ export async function POST(request) {
     try {
         const session = await getSession();
         if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
-        const canCreate = await verifySessionPermission(session, "Expenses", "Create");
+        // "Add" is the seeded action the roles UI grants (and the UI gates on); "Create" is the
+        // legacy name this route used to check, which no role could ever hold.
+        const canCreate = await verifySessionPermission(session, "Expenses", "Add")
+            || await verifySessionPermission(session, "Expenses", "Create");
         if (!canCreate) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
         const body = await request.json();
@@ -108,6 +113,10 @@ export async function POST(request) {
         if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
             return NextResponse.json({ message: "Amount must be a positive number" }, { status: 400 });
         }
+        const inputError = expenseInputError({ amount: parsedAmount, description, attachmentUrl });
+        if (inputError) return NextResponse.json({ message: inputError }, { status: 400 });
+        const urlErr = attachmentUrlError(attachmentUrl);
+        if (urlErr) return NextResponse.json({ message: urlErr }, { status: 400 });
 
         let createdExpense;
         await withTenantTransaction(async (tx) => {

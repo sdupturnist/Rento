@@ -7,6 +7,9 @@ import { hash } from "bcryptjs";
 import { z } from "zod";
 import { getSecurityActorInfo, getTenantSecuritySettings, validatePasswordAgainstSettings } from "@/app/lib/security-settings";
 import { logActivity } from "@/app/lib/logger";
+import { zodErrorBody } from "@/app/lib/zod-response";
+import { escapeLike } from "@/app/lib/sql-like";
+import { attachmentUrlError } from "@/app/lib/upload-url";
 
 const userSchema = z.object({
     name: z.string().min(1, "Name is required"),
@@ -51,7 +54,7 @@ export async function GET(request) {
         }
         if (search) {
             query += ` AND (u.name LIKE ? OR u.email LIKE ? OR r.name LIKE ?)`;
-            const s = `%${search}%`;
+            const s = `%${escapeLike(search)}%`;
             params.push(s, s, s);
         }
 
@@ -61,7 +64,7 @@ export async function GET(request) {
             total = Number(countRow.total);
         }
 
-        query += ` ORDER BY u.createdAt DESC`;
+        query += ` ORDER BY u.createdAt DESC, u.id DESC`;
         if (page > 0) {
             const offset = (page - 1) * perPage;
             query += ` LIMIT ${perPage} OFFSET ${offset}`;
@@ -120,6 +123,8 @@ export async function POST(request) {
 
         const body = await request.json();
         const validatedData = userSchema.parse(body);
+        const avatarErr = attachmentUrlError(validatedData.avatarUrl, null, "Avatar");
+        if (avatarErr) return NextResponse.json({ message: avatarErr }, { status: 400 });
 
         // Fetch target role
         const [roles] = await dbTenant(`SELECT id, name, isSystem FROM \`roles\` WHERE id = ? LIMIT 1`, [validatedData.roleId]);
@@ -162,8 +167,8 @@ export async function POST(request) {
 
         // Create user
         const [res] = await dbTenant(`
-            INSERT INTO \`users\` (name, email, phone, password, roleId, status, avatarUrl, createdAt, updatedAt)
-            VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+            INSERT INTO \`users\` (name, email, phone, password, roleId, status, avatarUrl, mustChangePassword, createdAt, updatedAt)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 1, NOW(), NOW())
         `, [
             validatedData.name,
             validatedData.email,
@@ -194,7 +199,7 @@ export async function POST(request) {
     }
     catch (error) {
         if (error instanceof z.ZodError) {
-            return NextResponse.json({ message: "Validation error", errors: error.errors }, { status: 400 });
+            return NextResponse.json(zodErrorBody(error, "Validation error"), { status: 400 });
         }
         console.error("Error creating user:", error);
         return NextResponse.json({ message: "Error creating user" }, { status: 500 });

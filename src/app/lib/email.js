@@ -3,6 +3,7 @@ import { dbTenant } from "@/app/lib/db";
 import fs from "fs/promises";
 import path from "path";
 import crypto from "crypto";
+import { renderEmailTemplate, escapeHtml } from "@/app/lib/email-html";
 
 export async function ensureSmtpColumns() {
     const [rows] = await dbTenant(
@@ -83,7 +84,7 @@ async function sendViaBrevo(settings, params) {
         sender: { email: params.fromEmail, name: params.fromName },
         to: toList,
         subject: params.subject,
-        htmlContent: params.html || `<p>${params.text || ""}</p>`,
+        htmlContent: params.html || `<p>${escapeHtml(params.text || "")}</p>`,
     };
     if (params.attachments?.length) {
         body.attachment = params.attachments.map((a) => ({
@@ -108,7 +109,8 @@ async function sendViaBrevo(settings, params) {
 }
 
 function renderTemplate(raw, variables) {
-    return raw.replace(/{{(.*?)}}/g, (_, key) => variables[key.trim()] ?? "");
+    // Values are HTML-escaped (except pre-built LOGO_HTML) - see email-html.js.
+    return renderEmailTemplate(raw, variables);
 }
 const ENC_PREFIX = "enc:";
 function getEncryptionKey() {

@@ -4,6 +4,7 @@ import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { z } from "zod";
+import { zodErrorBody } from "@/app/lib/zod-response";
 
 const schema = z.object({
     codePrefix: z.string().min(1).max(20),
@@ -50,7 +51,7 @@ export async function PUT(req) {
         return NextResponse.json(updated[0]);
     } catch (error) {
         if (error instanceof z.ZodError)
-            return NextResponse.json({ message: "Validation failed", errors: error.errors }, { status: 400 });
+            return NextResponse.json(zodErrorBody(error, "Validation failed"), { status: 400 });
         return NextResponse.json({ message: "Error updating settings" }, { status: 500 });
     }
 }

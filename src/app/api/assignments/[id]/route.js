@@ -13,6 +13,8 @@ import { isOperatorLive, normalizeOperatorId } from "@/app/lib/availability";
 import { ensureAssignmentBlockShiftColumns } from "@/app/lib/assignment-block-columns";
 import { deleteFilesByUrl } from "@/app/lib/storage";
 import { isSafeUploadUrl } from "@/app/lib/file-storage";
+import { zodErrorBody } from "@/app/lib/zod-response";
+import { endsBeforeStartDay } from "@/app/lib/field-limits";
 
 const attachmentSchema = z.object({
     id: z.coerce.number().optional(),
@@ -91,6 +93,9 @@ const updateAssignmentSchema = z.object({
 }).refine(d => d.isInternal || (d.projectId != null && d.projectId > 0), {
     message: "Project is required for non-internal assignments",
     path: ["projectId"],
+}).refine(d => !endsBeforeStartDay(d.startDate, d.endDate), {
+    message: "End date cannot be before start date",
+    path: ["endDate"],
 });
 
 const partialUpdateSchema = z.object({
@@ -311,6 +316,18 @@ export async function PUT(request, { params }) {
             // inside this transaction so concurrent bookings can't double-allocate
             // the same vehicle/operator/material/labour on the same date (TOCTOU).
             await lockAssignmentResources(tx, data.blocks);
+
+            // Expired-registration rule (same as the UI pickers) - only for vehicles NEWLY added
+            // to this assignment, so editing a live booking whose vehicle has since lapsed
+            // (attach a file, extend a date, ...) keeps working.
+            const { assertVehiclesRegistrationValid } = await import("@/app/lib/duplicate-guards");
+            const alreadyBooked = new Set(existingBlocks.map(b => Number(b.vehicleId)).filter(Boolean));
+            await assertVehiclesRegistrationValid(tx, data.blocks.flatMap(b =>
+                b.blockType === "DETOUR"
+                    ? (b.detourChildren || []).map(c => c.vehicleId)
+                    : [b.vehicleId]
+            ).filter(vid => vid && !alreadyBooked.has(Number(vid))));
+
             await validateAssignmentBlocks(data.blocks, id, tx);
 
             // Removing a block cascades its time logs — refuse if any of them is frozen in an
@@ -518,7 +535,7 @@ export async function PUT(request, { params }) {
         return NextResponse.json({ id, message: "Assignment updated successfully" });
     } catch (error) {
         if (error instanceof z.ZodError)
-            return NextResponse.json({ message: "Validation error", errors: error.issues }, { status: 400 });
+            return NextResponse.json(zodErrorBody(error, "Validation error"), { status: 400 });
         if (error instanceof AppError)
             return NextResponse.json({ message: error.message }, { status: error.status });
         console.error("Error updating assignment:", error);
@@ -572,14 +589,40 @@ export async function PATCH(request, { params }) {
         const body = await request.json();
         const data = partialUpdateSchema.parse(body);
 
-        await dbTenant(`UPDATE \`assignments\` SET status = ?, updatedAt = NOW() WHERE id = ?`, [data.status, id]);
+        const [curRows] = await dbTenant(`SELECT id, status FROM \`assignments\` WHERE id = ? LIMIT 1`, [id]);
+        if (!curRows || curRows.length === 0)
+            return NextResponse.json({ message: "Assignment not found" }, { status: 404 });
+
+        if (curRows[0].status === "COMPLETED" && data.status !== "COMPLETED") {
+            // Re-opening takes the resources back (conflict queries only look at ACTIVE/DRAFT
+            // assignments, so COMPLETED released them): run the same lock + availability
+            // validation as a normal save, inside one transaction, before flipping the status.
+            const { validateAssignmentBlocks, lockAssignmentResources } = await import("@/app/lib/availability");
+            const { buildReopenValidationBlocks } = await import("@/app/lib/duplicate-guards");
+            const [blockRows] = await dbTenant(`SELECT * FROM \`assignment_blocks\` WHERE assignmentId = ?`, [id]);
+            const blocks = buildReopenValidationBlocks(blockRows);
+            await withTenantTransaction(async (tx) => {
+                await lockAssignmentResources(tx, blocks);
+                const [[fresh] = []] = await tx.execute(`SELECT status FROM \`assignments\` WHERE id = ? FOR UPDATE`, [id]);
+                if (!fresh || fresh.status !== "COMPLETED") {
+                    throw new AppError("This assignment's status changed while you were re-opening it. Reload and try again.", 409);
+                }
+                await validateAssignmentBlocks(blocks, id, tx);
+                await tx.execute(`UPDATE \`assignments\` SET status = ?, updatedAt = NOW() WHERE id = ?`, [data.status, id]);
+            });
+        } else {
+            await dbTenant(`UPDATE \`assignments\` SET status = ?, updatedAt = NOW() WHERE id = ?`, [data.status, id]);
+        }
         const [rows] = await dbTenant(`SELECT assignmentCode FROM \`assignments\` WHERE id = ? LIMIT 1`, [id]);
 
         await logActivity("ASSIGNMENT", id, "UPDATE", `Assignment status updated to ${data.status}`);
         return NextResponse.json({ id, assignmentCode: rows[0]?.assignmentCode, status: data.status });
     } catch (error) {
         if (error instanceof z.ZodError)
-            return NextResponse.json({ message: "Validation error", errors: error.issues }, { status: 400 });
+            return NextResponse.json(zodErrorBody(error, "Validation error"), { status: 400 });
+        if (error instanceof AppError)
+            return NextResponse.json({ message: error.message }, { status: error.status });
+        console.error("Error updating assignment status:", error);
         return NextResponse.json({ message: "Error updating assignment" }, { status: 500 });
     }
 }

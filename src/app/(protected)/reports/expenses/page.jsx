@@ -171,6 +171,11 @@ export default function ExpenseReportPage() {
                         </CardHeader>
                         <CardContent>
                             <div className="text-2xl font-bold"><CurrencySymbol symbol={currencySymbol} /> {Number(summary.totalAmount).toLocaleString(undefined, { minimumFractionDigits: 2 })}</div>
+                            {(summary.byStatus || []).length > 1 && (
+                                <div className="mt-1 text-xs text-muted-foreground">
+                                    {summary.byStatus.map((st) => `${st.status}: ${Number(st.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })}`).join(" · ")}
+                                </div>
+                            )}
                         </CardContent>
                     </Card>
                     <Card className="border-border bg-card backdrop-blur-sm shadow-sm md:col-span-2">

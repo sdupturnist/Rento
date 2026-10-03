@@ -8,6 +8,7 @@ import { AppError } from "@/app/lib/errors";
 import { checkVehicleAvailability, lockAssignmentResources, withAvailabilityExecutor } from "@/app/lib/availability";
 import { moveLogsToSplitBlock } from "@/app/lib/booking-guards";
 import { ensureDailyTimeLogColumns } from "@/app/lib/daily-time-log-columns";
+import { zodErrorBody } from "@/app/lib/zod-response";
 
 const replaceVehicleSchema = z.object({
     replacementDate: z.string().transform((val) => new Date(val)),
@@ -104,6 +105,11 @@ export async function POST(request, { params }) {
                 throw new AppError(`Cannot assign replacement vehicle: ${vRows[0].vehicleCode} is under maintenance.`, 400);
             }
 
+            // Same rule the replace-vehicle picker applies in the UI (it only lists ACTIVE, i.e. not
+            // registration-expired, vehicles).
+            const { assertVehiclesRegistrationValid } = await import("@/app/lib/duplicate-guards");
+            await assertVehiclesRegistrationValid(tx, [newVehicleId]);
+
             // Shrink the original block to end the day before the replacement date.
             const newOriginalEndDate = new Date(replacementDate);
             newOriginalEndDate.setDate(newOriginalEndDate.getDate() - 1);
@@ -174,7 +180,7 @@ export async function POST(request, { params }) {
         return NextResponse.json({ message: "Vehicle replaced successfully", newBlock });
     } catch (error) {
         if (error instanceof z.ZodError) {
-            return NextResponse.json({ message: "Validation error", errors: error.issues }, { status: 400 });
+            return NextResponse.json(zodErrorBody(error, "Validation error"), { status: 400 });
         }
         if (error instanceof AppError) {
             return NextResponse.json({ message: error.message }, { status: error.status });

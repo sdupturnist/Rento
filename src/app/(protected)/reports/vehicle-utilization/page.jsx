@@ -10,6 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Card, CardContent } from "@/app/Components/ui/card";
 import { toast } from "sonner";
 import { generateReportPDF, generateReportExcel, formatDataForExport } from "@/app/lib/export-utils";
+import { fetchAllReportRows } from "@/app/lib/report-export-fetch";
 import { format } from "date-fns";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/Components/ui/select";
 export default function VehicleUtilizationReportPage() {
@@ -28,16 +29,27 @@ export default function VehicleUtilizationReportPage() {
         },
     });
 
+    // Same filters for the on-screen page and for the export (which walks every page).
+    const buildReportParams = (pg, pp) => {
+        const params = new URLSearchParams();
+        params.append("page", pg.toString());
+        params.append("perPage", pp.toString());
+        if (dateFrom) params.append("dateFrom", dateFrom.toISOString());
+        if (dateTo) params.append("dateTo", dateTo.toISOString());
+        if (vehicleId !== "all") params.append("vehicleId", vehicleId);
+        return params;
+    };
+    // All rows for the current filters (not just the visible page), bounded at 10,000.
+    const fetchExportRows = async () => {
+        const { rows, truncated } = await fetchAllReportRows((pg, pp) => `/api/reports/vehicle-utilization?${buildReportParams(pg, pp).toString()}`, "vehicles");
+        if (truncated) toast.warning("Export limited to the first 10,000 rows. Narrow the filters to export the rest.");
+        return rows;
+    };
+
     const { data: reportData, isLoading: loading } = useQuery({
         queryKey: ["report-vehicle-utilization", page, dateFrom?.toISOString(), dateTo?.toISOString(), vehicleId],
         queryFn: async () => {
-            const params = new URLSearchParams();
-            params.append("page", page.toString());
-            params.append("perPage", perPage.toString());
-            if (dateFrom) params.append("dateFrom", dateFrom.toISOString());
-            if (dateTo) params.append("dateTo", dateTo.toISOString());
-            if (vehicleId !== "all") params.append("vehicleId", vehicleId);
-            const res = await fetch(`/api/reports/vehicle-utilization?${params.toString()}`);
+            const res = await fetch(`/api/reports/vehicle-utilization?${buildReportParams(page, perPage).toString()}`);
             if (!res.ok) throw new Error("Failed to fetch report data");
             return res.json();
         },
@@ -54,7 +66,7 @@ export default function VehicleUtilizationReportPage() {
     };
     const handleExportPDF = async () => {
         try {
-            const { headers, rows } = formatDataForExport(vehicles, [
+            const { headers, rows } = formatDataForExport(await fetchExportRows(), [
                 { key: "vehicleCode", header: "Vehicle Code" },
                 { key: "vehicleType", header: "Type" },
                 { key: "assignedDays", header: "Assigned Days" },
@@ -71,7 +83,7 @@ export default function VehicleUtilizationReportPage() {
     };
     const handleExportExcel = async () => {
         try {
-            const { headers, rows } = formatDataForExport(vehicles, [
+            const { headers, rows } = formatDataForExport(await fetchExportRows(), [
                 { key: "vehicleCode", header: "Vehicle Code" },
                 { key: "vehicleType", header: "Type" },
                 { key: "assignedDays", header: "Assigned Days" },
@@ -151,7 +163,7 @@ export default function VehicleUtilizationReportPage() {
                         <div>Showing {vehicles.length} of {total} entries</div>
                         <div className="flex gap-2">
                             <Button variant="outline" size="sm" disabled={page === 1} onClick={() => setPage((p) => p - 1)}>Previous</Button>
-                            <Button variant="outline" size="sm" disabled={vehicles.length < perPage} onClick={() => setPage((p) => p + 1)}>Next</Button>
+                            <Button variant="outline" size="sm" disabled={page * perPage >= total} onClick={() => setPage((p) => p + 1)}>Next</Button>
                         </div>
                     </div>
                 </CardContent>

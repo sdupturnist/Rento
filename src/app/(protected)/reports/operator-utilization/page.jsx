@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Card, CardContent } from "@/app/Components/ui/card";
 import { toast } from "sonner";
 import { generateReportPDF, generateReportExcel, formatDataForExport } from "@/app/lib/export-utils";
+import { fetchAllReportRows } from "@/app/lib/report-export-fetch";
 import { format } from "date-fns";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/Components/ui/select";
 import { useQuery } from "@tanstack/react-query";
@@ -36,16 +37,27 @@ export default function OperatorUtilizationReportPage() {
     const noOperatorListAccess = operatorOptionsError?.message === "NO_ACCESS";
 
     // Query for utilization report data
+    // Same filters for the on-screen page and for the export (which walks every page).
+    const buildReportParams = (pg, pp) => {
+        const params = new URLSearchParams();
+        params.append("page", pg.toString());
+        params.append("perPage", pp.toString());
+        if (dateFrom) params.append("dateFrom", dateFrom.toISOString());
+        if (dateTo) params.append("dateTo", dateTo.toISOString());
+        if (operatorId !== "all") params.append("operatorId", operatorId);
+        return params;
+    };
+    // All rows for the current filters (not just the visible page), bounded at 10,000.
+    const fetchExportRows = async () => {
+        const { rows, truncated } = await fetchAllReportRows((pg, pp) => `/api/reports/operator-utilization?${buildReportParams(pg, pp).toString()}`, "operators");
+        if (truncated) toast.warning("Export limited to the first 10,000 rows. Narrow the filters to export the rest.");
+        return rows;
+    };
+
     const { data, isLoading: loading } = useQuery({
         queryKey: ["report", "operator-utilization", page, dateFrom, dateTo, operatorId],
         queryFn: async () => {
-            const params = new URLSearchParams();
-            params.append("page", page.toString());
-            params.append("perPage", perPage.toString());
-            if (dateFrom) params.append("dateFrom", dateFrom.toISOString());
-            if (dateTo) params.append("dateTo", dateTo.toISOString());
-            if (operatorId !== "all") params.append("operatorId", operatorId);
-            const res = await fetch(`/api/reports/operator-utilization?${params.toString()}`);
+            const res = await fetch(`/api/reports/operator-utilization?${buildReportParams(page, perPage).toString()}`);
             if (!res.ok) throw new Error("Failed to fetch report data");
             return res.json();
         },
@@ -63,7 +75,7 @@ export default function OperatorUtilizationReportPage() {
     };
     const handleExportPDF = async () => {
         try {
-            const { headers, rows } = formatDataForExport(operators, [
+            const { headers, rows } = formatDataForExport(await fetchExportRows(), [
                 { key: "operatorName", header: "Operator" },
                 { key: "assignedDays", header: "Assigned Days" },
                 { key: "utilizationPercent", header: "Utilization %", format: (v) => `${v}%` },
@@ -78,7 +90,7 @@ export default function OperatorUtilizationReportPage() {
     };
     const handleExportExcel = async () => {
         try {
-            const { headers, rows } = formatDataForExport(operators, [
+            const { headers, rows } = formatDataForExport(await fetchExportRows(), [
                 { key: "operatorName", header: "Operator" },
                 { key: "assignedDays", header: "Assigned Days" },
                 { key: "utilizationPercent", header: "Utilization %" },
@@ -149,7 +161,7 @@ export default function OperatorUtilizationReportPage() {
                         <div>Showing {operators.length} of {total} entries</div>
                         <div className="flex gap-2">
                             <Button variant="outline" size="sm" disabled={page === 1} onClick={() => setPage((p) => p - 1)}>Previous</Button>
-                            <Button variant="outline" size="sm" disabled={operators.length < perPage} onClick={() => setPage((p) => p + 1)}>Next</Button>
+                            <Button variant="outline" size="sm" disabled={page * perPage >= total} onClick={() => setPage((p) => p + 1)}>Next</Button>
                         </div>
                     </div>
                 </CardContent>

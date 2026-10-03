@@ -3,6 +3,7 @@ import { dbTenant } from "@/app/lib/db";
 import { z } from "zod";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
+import { canReadSettings } from "@/app/lib/settings-read-access";
 import { ensureCompanySettingsColumns } from "@/app/lib/company-settings-columns";
 import { logActivity } from "@/app/lib/logger";
 import { companyBillingFields, firstIssueMessage } from "@/app/lib/settings-validation";
@@ -33,7 +34,7 @@ export async function GET(request) {
     try {
         const session = await getSession();
         if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
-        const canView = await verifySessionPermission(session, "Settings", "View");
+        const canView = await canReadSettings(session, "company");
         if (!canView) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
         await ensureCompanySettingsColumns(request);

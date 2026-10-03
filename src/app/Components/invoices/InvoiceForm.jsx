@@ -208,6 +208,10 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
                         holidayMultiplier: Number(data.holidayMultiplier || 2.0),
                     });
                     setHasDetourBlocks(!!data.hasDetourBlocks);
+                    // Non-blocking: lines billing 0 (zero/missing rate) and incompatible timesheet mixes.
+                    if (Array.isArray(data.warnings) && data.warnings.length > 0) {
+                        toast.warning("Please review before saving", { description: data.warnings.slice(0, 4).join("\n") });
+                    }
                     if (data.lpoNumber) {
                         form.setValue("lpoNumber", data.lpoNumber);
                     }

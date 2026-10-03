@@ -1,5 +1,7 @@
-import { dbTenant } from "@/app/lib/db";
+import { NextResponse } from "next/server";
+import { dbTenant, withTenantTransaction } from "@/app/lib/db";
 import { operatorLiveSql } from "@/app/lib/availability";
+import { AppError } from "@/app/lib/errors";
 
 /**
  * Check whether an entity is referenced in any downstream table.
@@ -11,7 +13,7 @@ import { operatorLiveSql } from "@/app/lib/availability";
  *   const { inUse, usedIn } = await checkEntityUsage("material", id);
  *   if (inUse) return 409 with error message listing usedIn
  */
-export async function checkEntityUsage(entityType, entityId) {
+export async function checkEntityUsage(entityType, entityId, executor = dbTenant) {
     const rules = USAGE_RULES[entityType];
     if (!rules) return { inUse: false, usedIn: [], counts: {} };
 
@@ -20,7 +22,7 @@ export async function checkEntityUsage(entityType, entityId) {
 
     for (const rule of rules) {
         const extra = rule.extra || "";
-        const [rows] = await dbTenant(
+        const [rows] = await executor(
             `SELECT COUNT(*) as cnt FROM \`${rule.table}\` WHERE \`${rule.col}\` = ? ${extra}`,
             [entityId]
         );
@@ -32,6 +34,43 @@ export async function checkEntityUsage(entityType, entityId) {
     }
 
     return { inUse: usedIn.length > 0, usedIn, counts };
+}
+
+/**
+ * Atomic "delete only if unused": inside ONE transaction, lock the parent row (FOR UPDATE), re-run
+ * the usage check on that same connection, then run `deleteSteps(tx)`. A booking/log created
+ * between a handler's earlier pre-check and the delete either commits before the lock (and is
+ * counted here -> 409) or has to wait for the lock and then fails its own FK check, so the delete
+ * can no longer slip past the check. Throws AppError(409) with the usual usage message.
+ *
+ * `usageKey` defaults to `id` (name-keyed rules like operatorWorkType pass the name).
+ */
+export async function deleteIfUnused({ entityType, table, id, usageKey = id }, deleteSteps) {
+    return withTenantTransaction(async (tx) => {
+        await tx.execute(`SELECT id FROM \`${table}\` WHERE id = ? FOR UPDATE`, [id]);
+        const { inUse, usedIn, counts } = await checkEntityUsage(entityType, usageKey, (sql, params) => tx.execute(sql, params));
+        if (inUse) throw new AppError(buildUsageError(usedIn, counts), 409);
+        return deleteSteps(tx);
+    });
+}
+
+/**
+ * For a DELETE handler's catch block: turns the "still in use" outcomes into a clear 409 instead
+ * of a generic 500 — our own AppError(409) from deleteIfUnused, or MySQL's foreign-key RESTRICT
+ * error (1451 / ER_ROW_IS_REFERENCED_2) for a reference no usage rule knew about. Returns null
+ * for anything else so the caller keeps its normal 500 handling.
+ */
+export function usageConflictResponse(error) {
+    if (error instanceof AppError && error.status === 409) {
+        return NextResponse.json({ message: error.message }, { status: 409 });
+    }
+    if (error?.errno === 1451 || error?.code === "ER_ROW_IS_REFERENCED_2" || error?.code === "ER_ROW_IS_REFERENCED") {
+        return NextResponse.json(
+            { message: "Cannot delete: this record is still referenced by other records." },
+            { status: 409 }
+        );
+    }
+    return null;
 }
 
 /**
@@ -97,6 +136,7 @@ const USAGE_RULES = {
         { table: "invoices",        col: "customerId", label: "Invoices" },
         { table: "projects",        col: "customerId", label: "Projects" },
         { table: "daily_time_logs", col: "customerId", label: "Daily Time Logs" },
+        { table: "quotes",        col: "customerId", label: "Quotes" },
     ],
 
     project: [
@@ -104,6 +144,7 @@ const USAGE_RULES = {
         { table: "timesheets",  col: "projectId", label: "Timesheets" },
         { table: "invoices",    col: "projectId", label: "Invoices" },
         { table: "expenses",    col: "projectId", label: "Expenses" },
+        { table: "quotes",      col: "projectId", label: "Quotes" },
     ],
 
     detourTemplate: [

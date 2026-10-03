@@ -4,6 +4,7 @@ import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { readFileFromStorage } from "@/app/lib/storage";
 import { pathContainsLogSegment } from "@/app/lib/log-paths";
+import { canReadStoredFile } from "@/app/lib/upload-permissions";
 
 export async function GET(_request, { params }) {
     try {
@@ -30,6 +31,10 @@ export async function GET(_request, { params }) {
             if (!isPublicAsset) {
                 const session = await getSession();
                 if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+                // Per-module read check for entity folders (vehicle/, operator/, invoice/, ...).
+                if (!(await canReadStoredFile(session, segments))) {
+                    return NextResponse.json({ message: "Forbidden" }, { status: 403 });
+                }
             }
         }
 
@@ -41,7 +46,11 @@ export async function GET(_request, { params }) {
             status: 200,
             headers: {
                 "Content-Type": contentType,
-                "Cache-Control": "public, max-age=31536000, immutable",
+                // Branding assets are public; everything else is private to the logged-in user
+                // so a shared proxy cache can never replay a private document to someone else.
+                "Cache-Control": segments[0] === "branding"
+                    ? "public, max-age=31536000, immutable"
+                    : "private, max-age=31536000, immutable",
             },
         });
     } catch {

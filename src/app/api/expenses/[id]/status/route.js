@@ -3,6 +3,7 @@ import { dbTenant } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
+import { publicErrorMessage } from "@/app/lib/errors";
 
 export async function PATCH(request, { params }) {
     try {
@@ -39,6 +40,6 @@ export async function PATCH(request, { params }) {
         return NextResponse.json(updRows[0]);
     } catch (error) {
         console.error("Error updating expense status:", error);
-        return NextResponse.json({ message: error?.message || "Error updating expense status" }, { status: 500 });
+        return NextResponse.json({ message: publicErrorMessage(error, "Error updating expense status") }, { status: 500 });
     }
 }

@@ -1,5 +1,6 @@
 import { format } from "date-fns";
 import { CurrencySymbol } from "@/app/Components/ui/CurrencySymbol";
+import { quoteSubtotalBeforeDiscount } from "@/app/lib/quote-helpers";
 
 function fmt(amount) {
     return new Intl.NumberFormat('en-AE', { minimumFractionDigits: 2 }).format(Number(amount || 0));
@@ -142,7 +143,7 @@ export function QuoteTemplate({ quote, companySettings, branding }) {
                         <td colSpan={5}></td>
                         <td className="py-4 text-right font-bold text-slate-800">Subtotal</td>
                         <td className="py-4 text-right font-bold text-slate-900 pr-4">
-                            <span className="inline-flex items-center gap-1"><CurrencySymbol symbol={currencySymbol} />{fmt(quote.subtotal)}</span>
+                            <span className="inline-flex items-center gap-1"><CurrencySymbol symbol={currencySymbol} />{fmt(quoteSubtotalBeforeDiscount(quote))}</span>
                         </td>
                     </tr>
                     {Number(quote.discountAmount || 0) > 0 && (

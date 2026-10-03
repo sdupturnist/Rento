@@ -4,6 +4,7 @@ import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { maintenanceNeedsConflictCheck, maintenanceConflictWindow, findMaintenanceAssignmentConflict, maintenanceConflictMessage } from "@/app/lib/maintenance-conflicts";
+import { publicErrorMessage } from "@/app/lib/errors";
 
 export async function PATCH(request, { params }) {
     try {
@@ -90,6 +91,6 @@ export async function PATCH(request, { params }) {
         });
     } catch (error) {
         console.error("Error updating maintenance status:", error);
-        return NextResponse.json({ message: error?.message || "Error updating maintenance status" }, { status: 500 });
+        return NextResponse.json({ message: publicErrorMessage(error, "Error updating maintenance status") }, { status: 500 });
     }
 }

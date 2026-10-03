@@ -21,7 +21,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { CurrencySymbol } from "@/app/Components/ui/CurrencySymbol";
 import { useSettings } from "@/app/Components/providers/SettingsProvider";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { computeQuoteTotals } from "@/app/lib/quote-helpers";
+import { computeQuoteTotals, round2 } from "@/app/lib/quote-helpers";
 
 const RESOURCE_TYPES = [
     { type: "VEHICLE", label: "Vehicle", icon: Truck },
@@ -472,7 +472,7 @@ export function QuoteForm({ mode = "create", initialData = null }) {
                             <div className="flex flex-col items-end gap-2">
                                 <div className="flex justify-between w-64 text-sm">
                                     <span className="text-muted-foreground">Subtotal:</span>
-                                    <span className="font-medium flex items-center gap-1"><CurrencySymbol symbol={currencySymbol} />{computed.subtotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                    <span className="font-medium flex items-center gap-1"><CurrencySymbol symbol={currencySymbol} />{round2(computed.subtotal + computed.discountAmount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                                 </div>
                                 {computed.discountAmount > 0 && (
                                     <div className="flex justify-between w-64 text-sm">

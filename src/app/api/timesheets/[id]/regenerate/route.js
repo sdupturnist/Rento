@@ -8,6 +8,7 @@ import { ensureDailyTimeLogColumns } from "@/app/lib/daily-time-log-columns";
 import { ensureTimesheetLineColumns } from "@/app/lib/timesheet-line-columns";
 import { ensureTimesheetColumns } from "@/app/lib/timesheet-schema";
 import { getLabourSettingsStrict } from "@/app/lib/labour-mode";
+import { isFlagOff } from "@/app/lib/db-flags";
 
 export async function POST(request, props) {
     const params = await props.params;
@@ -31,7 +32,7 @@ export async function POST(request, props) {
 
         const [tsSettingsRows] = await dbTenant("SELECT * FROM `timesheet_settings` LIMIT 1");
         const timesheetSettings = tsSettingsRows?.[0] || {};
-        if (timesheetSettings.allowRegenerationBeforeInvoice === false) {
+        if (isFlagOff(timesheetSettings.allowRegenerationBeforeInvoice)) {
             return NextResponse.json({ error: "Regeneration is disabled in settings." }, { status: 403 });
         }
 
@@ -46,9 +47,9 @@ export async function POST(request, props) {
         if (timesheet.projectId) {
             const [[proj]] = await dbTenant("SELECT fullDayHours, overtimeStartsAfter FROM `projects` WHERE id = ? LIMIT 1", [timesheet.projectId]);
             if (proj) {
-                if (proj.fullDayHours !== null) fullDayHours = Number(proj.fullDayHours);
+                if (Number(proj.fullDayHours) > 0) fullDayHours = Number(proj.fullDayHours); // a stored 0 is ignored (would give Infinity rates)
                 if (proj.overtimeStartsAfter !== null) overtimeStartsAfter = Number(proj.overtimeStartsAfter);
-                else if (proj.fullDayHours !== null) overtimeStartsAfter = Number(proj.fullDayHours);
+                else if (Number(proj.fullDayHours) > 0) overtimeStartsAfter = Number(proj.fullDayHours);
             }
         }
 

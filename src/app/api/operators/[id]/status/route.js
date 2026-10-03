@@ -3,6 +3,7 @@ import { dbTenant } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
+import { hasActiveOperatorBlock, isTakingOutOfService, OPERATOR_IN_USE_MESSAGE } from "@/app/lib/resource-status-guard";
 
 export async function PATCH(req, context) {
     try {
@@ -24,6 +25,12 @@ export async function PATCH(req, context) {
         const [rows] = await dbTenant(`SELECT status, name FROM \`operators\` WHERE id = ? LIMIT 1`, [id]);
         if (!rows || rows.length === 0) return NextResponse.json({ message: "Operator not found" }, { status: 404 });
         const existing = rows[0];
+
+        // Taking an operator off duty (inactive / blocked / on leave) while a live booking still
+        // uses them would keep generating and billing their hours; reactivation is always allowed.
+        if (isTakingOutOfService(existing.status, status) && await hasActiveOperatorBlock(id)) {
+            return NextResponse.json({ message: OPERATOR_IN_USE_MESSAGE }, { status: 409 });
+        }
 
         await dbTenant(`UPDATE \`operators\` SET status = ?, updatedAt = NOW() WHERE id = ?`, [status, id]);
 

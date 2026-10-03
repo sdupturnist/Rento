@@ -11,6 +11,7 @@ import {
 } from "@/app/lib/availability";
 import { dbTenant } from "@/app/lib/db";
 import { ensureAssignmentBlockShiftColumns } from "@/app/lib/assignment-block-columns";
+import { zodErrorBody } from "@/app/lib/zod-response";
 
 const schema = z.object({
     vehicleId: z.coerce.number().nullable().optional(),
@@ -100,7 +101,7 @@ export async function POST(request) {
         return NextResponse.json(result);
     } catch (error) {
         if (error instanceof z.ZodError) {
-            return NextResponse.json({ message: "Validation error", errors: error.issues }, { status: 400 });
+            return NextResponse.json(zodErrorBody(error, "Validation error"), { status: 400 });
         }
         console.error("check-availability error:", error);
         return NextResponse.json({ message: "Error checking availability" }, { status: 500 });

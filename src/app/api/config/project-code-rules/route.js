@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
+import { zodErrorBody } from "@/app/lib/zod-response";
 
 const projectSettingsSchema = z.object({
     prefix: z.string().min(1),
@@ -62,7 +63,7 @@ export async function POST(request) {
         return NextResponse.json(updRows[0]);
     } catch (error) {
         if (error instanceof z.ZodError) {
-            return NextResponse.json({ message: "Validation error", errors: error.errors }, { status: 400 });
+            return NextResponse.json(zodErrorBody(error, "Validation error"), { status: 400 });
         }
         console.error("Error saving project settings:", error);
         return NextResponse.json({ message: "Error saving settings" }, { status: 500 });

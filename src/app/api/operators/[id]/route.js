@@ -3,27 +3,31 @@ import { dbTenant, withTenantTransaction } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
+import { hasActiveOperatorBlock, isTakingOutOfService, OPERATOR_IN_USE_MESSAGE } from "@/app/lib/resource-status-guard";
 import * as z from "zod";
-import { checkEntityUsage, buildUsageError } from "@/app/lib/entity-usage";
+import { checkEntityUsage, buildUsageError, deleteIfUnused, usageConflictResponse } from "@/app/lib/entity-usage";
 import { revalidatePath } from "next/cache";
 import { deleteFilesByUrl } from "@/app/lib/storage";
 import { isSafeUploadUrl } from "@/app/lib/file-storage";
+import { zodErrorBody } from "@/app/lib/zod-response";
+import { LEN, maxText, requiredText, moneyNumber } from "@/app/lib/field-limits";
+import { findDuplicateByKey, normalizeDupKey } from "@/app/lib/duplicate-guards";
 
 const operatorSchema = z.object({
-    name: z.string().min(1),
+    name: requiredText(LEN.varchar, "Name"),
     nationalityId: z.number().optional().nullable(),
-    phoneNumber: z.string().optional().nullable(),
-    phoneCountryCode: z.string().optional().nullable(),
-    email: z.string().email().optional().nullable().or(z.literal("")),
-    address: z.string().optional().nullable(),
-    experienceYears: z.number().optional().nullable(),
+    phoneNumber: maxText(LEN.varchar, "Phone number").optional().nullable(),
+    phoneCountryCode: maxText(LEN.countryCode, "Phone country code").optional().nullable(),
+    email: z.string().email().refine((s) => [...s].length <= LEN.varchar, "Email must be at most 191 characters").optional().nullable().or(z.literal("")),
+    address: maxText(LEN.varchar, "Address").optional().nullable(),
+    experienceYears: z.number().min(0, "Experience cannot be negative").max(100, "Experience must be at most 100 years").optional().nullable(),
     licenseTypeId: z.number(),
-    licenseNumber: z.string().optional().nullable(),
+    licenseNumber: maxText(LEN.varchar, "License number").optional().nullable(),
     licenseIssueDate: z.string().optional().nullable(),
     licenseExpiry: z.string().optional().nullable(),
     status: z.enum(["ACTIVE", "INACTIVE", "DISABLED", "BLOCKED", "ON_LEAVE"]),
     baseRateType: z.literal("HOURLY"),
-    hourlyRate: z.number().min(0),
+    hourlyRate: moneyNumber("Hourly rate"),
     documents: z.array(z.object({
         id: z.number().optional(),
         documentTypeId: z.number(),
@@ -84,6 +88,28 @@ export async function PUT(request, props) {
         const body = await request.json();
         const data = operatorSchema.parse(body);
 
+        // The full edit form can change status too — apply the same "no off-duty while booked" rule
+        // as the status route (only when the status actually changes; reactivation always allowed).
+        const [statusRows] = await dbTenant(`SELECT status FROM \`operators\` WHERE id = ? LIMIT 1`, [id]);
+        if (statusRows?.[0] && isTakingOutOfService(statusRows[0].status, data.status) && await hasActiveOperatorBlock(id)) {
+            return NextResponse.json({ message: OPERATOR_IN_USE_MESSAGE }, { status: 409 });
+        }
+
+        // Duplicate licence/email check on edit (create already had one). Only when the value
+        // actually changed, so an operator that already shares one with a legacy row stays editable.
+        const [[curOp] = []] = await dbTenant(`SELECT licenseNumber, email FROM \`operators\` WHERE id = ? LIMIT 1`, [id]);
+        if (data.licenseNumber && normalizeDupKey(data.licenseNumber) !== normalizeDupKey(curOp?.licenseNumber)) {
+            const [licRows] = await dbTenant(`SELECT id, name, licenseNumber FROM \`operators\` WHERE licenseNumber IS NOT NULL AND licenseNumber != '' AND id != ?`, [id]);
+            const dup = findDuplicateByKey(licRows, "licenseNumber", data.licenseNumber);
+            if (dup)
+                return NextResponse.json({ message: `An operator with license number "${data.licenseNumber}" already exists (${dup.name}).` }, { status: 409 });
+        }
+        if (data.email && data.email !== curOp?.email) {
+            const [[dupEmail] = []] = await dbTenant(`SELECT name FROM \`operators\` WHERE email = ? AND id != ? LIMIT 1`, [data.email, id]);
+            if (dupEmail)
+                return NextResponse.json({ message: `An operator with email "${data.email}" already exists (${dupEmail.name}).` }, { status: 409 });
+        }
+
         const [oldDocRows] = await dbTenant(`SELECT url FROM \`operator_documents\` WHERE operatorId = ?`, [id]);
         const oldDocUrls = (oldDocRows || []).map((d) => d.url).filter(Boolean);
 
@@ -133,8 +159,12 @@ export async function PUT(request, props) {
         revalidatePath(`/operators/${id}`);
         return NextResponse.json(operator);
     } catch (error) {
+        if (error?.code === "ER_DUP_ENTRY" || error?.errno === 1062) {
+            // Database-level unique index (db_scripts/check-duplicate-integrity.js --apply-unique) caught a racing duplicate.
+            return NextResponse.json({ message: "An operator with this license number already exists." }, { status: 409 });
+        }
         console.error("Error updating operator:", error);
-        if (error instanceof z.ZodError) return NextResponse.json({ message: "Validation error", errors: error.issues }, { status: 400 });
+        if (error instanceof z.ZodError) return NextResponse.json(zodErrorBody(error, "Validation error"), { status: 400 });
         return NextResponse.json({ message: "Error updating operator" }, { status: 500 });
     }
 }
@@ -160,7 +190,7 @@ export async function DELETE(request, props) {
         const [docRows] = await dbTenant(`SELECT url FROM \`operator_documents\` WHERE operatorId = ?`, [id]);
         const docUrls = (docRows || []).map((d) => d.url).filter(Boolean);
 
-        await withTenantTransaction(async (tx) => {
+        await deleteIfUnused({ entityType: "operator", table: "operators", id }, async (tx) => {
             await tx.execute(`DELETE FROM \`operator_documents\` WHERE operatorId = ?`, [id]);
             await tx.execute(`DELETE FROM \`operators\` WHERE id = ?`, [id]);
         });
@@ -175,6 +205,8 @@ export async function DELETE(request, props) {
         return NextResponse.json({ message: "Operator deleted successfully" });
     } catch (error) {
         console.error("Error deleting operator:", error);
+        const conflict = usageConflictResponse(error);
+        if (conflict) return conflict;
         return NextResponse.json({ message: "Error deleting operator" }, { status: 500 });
     }
 }

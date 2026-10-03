@@ -13,6 +13,7 @@ import { ensureAssignmentBlockShiftColumns } from "@/app/lib/assignment-block-co
 import { checkTimeLogShiftConflict, checkFutureBlockShiftConflict } from "@/app/lib/availability";
 import { splitOperatorHours, splitLabourHours } from "@/app/lib/hour-split";
 import { getLabourSettingsStrict } from "@/app/lib/labour-mode";
+import { zodErrorBody } from "@/app/lib/zod-response";
 
 const timeLogUpdateSchema = z.object({
     date: z.coerce.date().optional(),
@@ -137,8 +138,8 @@ export async function PUT(request, { params }) {
             }
             if (existingLog.assignmentBlockId) {
                 const [dupRows] = await dbTenant(
-                    `SELECT id FROM \`daily_time_logs\` WHERE assignmentBlockId = ? AND date = ? AND id != ? LIMIT 1`,
-                    [existingLog.assignmentBlockId, `${targetDateStr} 00:00:00`, id]
+                    `SELECT id FROM \`daily_time_logs\` WHERE assignmentBlockId = ? AND DATE(date) = ? AND id != ? LIMIT 1`,
+                    [existingLog.assignmentBlockId, targetDateStr, id]
                 );
                 if (dupRows?.[0]) {
                     return NextResponse.json(
@@ -362,7 +363,7 @@ export async function PUT(request, { params }) {
     } catch (error) {
         console.error("Error updating time log:", error);
         if (error instanceof z.ZodError)
-            return NextResponse.json({ message: "Validation error", errors: error.issues }, { status: 400 });
+            return NextResponse.json(zodErrorBody(error, "Validation error"), { status: 400 });
         return NextResponse.json({ message: "Error updating time log" }, { status: 500 });
     }
 }

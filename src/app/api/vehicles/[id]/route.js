@@ -3,39 +3,43 @@ import { dbTenant, withTenantTransaction } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
+import { hasActiveVehicleBlock, isTakingOutOfService, VEHICLE_IN_USE_MESSAGE } from "@/app/lib/resource-status-guard";
 import { z } from "zod";
 import { autoCompleteMaintenances } from "@/app/lib/maintenance-utils";
-import { checkEntityUsage, buildUsageError } from "@/app/lib/entity-usage";
+import { checkEntityUsage, buildUsageError, deleteIfUnused, usageConflictResponse } from "@/app/lib/entity-usage";
 import { ensureVehicleDocumentsSchema } from "@/app/lib/vehicle-documents-schema";
 import { revalidatePath } from "next/cache";
 import { deleteFilesByUrl } from "@/app/lib/storage";
 import { isSafeUploadUrl } from "@/app/lib/file-storage";
+import { zodErrorBody } from "@/app/lib/zod-response";
+import { LEN, MAX_MONEY, maxText, moneyNumber, dateRangeError } from "@/app/lib/field-limits";
+import { findDuplicateByKey, normalizeDupKey } from "@/app/lib/duplicate-guards";
 
 const vehicleSchema = z.object({
     typeId: z.number(),
     brandId: z.number().optional().nullable(),
     modelId: z.number().optional().nullable(),
-    manufacturingYear: z.number().min(1900),
-    regNo: z.string().optional().nullable(),
+    manufacturingYear: z.number().min(1900).max(2200, "Manufacturing year must be at most 2200"),
+    regNo: maxText(LEN.varchar, "Registration number").optional().nullable(),
     registrationDate: z.string().optional().nullable(),
     registrationExpiry: z.string().optional().nullable(),
     registrationAuthorityId: z.number().optional().nullable(),
-    countryOfRegistration: z.string().default("UAE"),
+    countryOfRegistration: maxText(LEN.varchar, "Country of registration").default("UAE"),
     status: z.enum(["ACTIVE", "UNDER_MAINTENANCE", "EXPIRED_REGISTRATION", "INACTIVE"]).optional().default("ACTIVE"),
     ownership: z.enum(["OWN", "THIRD_PARTY"]).default("OWN"),
-    thirdPartyOwnerName: z.string().optional().nullable().or(z.literal("")),
-    thirdPartyOwnerCompany: z.string().optional().nullable().or(z.literal("")),
-    thirdPartyContact: z.string().optional().nullable().or(z.literal("")),
-    thirdPartyEmail: z.string().email().optional().nullable().or(z.literal("")),
-    thirdPartyAgreementName: z.string().optional().nullable().or(z.literal("")),
+    thirdPartyOwnerName: maxText(LEN.varchar, "Owner name").optional().nullable().or(z.literal("")),
+    thirdPartyOwnerCompany: maxText(LEN.varchar, "Owner company").optional().nullable().or(z.literal("")),
+    thirdPartyContact: maxText(LEN.varchar, "Owner contact").optional().nullable().or(z.literal("")),
+    thirdPartyEmail: z.string().email().refine((s) => [...s].length <= LEN.varchar, "Owner email must be at most 191 characters").optional().nullable().or(z.literal("")),
+    thirdPartyAgreementName: maxText(LEN.varchar, "Agreement name").optional().nullable().or(z.literal("")),
     thirdPartyContractStart: z.string().optional().nullable(),
     thirdPartyContractEnd: z.string().optional().nullable(),
     baseRentType: z.enum(["HOURLY", "DAILY", "MONTHLY"]).default("DAILY"),
-    baseRentAmount: z.number().min(0),
+    baseRentAmount: moneyNumber("Base rent amount"),
     defaultRentCycle: z.enum(["HOURLY", "DAILY"]).default("DAILY"),
-    fuelType: z.string().optional().nullable(),
-    capacity: z.number().optional().nullable(),
-    remarks: z.string().optional().nullable(),
+    fuelType: maxText(LEN.varchar, "Fuel type").optional().nullable(),
+    capacity: z.number().max(MAX_MONEY, `Capacity must be at most ${MAX_MONEY}`).optional().nullable(),
+    remarks: maxText(LEN.longText, "Remarks").optional().nullable(),
     documents: z.array(z.object({
         documentTypeId: z.coerce.number().min(1, "Document Type is required"),
         name: z.string().optional().nullable(),
@@ -44,6 +48,9 @@ const vehicleSchema = z.object({
         url: z.string().refine(isSafeUploadUrl, "Invalid document URL"),
         expiryDate: z.string().optional().nullable(),
     })).optional(),
+}).refine((v) => v.ownership !== "THIRD_PARTY" || !dateRangeError(v.thirdPartyContractStart, v.thirdPartyContractEnd), {
+    message: "Contract end date cannot be before contract start date",
+    path: ["thirdPartyContractEnd"],
 });
 
 async function fetchVehicleById(id) {
@@ -114,8 +121,25 @@ export async function PUT(request, props) {
         const data = vehicleSchema.parse(body);
 
         // Get existing status to detect changes
-        const [existingRows] = await dbTenant(`SELECT status FROM \`vehicles\` WHERE id = ? LIMIT 1`, [id]);
+        const [existingRows] = await dbTenant(`SELECT status, regNo FROM \`vehicles\` WHERE id = ? LIMIT 1`, [id]);
         const existingVehicle = existingRows?.[0] || null;
+
+        // Duplicate plate check on edit (create already had one). Only when the plate actually
+        // changed, so a vehicle that already shares a plate with another legacy row can still be
+        // edited for other fields.
+        if (data.regNo && normalizeDupKey(data.regNo) !== normalizeDupKey(existingVehicle?.regNo)) {
+            const [plateRows] = await dbTenant("SELECT id, vehicleCode, regNo FROM `vehicles` WHERE `regNo` IS NOT NULL AND `regNo` != '' AND id != ?", [id]);
+            const dup = findDuplicateByKey(plateRows, "regNo", data.regNo);
+            if (dup) {
+                return NextResponse.json({ message: `A vehicle with registration number "${data.regNo}" already exists (${dup.vehicleCode}).` }, { status: 409 });
+            }
+        }
+
+        // Same guard as vehicles/[id]/status: don't take a vehicle out of ACTIVE while a live
+        // assignment block uses it (only when the status actually changes; reactivation is fine).
+        if (existingVehicle && isTakingOutOfService(existingVehicle.status, data.status) && await hasActiveVehicleBlock(id)) {
+            return NextResponse.json({ message: VEHICLE_IN_USE_MESSAGE }, { status: 409 });
+        }
 
         const [oldDocRows] = await dbTenant(`SELECT url FROM \`vehicle_documents\` WHERE vehicleId = ?`, [id]);
         const oldDocUrls = (oldDocRows || []).map((d) => d.url).filter(Boolean);
@@ -190,7 +214,11 @@ export async function PUT(request, props) {
         return NextResponse.json(updated);
     } catch (error) {
         if (error instanceof z.ZodError) {
-            return NextResponse.json({ message: "Validation failed", errors: error.errors }, { status: 400 });
+            return NextResponse.json(zodErrorBody(error, "Validation failed"), { status: 400 });
+        }
+        if (error?.code === "ER_DUP_ENTRY" || error?.errno === 1062) {
+            // Database-level unique index (db_scripts/check-duplicate-integrity.js --apply-unique) caught a racing duplicate.
+            return NextResponse.json({ message: "A vehicle with this registration number (or code) already exists." }, { status: 409 });
         }
         console.error("Error updating vehicle:", error);
         return NextResponse.json({ message: "Error updating vehicle" }, { status: 500 });
@@ -223,7 +251,8 @@ export async function DELETE(request, props) {
         const [docRows] = await dbTenant(`SELECT url FROM \`vehicle_documents\` WHERE vehicleId = ?`, [id]);
         const docUrls = (docRows || []).map((d) => d.url).filter(Boolean);
 
-        await withTenantTransaction(async (tx) => {
+        // Usage re-checked atomically (parent row locked) right before the delete.
+        await deleteIfUnused({ entityType: "vehicle", table: "vehicles", id }, async (tx) => {
             await tx.execute(`DELETE FROM \`vehicle_documents\` WHERE vehicleId = ?`, [id]);
             await tx.execute(`DELETE FROM \`vehicles\` WHERE id = ?`, [id]);
         });
@@ -238,6 +267,8 @@ export async function DELETE(request, props) {
         return NextResponse.json({ message: "Vehicle deleted" });
     } catch (error) {
         console.error("Error deleting vehicle:", error);
+        const conflict = usageConflictResponse(error);
+        if (conflict) return conflict;
         return NextResponse.json({ message: "Error deleting vehicle. It may have active dependencies." }, { status: 500 });
     }
 }

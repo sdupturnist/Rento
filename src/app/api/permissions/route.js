@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { dbTenant } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
+import { hasAnyPermission } from "@/app/lib/permissions";
 
 // All permissions that should exist in the system
 const REQUIRED_PERMISSIONS = [
@@ -76,6 +77,12 @@ export async function GET() {
     try {
         const session = await getSession();
         if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+        // The permission catalogue is only needed by the role editor (RoleForm).
+        if (!(await hasAnyPermission(session, [
+            ["Users & Roles", "View"], ["Users & Roles", "Add"], ["Users & Roles", "Edit"],
+        ]))) {
+            return NextResponse.json({ message: "Forbidden" }, { status: 403 });
+        }
 
         // Auto-seed permissions if table is empty or missing entries
         const [existingRows] = await dbTenant("SELECT COUNT(*) as count FROM `permissions`");

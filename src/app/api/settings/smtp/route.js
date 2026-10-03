@@ -6,6 +6,7 @@ import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { ensureSmtpColumns, encryptSecret } from "@/app/lib/email";
 import { logActivity } from "@/app/lib/logger";
+import { zodErrorBody } from "@/app/lib/zod-response";
 
 const smtpSchema = z.object({
     provider: z.enum(["MAILEROO", "BREVO", "SMTP"]).default("SMTP"),
@@ -118,7 +119,7 @@ export async function POST(request) {
     } catch (error) {
         console.error("Error saving SMTP settings:", error);
         if (error instanceof z.ZodError) {
-            return NextResponse.json({ message: "Validation error", errors: error.errors }, { status: 400 });
+            return NextResponse.json(zodErrorBody(error, "Validation error"), { status: 400 });
         }
         return NextResponse.json({ message: "Error saving settings" }, { status: 500 });
     }

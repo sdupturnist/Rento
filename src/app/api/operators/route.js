@@ -8,22 +8,26 @@ import { reserveSequentialCode } from "@/app/lib/sequential-code";
 import { getSubdomain } from "@/app/lib/db";
 import { revalidatePath } from "next/cache";
 import { isSafeUploadUrl } from "@/app/lib/file-storage";
+import { zodErrorBody } from "@/app/lib/zod-response";
+import { LEN, maxText, requiredText, moneyNumber } from "@/app/lib/field-limits";
+import { findDuplicateByKey } from "@/app/lib/duplicate-guards";
+import { escapeLike } from "@/app/lib/sql-like";
 
 const operatorSchema = z.object({
-    name: z.string().min(1),
+    name: requiredText(LEN.varchar, "Name"),
     nationalityId: z.number().optional().nullable(),
-    phoneNumber: z.string().optional().nullable(),
-    phoneCountryCode: z.string().optional().nullable(),
-    email: z.string().email().optional().nullable().or(z.literal("")),
-    address: z.string().optional().nullable(),
-    experienceYears: z.number().optional().nullable(),
+    phoneNumber: maxText(LEN.varchar, "Phone number").optional().nullable(),
+    phoneCountryCode: maxText(LEN.countryCode, "Phone country code").optional().nullable(),
+    email: z.string().email().refine((s) => [...s].length <= LEN.varchar, "Email must be at most 191 characters").optional().nullable().or(z.literal("")),
+    address: maxText(LEN.varchar, "Address").optional().nullable(),
+    experienceYears: z.number().min(0, "Experience cannot be negative").max(100, "Experience must be at most 100 years").optional().nullable(),
     licenseTypeId: z.number(),
-    licenseNumber: z.string().optional().nullable(),
+    licenseNumber: maxText(LEN.varchar, "License number").optional().nullable(),
     licenseIssueDate: z.string().optional().nullable(),
     licenseExpiry: z.string().optional().nullable(),
     status: z.enum(["ACTIVE", "INACTIVE", "DISABLED", "BLOCKED", "ON_LEAVE"]),
     baseRateType: z.literal("HOURLY").default("HOURLY"),
-    hourlyRate: z.number().min(0),
+    hourlyRate: moneyNumber("Hourly rate"),
     documents: z.array(z.object({
         documentTypeId: z.number(),
         name: z.string().optional().nullable(),
@@ -57,7 +61,7 @@ export async function GET(request) {
         const whereParams = [];
         if (search) {
             whereClauses.push("(o.name LIKE ? OR o.operatorCode LIKE ? OR o.licenseNumber LIKE ? OR n.name LIKE ?)");
-            const s = `%${search}%`;
+            const s = `%${escapeLike(search)}%`;
             whereParams.push(s, s, s, s);
         }
         const whereStr = whereClauses.length ? "WHERE " + whereClauses.join(" AND ") : "";
@@ -118,7 +122,8 @@ export async function POST(request) {
     const session = await getSession();
     if (!session)
         return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
-    const canEdit = await verifySessionPermission(session, "Operators", "Edit");
+    // Creating needs "Add" (what the New page gates on) or "Edit" (the original requirement, kept).
+    const canEdit = ((await verifySessionPermission(session, "Operators", "Add")) || (await verifySessionPermission(session, "Operators", "Edit")));
     if (!canEdit)
         return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
@@ -128,9 +133,11 @@ export async function POST(request) {
         const data = operatorSchema.parse(body);
 
         if (data.licenseNumber) {
-            const [existing] = await dbTenant(`SELECT id, name FROM \`operators\` WHERE licenseNumber = ? LIMIT 1`, [data.licenseNumber]);
-            if (existing?.[0])
-                return NextResponse.json({ message: `An operator with license number "${data.licenseNumber}" already exists (${existing[0].name}).` }, { status: 409 });
+            // Normalised comparison (case, spaces, Arabic digits); stored value untouched.
+            const [licRows] = await dbTenant(`SELECT id, name, licenseNumber FROM \`operators\` WHERE licenseNumber IS NOT NULL AND licenseNumber != ''`);
+            const dup = findDuplicateByKey(licRows, "licenseNumber", data.licenseNumber);
+            if (dup)
+                return NextResponse.json({ message: `An operator with license number "${data.licenseNumber}" already exists (${dup.name}).` }, { status: 409 });
         }
         if (data.email) {
             const [existing] = await dbTenant(`SELECT id, name FROM \`operators\` WHERE email = ? LIMIT 1`, [data.email]);
@@ -181,9 +188,13 @@ export async function POST(request) {
         revalidatePath("/operators");
         return NextResponse.json(rows?.[0] || { id: operatorId });
     } catch (error) {
+        if (error?.code === "ER_DUP_ENTRY" || error?.errno === 1062) {
+            // Database-level unique index (db_scripts/check-duplicate-integrity.js --apply-unique) caught a racing duplicate.
+            return NextResponse.json({ message: "An operator with this license number (or code) already exists." }, { status: 409 });
+        }
         console.error("Error creating operator:", error);
         if (error instanceof z.ZodError)
-            return NextResponse.json({ message: "Validation error", errors: error.issues }, { status: 400 });
+            return NextResponse.json(zodErrorBody(error, "Validation error"), { status: 400 });
         return NextResponse.json({ message: "Error creating operator" }, { status: 500 });
     }
 }

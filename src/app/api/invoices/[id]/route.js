@@ -7,6 +7,9 @@ import { logActivity } from "@/app/lib/logger";
 import { ensureInvoiceColumns, ensureInvoiceTimesheetsTable } from "@/app/lib/invoice-schema";
 import { fetchInvoiceItems, computeInvoiceItemTotal } from "@/app/lib/invoice-helpers";
 import { deleteFilesByUrl } from "@/app/lib/storage";
+import { AppError, publicErrorMessage } from "@/app/lib/errors";
+import { roundMoney, computeInvoiceTotals, validateInvoiceAdjustment } from "@/app/lib/invoice-totals";
+import { attachmentUrlError } from "@/app/lib/upload-url";
 
 export async function GET(request, { params }) {
     const { id: paramId } = await params;
@@ -156,7 +159,7 @@ export async function DELETE(request, { params }) {
     }
     catch (error) {
         console.error("Failed to delete invoice:", error);
-        return NextResponse.json({ error: error.message || "Failed to delete invoice" }, { status: 500 });
+        return NextResponse.json({ error: publicErrorMessage(error, "Failed to delete invoice") }, { status: 500 });
     }
 }
 
@@ -186,6 +189,9 @@ export async function PATCH(request, { params }) {
             const { attachmentPath, attachmentName, isSignedTimesheet, signatureDate, lpoNumber, lpoAttachmentPath, lpoAttachmentName } = body;
             const finalAttachmentPath = attachmentPath ?? invoice.attachmentPath;
             const finalLpoAttachmentPath = lpoAttachmentPath ?? invoice.lpoAttachmentPath;
+            const attachErr = attachmentUrlError(attachmentPath, invoice.attachmentPath, "Attachment")
+                || attachmentUrlError(lpoAttachmentPath, invoice.lpoAttachmentPath, "LPO attachment");
+            if (attachErr) return NextResponse.json({ error: attachErr }, { status: 400 });
             await dbTenant(`
                 UPDATE \`invoices\` SET
                     attachmentPath = ?, attachmentName = ?,
@@ -241,15 +247,13 @@ export async function PATCH(request, { params }) {
         if (adjustmentNote === undefined) adjustmentNote = invoice.adjustmentNote;
 
         const subtotal = Number(invoice.subtotal);
-        let vatAmount = 0;
-        let grandTotal = subtotal;
-
-        if (enableVat) {
-            vatAmount = (subtotal * vatPercentage) / 100;
-            grandTotal = subtotal + vatAmount + Number(adjustmentAmount);
-        } else {
-            grandTotal = subtotal + Number(adjustmentAmount);
-        }
+        // Same VAT-then-adjustment order as before, rounded to the stored 2dp; an adjustment
+        // that drives the total negative is rejected.
+        const patchTotals = computeInvoiceTotals({ lineTotals: [subtotal], vatEnabled: enableVat, vatPercentage, adjustmentAmount });
+        const adjustmentError = validateInvoiceAdjustment(adjustmentAmount, patchTotals.grandTotal);
+        if (adjustmentError) return NextResponse.json({ error: adjustmentError }, { status: 400 });
+        const vatAmount = patchTotals.vatAmount;
+        const grandTotal = patchTotals.grandTotal;
 
         await dbTenant(`
             UPDATE \`invoices\`
@@ -266,7 +270,7 @@ export async function PATCH(request, { params }) {
     }
     catch (error) {
         console.error("Failed to update invoice:", error);
-        return NextResponse.json({ error: error.message || "Failed to update invoice" }, { status: 500 });
+        return NextResponse.json({ error: publicErrorMessage(error, "Failed to update invoice") }, { status: 500 });
     }
 }
 
@@ -299,6 +303,9 @@ export async function PUT(request, { params }) {
         if (!invoice) {
             return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
         }
+        const attachErr = attachmentUrlError(attachmentPath, invoice.attachmentPath, "Attachment")
+            || attachmentUrlError(lpoAttachmentPath, invoice.lpoAttachmentPath, "LPO attachment");
+        if (attachErr) return NextResponse.json({ error: attachErr }, { status: 400 });
 
         // Fetch company settings to verify VAT configuration
         const [settingsRows] = await dbTenant("SELECT enableVat, vatPercentage FROM `company_settings` LIMIT 1");
@@ -312,6 +319,7 @@ export async function PUT(request, { params }) {
 
         const updatedInvoice = await withTenantTransaction(async (tx) => {
             let subtotal = Number(invoice.subtotal);
+            const lineTotals = [];
 
             if (items && Array.isArray(items)) {
                 // Multipliers are frozen on the invoice's primary timesheet at generation time.
@@ -339,11 +347,11 @@ export async function PUT(request, { params }) {
                     // Same per-blockType formula as create (invoices/route.js), so an edit-save
                     // recalculates exactly the way the invoice was first saved.
                     const itemLabourMode = item.blockType === "LABOUR" ? (item.labourMode === "PERSON" ? "PERSON" : "QUANTITY") : null;
-                    const total = computeInvoiceItemTotal(
+                    const total = roundMoney(computeInvoiceItemTotal(
                         { ...item, quantity: qty, unitPrice: price, billedHours, labourMode: itemLabourMode },
                         { overtimeMultiplier, holidayMultiplier }
-                    );
-                    subtotal += total;
+                    ));
+                    lineTotals.push(total);
 
                     await tx.execute(`
                         INSERT INTO \`invoice_items\`
@@ -368,9 +376,15 @@ export async function PUT(request, { params }) {
                 }
             }
 
-            const vatAmount = enableVat ? (subtotal * vatPercentage / 100) : 0;
-            const adjAmount = Number(adjustmentAmount !== undefined ? adjustmentAmount : invoice.adjustmentAmount || 0);
-            const grandTotal = subtotal + vatAmount + adjAmount;
+            const adjInput = adjustmentAmount !== undefined ? adjustmentAmount : invoice.adjustmentAmount || 0;
+            const putTotals = computeInvoiceTotals({ lineTotals: lineTotals.length > 0 || (items && Array.isArray(items)) ? lineTotals : [subtotal], vatEnabled: enableVat, vatPercentage, adjustmentAmount: adjInput });
+            const adjustmentError = validateInvoiceAdjustment(adjInput, putTotals.grandTotal);
+            // Thrown inside the transaction so the deleted/re-inserted items roll back.
+            if (adjustmentError) throw new AppError(adjustmentError, 400);
+            subtotal = putTotals.subtotal;
+            const vatAmount = putTotals.vatAmount;
+            const adjAmount = Number(adjInput);
+            const grandTotal = putTotals.grandTotal;
 
             await tx.execute(`
                 UPDATE \`invoices\` SET
@@ -440,7 +454,7 @@ export async function PUT(request, { params }) {
     }
     catch (error) {
         console.error("Failed to update invoice via PUT:", error);
-        return NextResponse.json({ error: error.message || "Failed to update invoice" }, { status: 500 });
+        return NextResponse.json({ error: publicErrorMessage(error, "Failed to update invoice") }, { status: error instanceof AppError ? error.status : 500 });
     }
 }
 

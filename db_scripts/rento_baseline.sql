@@ -156,6 +156,7 @@ CREATE TABLE IF NOT EXISTS `assignments` (
   UNIQUE KEY `Assignment_assignmentCode_key` (`assignmentCode`),
   KEY `Assignment_customerId_fkey` (`customerId`),
   KEY `Assignment_projectId_fkey` (`projectId`),
+  KEY `assignments_dates_idx` (`startDate`,`endDate`),
   CONSTRAINT `Assignment_customerId_fkey` FOREIGN KEY (`customerId`) REFERENCES `customers` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `Assignment_projectId_fkey` FOREIGN KEY (`projectId`) REFERENCES `projects` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -326,6 +327,7 @@ CREATE TABLE IF NOT EXISTS `daily_time_logs` (
   KEY `dtl_labourTypeId_idx` (`labourTypeId`),
   KEY `dtl_detourBlockId_idx` (`detourBlockId`),
   KEY `dtl_isInternal_idx` (`isInternal`),
+  KEY `dtl_date_idx` (`date`),
   CONSTRAINT `DailyTimeLog_assignmentBlockId_fkey` FOREIGN KEY (`assignmentBlockId`) REFERENCES `assignment_blocks` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `DailyTimeLog_assignmentId_fkey` FOREIGN KEY (`assignmentId`) REFERENCES `assignments` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `DailyTimeLog_customerId_fkey` FOREIGN KEY (`customerId`) REFERENCES `customers` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
@@ -545,6 +547,7 @@ CREATE TABLE IF NOT EXISTS `invoices` (
   UNIQUE KEY `Invoice_timesheetId_key` (`timesheetId`),
   KEY `Invoice_customerId_fkey` (`customerId`),
   KEY `Invoice_projectId_fkey` (`projectId`),
+  KEY `invoices_date_status_idx` (`date`,`status`),
   CONSTRAINT `Invoice_customerId_fkey` FOREIGN KEY (`customerId`) REFERENCES `customers` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `Invoice_projectId_fkey` FOREIGN KEY (`projectId`) REFERENCES `projects` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `Invoice_timesheetId_fkey` FOREIGN KEY (`timesheetId`) REFERENCES `timesheets` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
@@ -1076,6 +1079,7 @@ CREATE TABLE IF NOT EXISTS `timesheets` (
   UNIQUE KEY `Timesheet_customerId_projectId_periodStart_periodEnd_key` (`customerId`,`projectId`,`periodStart`,`periodEnd`),
   KEY `Timesheet_projectId_fkey` (`projectId`),
   KEY `Timesheet_approvedBy_fkey` (`approvedBy`),
+  KEY `timesheets_period_idx` (`periodStart`,`periodEnd`),
   CONSTRAINT `Timesheet_approvedBy_fkey` FOREIGN KEY (`approvedBy`) REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `Timesheet_customerId_fkey` FOREIGN KEY (`customerId`) REFERENCES `customers` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `Timesheet_projectId_fkey` FOREIGN KEY (`projectId`) REFERENCES `projects` (`id`) ON DELETE SET NULL ON UPDATE CASCADE

@@ -4,6 +4,7 @@ import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { z } from "zod";
+import { zodErrorBody } from "@/app/lib/zod-response";
 
 const schema = z.object({
     name: z.string().min(1),
@@ -43,7 +44,7 @@ export async function POST(req) {
         return NextResponse.json(rows[0], { status: 201 });
     } catch (error) {
         if (error instanceof z.ZodError)
-            return NextResponse.json({ message: "Validation failed", errors: error.errors }, { status: 400 });
+            return NextResponse.json(zodErrorBody(error, "Validation failed"), { status: 400 });
         console.error("POST operator-work-types error:", error);
         return NextResponse.json({ message: "Error creating work type" }, { status: 500 });
     }

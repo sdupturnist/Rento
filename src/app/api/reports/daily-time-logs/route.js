@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { dbTenant } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
+import { parsePaging } from "@/app/lib/paging";
 
 export async function GET(request) {
     try {
@@ -11,8 +12,7 @@ export async function GET(request) {
         if (!hasPermission) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
         const { searchParams } = new URL(request.url);
-        const page = parseInt(searchParams.get("page") || "1") || 1;
-        const perPage = Math.min(Math.max(parseInt(searchParams.get("perPage") || "50") || 50, 1), 100);
+        const { page, perPage } = parsePaging(searchParams, { defaultPerPage: 50, maxPerPage: 100 });
         const dateFrom = searchParams.get("dateFrom");
         const dateTo = searchParams.get("dateTo");
         const customerId = searchParams.get("customerId");
@@ -86,7 +86,7 @@ export async function GET(request) {
             LEFT JOIN \`materials\` mat ON mat.id = d.materialId
             LEFT JOIN \`labours\` lab ON lab.id = d.labourTypeId
             ${whereClause}
-            ORDER BY d.date DESC
+            ORDER BY d.date DESC, d.id DESC
             LIMIT ${Number(perPage)} OFFSET ${Number(offset)}
         `, params);
 

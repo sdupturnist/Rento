@@ -95,6 +95,14 @@ export async function upgradeLegacyApiKeyIfNeeded(keyRecord, rawKey) {
 export function apiSessionHasScope(session, module, action) {
     if (!session?.isApi) return false;
 
+    // "Assignment: List View" was merged into "View" (the roles path aliases the two); the
+    // permissions list API keys are minted from only offers "View", so routes still checking
+    // "List View" could never be reached by a key. Mirror the same alias here.
+    const actions = [action];
+    if (module === "Assignment") {
+        if (action === "List View") actions.push("View");
+        if (action === "View") actions.push("List View");
+    }
     const scopes = normalizeApiKeyScopes(session.apiKeyScopes);
-    return scopes.some((scope) => scope.module === module && scope.action === action);
+    return scopes.some((scope) => scope.module === module && actions.includes(scope.action));
 }

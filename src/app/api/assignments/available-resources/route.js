@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { dbTenant } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
+import { hasAnyPermission } from "@/app/lib/permissions";
 import { operatorLiveSql } from "@/app/lib/availability";
 
 function generateDateSet(startDate, endDate) {
@@ -37,6 +38,13 @@ function generateDateSet(startDate, endDate) {
 export async function GET(request) {
     const session = await getSession();
     if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+    // Lists vehicles/operators/labour with rates for the assignment form: needs any Assignment
+    // permission (View/Add/Edit - same set the Assignment pages and form are reachable with).
+    if (!(await hasAnyPermission(session, [
+        ["Assignment", "View"], ["Assignment", "List View"], ["Assignment", "Add"], ["Assignment", "Edit"],
+    ]))) {
+        return NextResponse.json({ message: "Forbidden" }, { status: 403 });
+    }
 
     const { searchParams } = new URL(request.url);
     const startDate = searchParams.get("startDate");

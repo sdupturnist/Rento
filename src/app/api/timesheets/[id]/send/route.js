@@ -7,6 +7,7 @@ import { generateTimesheetPDFBuffer } from "@/app/lib/timesheet-pdf";
 import { logActivity } from "@/app/lib/logger";
 import { fetchTimesheetLines } from "@/app/lib/timesheet-helpers";
 import { toAbsoluteEmailAssetUrl } from "@/app/lib/public-url";
+import { buildEmailLogoHtml } from "@/app/lib/email-html";
 
 export async function POST(request, props) {
     const params = await props.params;
@@ -63,9 +64,7 @@ export async function POST(request, props) {
         const appInitials = appName.split(" ").map(w => w[0]).join("").slice(0, 2).toUpperCase();
         const logoUrl = companySettings.pdfLogoUrl || branding.logoUrl || "";
         const absoluteLogoUrl = toAbsoluteEmailAssetUrl(logoUrl, request);
-        const logoHtml = absoluteLogoUrl
-            ? `<img src="${absoluteLogoUrl}" alt="${appName}" style="height:42px; width:auto; object-fit:contain;" />`
-            : `<div style="display:flex; align-items:center; gap:10px;"><div style="width:42px; height:42px; border-radius:12px; background:#4f46e5; display:flex; align-items:center; justify-content:center; color:#fff; font-weight:700; font-size:16px;">${appInitials}</div><div style="font-size:18px; font-weight:700; color:#0f172a;">${appName}</div></div>`;
+        const logoHtml = buildEmailLogoHtml({ absoluteLogoUrl, appName, appInitials });
 
         await sendMail({
             to: timesheet.customerEmail,

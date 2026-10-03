@@ -1,6 +1,7 @@
 import mysql from "mysql2/promise";
 import { cookies } from "next/headers";
 import { getTenantDbConfig } from "./db-config";
+import { isRetrySafeSql } from "./db-retry";
 import { appendLogLine, appendLogLineToAll } from "./file-logging";
 import { tenantAuditFile, entityActivityFile, isPerEntityType } from "./log-paths";
 
@@ -25,6 +26,8 @@ function getPool() {
             maxIdle: 5,
             idleTimeout: 10000,
             queueLimit: 0,
+            // Fail a connection attempt after 10s instead of hanging the request forever.
+            connectTimeout: 10000,
             enableKeepAlive: true,
             keepAliveInitialDelay: 5000,
         });
@@ -41,7 +44,8 @@ function getPool() {
 
 /**
  * Primary query function — executes against the standalone legacy database.
- * Auto-healing: Intercepts connection drops (ECONNRESET/PROTOCOL_CONNECTION_LOST) and retries once.
+ * Auto-healing: Intercepts connection drops (ECONNRESET/PROTOCOL_CONNECTION_LOST) and retries once —
+ * for read-only statements only (see db-retry.js); writes are never replayed.
  */
 const RETRYABLE_DB_ERRORS = new Set([
     "ECONNRESET",
@@ -56,7 +60,7 @@ export async function dbTenant(sql, params = []) {
     try {
         return await pool.execute(sql, params);
     } catch (error) {
-        if (RETRYABLE_DB_ERRORS.has(error.code)) {
+        if (RETRYABLE_DB_ERRORS.has(error.code) && isRetrySafeSql(sql)) {
             console.warn(`Database connection dropped (${error.code}). Retrying query once...`);
             await new Promise((resolve) => setTimeout(resolve, 200));
             return await pool.execute(sql, params);
@@ -71,7 +75,7 @@ dbTenant.query = async (sql, params = []) => {
         const [rows] = await pool.query(sql, params);
         return [rows];
     } catch (error) {
-        if (RETRYABLE_DB_ERRORS.has(error.code)) {
+        if (RETRYABLE_DB_ERRORS.has(error.code) && isRetrySafeSql(sql)) {
             console.warn(`Database connection dropped (${error.code}) during query. Retrying once...`);
             await new Promise((resolve) => setTimeout(resolve, 200));
             const [rows] = await pool.query(sql, params);
@@ -87,7 +91,7 @@ dbTenant.queryOne = async (sql, params = []) => {
         const [rows] = await pool.execute(sql, params);
         return rows.length > 0 ? rows[0] : null;
     } catch (error) {
-        if (RETRYABLE_DB_ERRORS.has(error.code)) {
+        if (RETRYABLE_DB_ERRORS.has(error.code) && isRetrySafeSql(sql)) {
             console.warn(`Database connection dropped (${error.code}) during queryOne. Retrying once...`);
             await new Promise((resolve) => setTimeout(resolve, 200));
             const [rows] = await pool.execute(sql, params);
@@ -116,6 +120,38 @@ export async function withTenantTransaction(callback) {
     } finally {
         connection.release();
     }
+}
+
+// Cross-process mutual exclusion via a MySQL named lock (GET_LOCK is held by one connection and
+// released automatically if that connection / process dies). Returns { release() } when the lock
+// was obtained, or null when another process currently holds it (does not wait). Errors talking
+// to MySQL propagate to the caller.
+export async function acquireNamedLock(name) {
+    const pool = getPool();
+    const connection = await pool.getConnection();
+    let got = false;
+    try {
+        const [rows] = await connection.query("SELECT GET_LOCK(?, 0) AS got", [name]);
+        got = Number(rows?.[0]?.got) === 1;
+    } catch (error) {
+        connection.release();
+        throw error;
+    }
+    if (!got) {
+        connection.release();
+        return null;
+    }
+    return {
+        release: async () => {
+            try {
+                await connection.query("SELECT RELEASE_LOCK(?)", [name]);
+            } catch (error) {
+                // Connection died: MySQL already dropped the lock with the session.
+            } finally {
+                connection.release();
+            }
+        },
+    };
 }
 
 /**

@@ -127,7 +127,7 @@ export async function generateDailyTimeLogs(params = new Date()) {
                 if (isWknd && !includeWeekends) continue;
 
                 const [existing] = await tx.execute(
-                    `SELECT id FROM \`daily_time_logs\` WHERE assignmentBlockId = ? AND date = ? LIMIT 1`,
+                    `SELECT id FROM \`daily_time_logs\` WHERE assignmentBlockId = ? AND DATE(date) = ? LIMIT 1`,
                     [block.id, targetDateStr]
                 );
                 if (existing?.length > 0) { skippedCount++; continue; }

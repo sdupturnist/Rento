@@ -3,15 +3,17 @@ import { dbTenant } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
-import { checkEntityUsage, buildUsageError } from "@/app/lib/entity-usage";
+import { checkEntityUsage, buildUsageError, deleteIfUnused, usageConflictResponse } from "@/app/lib/entity-usage";
 import { z } from "zod";
+import { zodErrorBody } from "@/app/lib/zod-response";
+import { LEN, MAX_INT, maxText, requiredText, moneyNumber } from "@/app/lib/field-limits";
 
 const updateSchema = z.object({
-    name: z.string().min(1),
-    totalQuantity: z.number().min(0),
-    costPerDay: z.number().min(0),
+    name: requiredText(LEN.materialName, "Name"),
+    totalQuantity: z.number().min(0).max(MAX_INT, `Total quantity must be at most ${MAX_INT}`),
+    costPerDay: moneyNumber("Cost per day"),
     status: z.enum(["ACTIVE", "INACTIVE"]).default("ACTIVE"),
-    remarks: z.string().optional().nullable(),
+    remarks: maxText(LEN.longText, "Remarks").optional().nullable(),
 });
 
 export async function GET(request, props) {
@@ -51,7 +53,7 @@ export async function PUT(request, props) {
         return NextResponse.json(rows[0]);
     } catch (error) {
         if (error instanceof z.ZodError)
-            return NextResponse.json({ message: "Validation failed", errors: error.errors }, { status: 400 });
+            return NextResponse.json(zodErrorBody(error, "Validation failed"), { status: 400 });
         console.error("PUT material error:", error);
         return NextResponse.json({ message: "Error updating material" }, { status: 500 });
     }
@@ -76,11 +78,15 @@ export async function DELETE(request, props) {
         if (inUse)
             return NextResponse.json({ message: buildUsageError(usedIn, counts) }, { status: 409 });
 
-        await dbTenant(`DELETE FROM \`materials\` WHERE id = ?`, [id]);
+        await deleteIfUnused({ entityType: "material", table: "materials", id }, async (tx) => {
+            await tx.execute(`DELETE FROM \`materials\` WHERE id = ?`, [id]);
+        });
         await logActivity("MATERIAL", id, "DELETE", `Deleted material: ${material.name} (${material.materialCode})`);
         return NextResponse.json({ message: "Material deleted successfully." });
     } catch (error) {
         console.error("DELETE material error:", error);
+        const conflict = usageConflictResponse(error);
+        if (conflict) return conflict;
         return NextResponse.json({ message: "Error deleting material" }, { status: 500 });
     }
 }

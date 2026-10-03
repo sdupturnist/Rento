@@ -16,7 +16,8 @@ export async function GET(request, { params }) {
         return NextResponse.json({ message: "File not found" }, { status: 404 });
     }
     const target = `/api/storage/${segments.map(encodeURIComponent).join("/")}`;
-    const proto = request.headers.get("x-forwarded-proto") || request.nextUrl.protocol.replace(":", "");
-    const host = request.headers.get("host") || request.nextUrl.host;
-    return NextResponse.redirect(new URL(target, `${proto}://${host}`), 308);
+    // Relative Location: the browser resolves it against the host it actually used. Building an
+    // absolute URL from the (client-controlled) Host / X-Forwarded-Proto headers allowed an
+    // attacker-chosen redirect target.
+    return new NextResponse(null, { status: 308, headers: { Location: target } });
 }

@@ -1,4 +1,5 @@
 import { dbTenant } from "@/app/lib/db";
+import { escapeLike } from "@/app/lib/sql-like";
 
 export async function getTimesheets(filters = {}) {
     const conditions = [];
@@ -20,7 +21,7 @@ export async function getTimesheets(filters = {}) {
     if (filters.periodEnd) { conditions.push("ts.periodEnd <= ?"); params.push(filters.periodEnd); }
     if (filters.search) {
         conditions.push("(ts.timesheetCode LIKE ? OR c.companyName LIKE ?)");
-        const s = `%${filters.search}%`;
+        const s = `%${escapeLike(filters.search)}%`;
         params.push(s, s);
     }
 

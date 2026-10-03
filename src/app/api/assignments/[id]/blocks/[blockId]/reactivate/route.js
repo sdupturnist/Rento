@@ -12,7 +12,9 @@ import {
     checkLabourAvailability,
     lockAssignmentResources,
     withAvailabilityExecutor,
+    inactiveResourceError,
 } from "@/app/lib/availability";
+import { zodErrorBody } from "@/app/lib/zod-response";
 
 const reactivateSchema = z.object({
     startDate: z.coerce.date(),
@@ -27,12 +29,14 @@ async function checkResourceConflict(blockType, resource, startDate, endDate, in
         const check = await checkVehicleAvailability(resource.vehicleId, startDate, endDate, includeWeekends, assignmentId);
         if (!check.available) {
             const conf = check.conflicts[0];
+            if (!conf) return (await inactiveResourceError("VEHICLE", resource.vehicleId, "this block")).message;
             return `Vehicle is already assigned to another assignment (${conf.assignmentCode}, Customer: ${conf.customer}) during ${new Date(conf.startDate).toLocaleDateString()} - ${new Date(conf.endDate).toLocaleDateString()}.`;
         }
         if (resource.withOperator && resource.operatorId) {
             const opCheck = await checkOperatorAvailability(resource.operatorId, startDate, endDate, includeWeekends, assignmentId);
             if (!opCheck.available) {
                 const conf = opCheck.conflicts[0];
+                if (!conf) return (await inactiveResourceError("OPERATOR", resource.operatorId, "this block")).message;
                 return `Operator is already assigned to another assignment (${conf.assignmentCode}, Customer: ${conf.customer}) during ${new Date(conf.startDate).toLocaleDateString()} - ${new Date(conf.endDate).toLocaleDateString()}.`;
             }
         }
@@ -40,6 +44,7 @@ async function checkResourceConflict(blockType, resource, startDate, endDate, in
         const check = await checkOperatorAvailability(resource.operatorId, startDate, endDate, includeWeekends, assignmentId);
         if (!check.available) {
             const conf = check.conflicts[0];
+            if (!conf) return (await inactiveResourceError("OPERATOR", resource.operatorId, "this block")).message;
             return `Operator is already assigned to another assignment (${conf.assignmentCode}, Customer: ${conf.customer}) during ${new Date(conf.startDate).toLocaleDateString()} - ${new Date(conf.endDate).toLocaleDateString()}.`;
         }
     } else if (blockType === "MATERIAL" && resource.materialId) {
@@ -168,7 +173,7 @@ export async function POST(request, { params }) {
         return NextResponse.json({ message: "Block reactivated successfully", block: updatedBlock });
     } catch (error) {
         if (error instanceof z.ZodError)
-            return NextResponse.json({ message: "Validation error", errors: error.issues }, { status: 400 });
+            return NextResponse.json(zodErrorBody(error, "Validation error"), { status: 400 });
         if (error instanceof AppError)
             return NextResponse.json({ message: error.message }, { status: error.status });
         console.error("Error reactivating block:", error);

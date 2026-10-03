@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Card, CardContent } from "@/app/Components/ui/card";
 import { toast } from "sonner";
 import { generateReportPDF, generateReportExcel, formatDataForExport } from "@/app/lib/export-utils";
+import { fetchAllReportRows } from "@/app/lib/report-export-fetch";
 import { format } from "date-fns";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/Components/ui/select";
 import { useQuery } from "@tanstack/react-query";
@@ -37,16 +38,27 @@ function LabourUtilizationInner() {
     const noLabourListAccess = labourOptionsError?.message === "NO_ACCESS";
 
     // Query for utilization report data
+    // Same filters for the on-screen page and for the export (which walks every page).
+    const buildReportParams = (pg, pp) => {
+        const params = new URLSearchParams();
+        params.append("page", pg.toString());
+        params.append("perPage", pp.toString());
+        if (dateFrom) params.append("dateFrom", dateFrom.toISOString());
+        if (dateTo) params.append("dateTo", dateTo.toISOString());
+        if (labourId !== "all") params.append("labourId", labourId);
+        return params;
+    };
+    // All rows for the current filters (not just the visible page), bounded at 10,000.
+    const fetchExportRows = async () => {
+        const { rows, truncated } = await fetchAllReportRows((pg, pp) => `/api/reports/labour-utilization?${buildReportParams(pg, pp).toString()}`, "labourers");
+        if (truncated) toast.warning("Export limited to the first 10,000 rows. Narrow the filters to export the rest.");
+        return rows;
+    };
+
     const { data, isLoading: loading, error: reportError } = useQuery({
         queryKey: ["report", "labour-utilization", page, dateFrom, dateTo, labourId],
         queryFn: async () => {
-            const params = new URLSearchParams();
-            params.append("page", page.toString());
-            params.append("perPage", perPage.toString());
-            if (dateFrom) params.append("dateFrom", dateFrom.toISOString());
-            if (dateTo) params.append("dateTo", dateTo.toISOString());
-            if (labourId !== "all") params.append("labourId", labourId);
-            const res = await fetch(`/api/reports/labour-utilization?${params.toString()}`);
+            const res = await fetch(`/api/reports/labour-utilization?${buildReportParams(page, perPage).toString()}`);
             if (!res.ok) {
                 const body = await res.json().catch(() => ({}));
                 if (res.status === 403) throw new Error("You do not have permission to view this report.");
@@ -69,7 +81,7 @@ function LabourUtilizationInner() {
     };
     const handleExportPDF = async () => {
         try {
-            const { headers, rows } = formatDataForExport(labourers, [
+            const { headers, rows } = formatDataForExport(await fetchExportRows(), [
                 { key: "labourName", header: "Labour" },
                 { key: "assignedDays", header: "Assigned Days" },
                 { key: "utilizationPercent", header: "Utilization %", format: (v) => `${v}%` },
@@ -84,7 +96,7 @@ function LabourUtilizationInner() {
     };
     const handleExportExcel = async () => {
         try {
-            const { headers, rows } = formatDataForExport(labourers, [
+            const { headers, rows } = formatDataForExport(await fetchExportRows(), [
                 { key: "labourName", header: "Labour" },
                 { key: "assignedDays", header: "Assigned Days" },
                 { key: "utilizationPercent", header: "Utilization %" },
@@ -157,7 +169,7 @@ function LabourUtilizationInner() {
                         <div>Showing {labourers.length} of {total} entries</div>
                         <div className="flex gap-2">
                             <Button variant="outline" size="sm" disabled={page === 1} onClick={() => setPage((p) => p - 1)}>Previous</Button>
-                            <Button variant="outline" size="sm" disabled={labourers.length < perPage} onClick={() => setPage((p) => p + 1)}>Next</Button>
+                            <Button variant="outline" size="sm" disabled={page * perPage >= total} onClick={() => setPage((p) => p + 1)}>Next</Button>
                         </div>
                     </div>
                 </CardContent>

@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Card, CardContent } from "@/app/Components/ui/card";
 import { toast } from "sonner";
 import { generateReportPDF, generateReportExcel, formatDataForExport } from "@/app/lib/export-utils";
+import { fetchAllReportRows } from "@/app/lib/report-export-fetch";
 import { useSettings } from "@/app/Components/providers/SettingsProvider";
 import { CurrencySymbol } from "@/app/Components/ui/CurrencySymbol";
 import { Alert, AlertDescription } from "@/app/Components/ui/alert";
@@ -35,30 +36,42 @@ export default function VATSummaryReportPage() {
         },
     });
 
+    // Same filters for the on-screen page and for the export (which walks every page).
+    const buildReportParams = (pg, pp) => {
+        const params = new URLSearchParams();
+        params.append("page", pg.toString());
+        params.append("perPage", pp.toString());
+        // Local calendar day (format), not toISOString(): that shifts the day back in UTC+ zones.
+        if (dateFrom) params.append("dateFrom", format(dateFrom, "yyyy-MM-dd"));
+        if (dateTo) params.append("dateTo", format(dateTo, "yyyy-MM-dd"));
+        if (status !== "default") params.append("status", status);
+        if (customerId !== "all") params.append("customerId", customerId);
+        return params;
+    };
+    const mapInvoiceRow = (inv) => ({
+        ...inv,
+        invoiceDate: inv.date ? new Date(inv.date).toISOString() : null,
+        subtotal: Number(inv.subtotal || 0),
+        vatAmount: Number(inv.vatAmount || 0),
+        total: Number(inv.total || inv.grandTotal || 0),
+    });
+    // All rows for the current filters (not just the visible page), bounded at 10,000.
+    const fetchExportRows = async () => {
+        const { rows, truncated } = await fetchAllReportRows((pg, pp) => `/api/reports/vat-summary?${buildReportParams(pg, pp).toString()}`, "invoices");
+        if (truncated) toast.warning("Export limited to the first 10,000 rows. Narrow the filters to export the rest.");
+        return rows.map(mapInvoiceRow);
+    };
+
     const { data: reportData, isLoading: loading } = useQuery({
         queryKey: ["report-vat-summary", page, dateFrom ? format(dateFrom, "yyyy-MM-dd") : null, dateTo ? format(dateTo, "yyyy-MM-dd") : null, customerId, status],
         queryFn: async () => {
-            const params = new URLSearchParams();
-            params.append("page", page.toString());
-            params.append("perPage", perPage.toString());
-            // Local calendar day (format), not toISOString(): that shifts the day back in UTC+ zones.
-            if (dateFrom) params.append("dateFrom", format(dateFrom, "yyyy-MM-dd"));
-            if (dateTo) params.append("dateTo", format(dateTo, "yyyy-MM-dd"));
-            if (status !== "default") params.append("status", status);
-            if (customerId !== "all") params.append("customerId", customerId);
-            const res = await fetch(`/api/reports/vat-summary?${params.toString()}`);
+            const res = await fetch(`/api/reports/vat-summary?${buildReportParams(page, perPage).toString()}`);
             if (res.status === 400) {
                 return { invoices: [], total: 0, vatEnabled: false };
             }
             if (!res.ok) throw new Error("Failed to fetch report data");
             const data = await res.json();
-            const mapped = (data.invoices || []).map((inv) => ({
-                ...inv,
-                invoiceDate: inv.date ? new Date(inv.date).toISOString() : null,
-                subtotal: Number(inv.subtotal || 0),
-                vatAmount: Number(inv.vatAmount || 0),
-                total: Number(inv.total || inv.grandTotal || 0),
-            }));
+            const mapped = (data.invoices || []).map(mapInvoiceRow);
             return { invoices: mapped, total: data.total || 0, totalVat: Number(data.totalVat || 0), totalSubtotal: Number(data.totalSubtotal || 0), totalGrand: Number(data.totalGrand || 0), vatEnabled: data.vatEnabled !== false };
         },
     });
@@ -92,7 +105,7 @@ export default function VATSummaryReportPage() {
     }
     const handleExportPDF = async () => {
         try {
-            const { headers, rows } = formatDataForExport(invoices, [
+            const { headers, rows } = formatDataForExport(await fetchExportRows(), [
                 { key: "invoiceNumber", header: "Invoice #" },
                 { key: "invoiceDate", header: "Date", format: (v) => (v ? format(new Date(v), "dd MMM yyyy") : "-") },
                 { key: "customer", header: "Customer", format: (v) => v.companyName },
@@ -110,7 +123,7 @@ export default function VATSummaryReportPage() {
     };
     const handleExportExcel = async () => {
         try {
-            const { headers, rows } = formatDataForExport(invoices, [
+            const { headers, rows } = formatDataForExport(await fetchExportRows(), [
                 { key: "invoiceNumber", header: "Invoice #" },
                 { key: "invoiceDate", header: "Date", format: (v) => (v ? format(new Date(v), "dd MMM yyyy") : "-") },
                 { key: "customer", header: "Customer", format: (v) => v.companyName },

@@ -8,6 +8,10 @@ import { reserveSequentialCode } from "@/app/lib/sequential-code";
 import { ensureVehicleDocumentsSchema } from "@/app/lib/vehicle-documents-schema";
 import { revalidatePath } from "next/cache";
 import { isSafeUploadUrl } from "@/app/lib/file-storage";
+import { zodErrorBody } from "@/app/lib/zod-response";
+import { findDuplicateByKey } from "@/app/lib/duplicate-guards";
+import { LEN, MAX_MONEY, maxText, moneyNumber, dateRangeError } from "@/app/lib/field-limits";
+import { escapeLike } from "@/app/lib/sql-like";
 
 const vehicleSchema = z.object({
     // Required: leaving this optional let a request that omitted it (or whose selected rule
@@ -18,30 +22,30 @@ const vehicleSchema = z.object({
     typeId: z.number(),
     brandId: z.number().optional(),
     modelId: z.number().optional(),
-    manufacturingYear: z.number().min(1900),
-    regNo: z.string().optional(),
+    manufacturingYear: z.number().min(1900).max(2200, "Manufacturing year must be at most 2200"),
+    regNo: maxText(LEN.varchar, "Registration number").optional(),
     registrationDate: z.string().optional().nullable(),
     registrationExpiry: z.string().optional().nullable(),
     registrationAuthorityId: z.number().optional(),
-    countryOfRegistration: z.string().default("UAE"),
+    countryOfRegistration: maxText(LEN.varchar, "Country of registration").default("UAE"),
     status: z.enum(["ACTIVE", "UNDER_MAINTENANCE", "INACTIVE"]).optional().default("ACTIVE"), // EXPIRED is derived
     ownership: z.enum(["OWN", "THIRD_PARTY"]).default("OWN"),
     // Third Party
-    thirdPartyOwnerName: z.string().optional().nullable().or(z.literal("")),
-    thirdPartyOwnerCompany: z.string().optional().nullable().or(z.literal("")),
-    thirdPartyContact: z.string().optional().nullable().or(z.literal("")),
-    thirdPartyEmail: z.string().email().optional().nullable().or(z.literal("")),
-    thirdPartyAgreementName: z.string().optional().nullable().or(z.literal("")),
+    thirdPartyOwnerName: maxText(LEN.varchar, "Owner name").optional().nullable().or(z.literal("")),
+    thirdPartyOwnerCompany: maxText(LEN.varchar, "Owner company").optional().nullable().or(z.literal("")),
+    thirdPartyContact: maxText(LEN.varchar, "Owner contact").optional().nullable().or(z.literal("")),
+    thirdPartyEmail: z.string().email().refine((s) => [...s].length <= LEN.varchar, "Owner email must be at most 191 characters").optional().nullable().or(z.literal("")),
+    thirdPartyAgreementName: maxText(LEN.varchar, "Agreement name").optional().nullable().or(z.literal("")),
     thirdPartyContractStart: z.string().optional().nullable(),
     thirdPartyContractEnd: z.string().optional().nullable(),
     // Rent
     baseRentType: z.enum(["HOURLY", "DAILY", "MONTHLY"]).default("DAILY"),
-    baseRentAmount: z.number().min(0),
+    baseRentAmount: moneyNumber("Base rent amount"),
     defaultRentCycle: z.enum(["HOURLY", "DAILY"]).default("DAILY"),
     // Operational
-    fuelType: z.string().optional().nullable(),
-    capacity: z.number().optional().nullable(),
-    remarks: z.string().optional().nullable(),
+    fuelType: maxText(LEN.varchar, "Fuel type").optional().nullable(),
+    capacity: z.number().max(MAX_MONEY, `Capacity must be at most ${MAX_MONEY}`).optional().nullable(),
+    remarks: maxText(LEN.longText, "Remarks").optional().nullable(),
     documents: z.array(z.object({
         documentTypeId: z.coerce.number().min(1, "Document Type is required"),
         name: z.string().optional().nullable(),
@@ -50,6 +54,9 @@ const vehicleSchema = z.object({
         url: z.string().refine(isSafeUploadUrl, "Invalid document URL"),
         expiryDate: z.string().optional().nullable(),
     })).optional(),
+}).refine((v) => v.ownership !== "THIRD_PARTY" || !dateRangeError(v.thirdPartyContractStart, v.thirdPartyContractEnd), {
+    message: "Contract end date cannot be before contract start date",
+    path: ["thirdPartyContractEnd"],
 });
 export async function GET(req) {
     try {
@@ -88,7 +95,7 @@ export async function GET(req) {
         const whereParams = [];
         if (search) {
             whereClauses.push("(v.vehicleCode LIKE ? OR v.regNo LIKE ? OR vt.name LIKE ? OR b.name LIKE ? OR m.name LIKE ?)");
-            const s = `%${search}%`;
+            const s = `%${escapeLike(search)}%`;
             whereParams.push(s, s, s, s, s);
         }
         const whereStr = whereClauses.length ? "WHERE " + whereClauses.join(" AND ") : "";
@@ -175,7 +182,8 @@ export async function POST(req) {
         const session = await getSession();
         if (!session)
             return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
-        const canEdit = await verifySessionPermission(session, "Vehicles", "Edit");
+        // Creating needs "Add" (what the New page gates on) or "Edit" (the original requirement, kept).
+        const canEdit = ((await verifySessionPermission(session, "Vehicles", "Add")) || (await verifySessionPermission(session, "Vehicles", "Edit")));
         if (!canEdit) {
             return NextResponse.json({ message: "Forbidden" }, { status: 403 });
         }
@@ -186,7 +194,10 @@ export async function POST(req) {
 
         // Duplicate regNo check
         if (data.regNo) {
-            const [existingRows] = await dbTenant("SELECT id, vehicleCode FROM `vehicles` WHERE `regNo` = ? LIMIT 1", [data.regNo]);
+            // Compared on a normalised key (case, spaces, Arabic digits) - "DXB A 123" == "dxb a123"; stored value untouched.
+            const [plateRows] = await dbTenant("SELECT id, vehicleCode, regNo FROM `vehicles` WHERE `regNo` IS NOT NULL AND `regNo` != ''");
+            const dup = findDuplicateByKey(plateRows, "regNo", data.regNo);
+            const existingRows = dup ? [dup] : [];
             if (existingRows.length > 0) {
                 return NextResponse.json({ message: `A vehicle with registration number "${data.regNo}" already exists (${existingRows[0].vehicleCode}).` }, { status: 409 });
             }
@@ -231,9 +242,13 @@ export async function POST(req) {
         return NextResponse.json({ id: vehicleId, success: true });
     }
     catch (error) {
+        if (error?.code === "ER_DUP_ENTRY" || error?.errno === 1062) {
+            // Database-level unique index (db_scripts/check-duplicate-integrity.js --apply-unique) caught a racing duplicate.
+            return NextResponse.json({ message: "A vehicle with this registration number (or code) already exists." }, { status: 409 });
+        }
         console.error("POST vehicle error:", error);
         if (error instanceof z.ZodError) {
-            return NextResponse.json({ message: "Validation failed", errors: error.errors }, { status: 400 });
+            return NextResponse.json(zodErrorBody(error, "Validation failed"), { status: 400 });
         }
         if (error?.message?.includes("Sequential code settings not found")) {
             return NextResponse.json(

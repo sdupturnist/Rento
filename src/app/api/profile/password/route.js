@@ -8,7 +8,7 @@ import { logActivity } from "@/app/lib/logger";
 export async function PUT(request) {
     try {
         const session = await getSession();
-        if (!session || !session.userId) {
+        if (!session || !session.userId || session.isApi) {
             return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
         }
         const body = await request.json();

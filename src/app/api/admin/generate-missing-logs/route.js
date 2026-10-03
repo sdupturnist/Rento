@@ -72,6 +72,18 @@ export async function POST(request) {
                 if (blocks.length === 0) continue;
 
                 processedCount++;
+
+                // Approved / invoiced timesheet periods for this assignment's scope are frozen:
+                // never backfill a day inside one (the manual time-log POST enforces the same lock).
+                const [lockedPeriods] = await tx.execute(
+                    `SELECT DATE_FORMAT(periodStart, '%Y-%m-%d') AS startStr, DATE_FORMAT(periodEnd, '%Y-%m-%d') AS endStr
+                     FROM \`timesheets\`
+                     WHERE isInternal = ? AND customerId <=> ? AND projectId <=> ?
+                       AND (approvedAt IS NOT NULL OR status = 'INVOICED')`,
+                    [assignment.isInternal ? 1 : 0, assignment.customerId ?? null, assignment.projectId ?? null]
+                );
+                const isLockedDay = (dateStr) => (lockedPeriods || []).some((p) => dateStr >= p.startStr && dateStr <= p.endStr);
+
                 let fullDayLimit = globalFullDayHours;
                 let otLimit = overtimeStartsAfter;
 
@@ -164,7 +176,7 @@ export async function POST(request) {
                     }
 
                     const [existing] = await tx.execute(
-                        "SELECT id FROM `daily_time_logs` WHERE assignmentBlockId = ? AND date = ? LIMIT 1",
+                        "SELECT id FROM `daily_time_logs` WHERE assignmentBlockId = ? AND DATE(date) = DATE(?) LIMIT 1",
                         [block.id, currentIterDate]
                     );
                     if (existing && existing.length > 0) {
@@ -178,6 +190,12 @@ export async function POST(request) {
                     const includeWeekends = includeWeekendsForAutoLogs ?? assignmentSettings.includeWeekendsForAutoLogs ?? false;
 
                     if (isWknd && !includeWeekends) {
+                        totalSkipped++;
+                        currentIterDate = addDays(currentIterDate, 1);
+                        continue;
+                    }
+
+                    if (isLockedDay(format(currentIterDate, "yyyy-MM-dd"))) {
                         totalSkipped++;
                         currentIterDate = addDays(currentIterDate, 1);
                         continue;

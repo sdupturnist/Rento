@@ -3,6 +3,8 @@ import { dbTenant } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { resolveReportWindow } from "@/app/lib/report-window";
+import { ensureTimesheetLineColumns } from "@/app/lib/timesheet-line-columns";
+import { sumUnpairedLineHours } from "@/app/lib/timesheet-helpers";
 
 export async function GET(request) {
     try {
@@ -75,22 +77,28 @@ export async function GET(request) {
         const timesheetIds = (timesheets || []).map(ts => ts.id);
         let lineStats = {};
         if (timesheetIds.length > 0) {
+            await ensureTimesheetLineColumns(); // assignmentBlockId is a lazily-added column
             const placeholders = timesheetIds.map(() => "?").join(",");
             let lineWhere = "";
             const lineParams = [...timesheetIds];
             if (windowFrom) { lineWhere += " AND date >= ?"; lineParams.push(`${windowFrom} 00:00:00`); }
             if (windowTo) { lineWhere += " AND date <= ?"; lineParams.push(`${windowTo} 23:59:59.999`); }
             const [lineRows] = await dbTenant(
-                `SELECT timesheetId, vehicleId, operatorId, labourTypeId, labourMode, blockType, totalHours FROM \`timesheet_lines\` WHERE timesheetId IN (${placeholders})${lineWhere}`,
+                `SELECT timesheetId, date, assignmentBlockId, vehicleId, operatorId, labourTypeId, labourMode, blockType, totalHours FROM \`timesheet_lines\` WHERE timesheetId IN (${placeholders})${lineWhere}`,
                 lineParams
             );
+            const linesByTimesheet = {};
             for (const l of lineRows) {
+                (linesByTimesheet[l.timesheetId] ||= []).push(l);
                 if (!lineStats[l.timesheetId]) lineStats[l.timesheetId] = { vehicles: new Set(), operators: new Set(), labourers: new Set(), hours: 0 };
                 if (l.vehicleId) lineStats[l.timesheetId].vehicles.add(l.vehicleId);
                 if (l.operatorId) lineStats[l.timesheetId].operators.add(l.operatorId);
                 // Person-mode labourers are counted per person, like operators (the line's own labourMode snapshot).
                 if (l.blockType === "LABOUR" && l.labourMode === "PERSON" && l.labourTypeId) lineStats[l.timesheetId].labourers.add(l.labourTypeId);
-                lineStats[l.timesheetId].hours += Number(l.totalHours) || 0;
+            }
+            // Hours: a vehicle line paired with its riding operator's line counts once (same rule as the PDF/e-mail).
+            for (const [tsId, tsLines] of Object.entries(linesByTimesheet)) {
+                lineStats[tsId].hours = sumUnpairedLineHours(tsLines);
             }
         }
 

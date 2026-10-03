@@ -7,6 +7,7 @@ import { logActivity } from "@/app/lib/logger";
 import { AppError } from "@/app/lib/errors";
 import { checkOperatorAvailability, lockAssignmentResources, withAvailabilityExecutor } from "@/app/lib/availability";
 import { moveLogsToSplitBlock } from "@/app/lib/booking-guards";
+import { zodErrorBody } from "@/app/lib/zod-response";
 
 const changeOperatorSchema = z.object({
     changeDate: z.string().transform((val) => new Date(val)),
@@ -160,7 +161,7 @@ export async function POST(request, { params }) {
         return NextResponse.json({ message: "Operator changed successfully", newBlock });
     } catch (error) {
         if (error instanceof z.ZodError) {
-            return NextResponse.json({ message: "Validation error", errors: error.issues }, { status: 400 });
+            return NextResponse.json(zodErrorBody(error, "Validation error"), { status: 400 });
         }
         if (error instanceof AppError) {
             return NextResponse.json({ message: error.message }, { status: error.status });

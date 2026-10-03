@@ -48,7 +48,7 @@ export async function GET(request) {
         if (companyRows?.[0]?.fullDayHours) fullDayHours = Number(companyRows[0].fullDayHours);
         if (projectId) {
             const [projectRows] = await dbTenant("SELECT fullDayHours FROM `projects` WHERE id = ? LIMIT 1", [projectId]);
-            if (projectRows?.[0]?.fullDayHours !== null && projectRows?.[0]?.fullDayHours !== undefined) {
+            if (Number(projectRows?.[0]?.fullDayHours) > 0) {
                 fullDayHours = Number(projectRows[0].fullDayHours);
             }
         }

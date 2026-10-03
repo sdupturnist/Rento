@@ -5,13 +5,21 @@ import { verifySession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { reserveSequentialCode } from "@/app/lib/sequential-code";
-import { buildDTLQuery, aggregateLogsIntoLines, insertTimesheetLines } from "@/app/lib/timesheet-helpers";
+import { buildDTLQuery, aggregateLogsIntoLines, insertTimesheetLines, findZeroBilledResources } from "@/app/lib/timesheet-helpers";
 import { ensureTimesheetSettingsColumns } from "@/app/lib/timesheet-settings-schema";
 import { ensureTimesheetColumns } from "@/app/lib/timesheet-schema";
 import { ensureDailyTimeLogColumns } from "@/app/lib/daily-time-log-columns";
 import { ensureTimesheetLineColumns } from "@/app/lib/timesheet-line-columns";
 import { getLabourSettingsStrict } from "@/app/lib/labour-mode";
 import { AppError } from "@/app/lib/errors";
+
+// Thrown inside the creating transaction when the locked re-check finds an overlapping timesheet.
+class TimesheetOverlapError extends Error {
+    constructor(body) {
+        super(body.error);
+        this.body = body;
+    }
+}
 
 export async function POST(request) {
     const session = await verifySession();
@@ -38,58 +46,65 @@ export async function POST(request) {
         const generatedByUserId = generatedBy || session.userId || null;
 
         // 1. Duplicate/Overlap Protection
-        let existingRows;
-        if (isInternal) {
-            [existingRows] = await dbTenant(`
-                SELECT t.id, t.timesheetCode, t.periodStart, t.periodEnd, t.status, t.approvedAt,
-                       GROUP_CONCAT(ta.assignmentId) as assignmentIdsStr
-                FROM \`timesheets\` t
-                LEFT JOIN \`timesheet_assignments\` ta ON t.id = ta.timesheetId
-                WHERE t.isInternal = 1 AND t.periodStart <= ? AND t.periodEnd >= ?
-                GROUP BY t.id
-            `, [end, start]);
-        } else {
-            [existingRows] = await dbTenant(`
-                SELECT t.id, t.timesheetCode, t.periodStart, t.periodEnd, t.status, t.approvedAt,
-                       GROUP_CONCAT(ta.assignmentId) as assignmentIdsStr
-                FROM \`timesheets\` t
-                LEFT JOIN \`timesheet_assignments\` ta ON t.id = ta.timesheetId
-                WHERE t.customerId = ? AND (t.projectId = ? OR (t.projectId IS NULL AND ? IS NULL)) AND t.isInternal = 0
-                  AND t.periodStart <= ? AND t.periodEnd >= ?
-                GROUP BY t.id
-            `, [customerId, projectId || null, projectId || null, end, start]);
-        }
-
+        // Runs once up front (fast fail) and AGAIN inside the creating transaction under a row
+        // lock (see below) - two simultaneous generates can no longer both pass the check.
         const selectedIds = assignmentIds.map(Number);
-        for (const row of existingRows || []) {
-            const rowAssignments = row.assignmentIdsStr ? row.assignmentIdsStr.split(",").map(Number) : [];
-            const intersection = selectedIds.filter(id => rowAssignments.includes(id));
-            if (intersection.length > 0) {
-                const isExactMatch = selectedIds.length === rowAssignments.length && selectedIds.every(id => rowAssignments.includes(id));
-                const existingPeriodStartStr = format(new Date(row.periodStart), "yyyy-MM-dd");
-                const existingPeriodEndStr = format(new Date(row.periodEnd), "yyyy-MM-dd");
-                const isSamePeriod = existingPeriodStartStr === periodStart && existingPeriodEndStr === periodEnd;
-
-                if (isExactMatch && isSamePeriod) {
-                    return NextResponse.json({
-                        error: `A timesheet (${row.timesheetCode}) already exists for this exact same period and assignments.`,
-                        existingId: row.id,
-                        conflictType: "EXACT",
-                        existingCode: row.timesheetCode,
-                        isApproved: row.status === "INVOICED" || row.approvedAt !== null,
-                        existingPeriod: `${existingPeriodStartStr} to ${existingPeriodEndStr}`
-                    }, { status: 409 });
-                }
-
-                return NextResponse.json({
-                    error: `Selected assignments fall under an existing timesheet (${row.timesheetCode}) for the period ${existingPeriodStartStr} to ${existingPeriodEndStr}.`,
-                    existingId: row.id,
-                    conflictType: "PARTIAL",
-                    existingCode: row.timesheetCode,
-                    existingPeriod: `${existingPeriodStartStr} to ${existingPeriodEndStr}`
-                }, { status: 409 });
+        const findOverlapConflict = async (run) => {
+            let existingRows;
+            if (isInternal) {
+                [existingRows] = await run(`
+                    SELECT t.id, t.timesheetCode, t.periodStart, t.periodEnd, t.status, t.approvedAt,
+                           GROUP_CONCAT(ta.assignmentId) as assignmentIdsStr
+                    FROM \`timesheets\` t
+                    LEFT JOIN \`timesheet_assignments\` ta ON t.id = ta.timesheetId
+                    WHERE t.isInternal = 1 AND t.periodStart <= ? AND t.periodEnd >= ?
+                    GROUP BY t.id
+                `, [end, start]);
+            } else {
+                [existingRows] = await run(`
+                    SELECT t.id, t.timesheetCode, t.periodStart, t.periodEnd, t.status, t.approvedAt,
+                           GROUP_CONCAT(ta.assignmentId) as assignmentIdsStr
+                    FROM \`timesheets\` t
+                    LEFT JOIN \`timesheet_assignments\` ta ON t.id = ta.timesheetId
+                    WHERE t.customerId = ? AND (t.projectId = ? OR (t.projectId IS NULL AND ? IS NULL)) AND t.isInternal = 0
+                      AND t.periodStart <= ? AND t.periodEnd >= ?
+                    GROUP BY t.id
+                `, [customerId, projectId || null, projectId || null, end, start]);
             }
-        }
+
+            for (const row of existingRows || []) {
+                const rowAssignments = row.assignmentIdsStr ? row.assignmentIdsStr.split(",").map(Number) : [];
+                const intersection = selectedIds.filter(id => rowAssignments.includes(id));
+                if (intersection.length > 0) {
+                    const isExactMatch = selectedIds.length === rowAssignments.length && selectedIds.every(id => rowAssignments.includes(id));
+                    const existingPeriodStartStr = format(new Date(row.periodStart), "yyyy-MM-dd");
+                    const existingPeriodEndStr = format(new Date(row.periodEnd), "yyyy-MM-dd");
+                    const isSamePeriod = existingPeriodStartStr === periodStart && existingPeriodEndStr === periodEnd;
+
+                    if (isExactMatch && isSamePeriod) {
+                        return {
+                            error: `A timesheet (${row.timesheetCode}) already exists for this exact same period and assignments.`,
+                            existingId: row.id,
+                            conflictType: "EXACT",
+                            existingCode: row.timesheetCode,
+                            isApproved: row.status === "INVOICED" || row.approvedAt !== null,
+                            existingPeriod: `${existingPeriodStartStr} to ${existingPeriodEndStr}`
+                        };
+                    }
+
+                    return {
+                        error: `Selected assignments fall under an existing timesheet (${row.timesheetCode}) for the period ${existingPeriodStartStr} to ${existingPeriodEndStr}.`,
+                        existingId: row.id,
+                        conflictType: "PARTIAL",
+                        existingCode: row.timesheetCode,
+                        existingPeriod: `${existingPeriodStartStr} to ${existingPeriodEndStr}`
+                    };
+                }
+            }
+            return null;
+        };
+        const earlyConflict = await findOverlapConflict(dbTenant);
+        if (earlyConflict) return NextResponse.json(earlyConflict, { status: 409 });
 
         // 2. Fetch Settings
         const [settingsRows] = await dbTenant("SELECT * FROM `company_settings` LIMIT 1");
@@ -103,9 +118,9 @@ export async function POST(request) {
         if (projectId) {
             const [[proj]] = await dbTenant("SELECT fullDayHours, overtimeStartsAfter FROM `projects` WHERE id = ? LIMIT 1", [projectId]);
             if (proj) {
-                if (proj.fullDayHours !== null) fullDayHours = Number(proj.fullDayHours);
+                if (Number(proj.fullDayHours) > 0) fullDayHours = Number(proj.fullDayHours); // a stored 0 is ignored (would give Infinity rates)
                 if (proj.overtimeStartsAfter !== null) overtimeStartsAfter = Number(proj.overtimeStartsAfter);
-                else if (proj.fullDayHours !== null) overtimeStartsAfter = Number(proj.fullDayHours);
+                else if (Number(proj.fullDayHours) > 0) overtimeStartsAfter = Number(proj.fullDayHours);
             }
         }
 
@@ -148,6 +163,15 @@ export async function POST(request) {
 
         // 5. Transaction
         const resultId = await withTenantTransaction(async (tx) => {
+            // Serialise concurrent generates for the same customer/project (or internal) by locking
+            // that parent row FIRST (a locking read, so no consistent-read snapshot is taken yet),
+            // then re-run the overlap check on a fresh snapshot.
+            if (!isInternal && customerId) await tx.execute("SELECT id FROM `customers` WHERE id = ? FOR UPDATE", [customerId]);
+            else if (!isInternal && projectId) await tx.execute("SELECT id FROM `projects` WHERE id = ? FOR UPDATE", [projectId]);
+            else await tx.execute("SELECT id FROM `company_settings` LIMIT 1 FOR UPDATE");
+            const lateConflict = await findOverlapConflict((sql, params) => tx.execute(sql, params));
+            if (lateConflict) throw new TimesheetOverlapError(lateConflict);
+
             const { code } = await reserveSequentialCode(tx, {
                 tableName: "timesheet_settings",
                 createSql: "INSERT INTO `timesheet_settings` (codePrefix, startingNumber, numberPadding, updatedAt) VALUES (?, ?, ?, NOW())",
@@ -201,10 +225,25 @@ export async function POST(request) {
 
         await logActivity("Timesheet", result.id, "CREATE", `Timesheet ${result.timesheetCode} generated`);
 
-        return NextResponse.json(result);
+        // `warnings`: resources that bill 0 (zero/missing rate). Additive and non-blocking.
+        return NextResponse.json({ ...result, warnings: findZeroBilledResources(linesToCreate) });
     } catch (error) {
+        if (error instanceof TimesheetOverlapError) {
+            return NextResponse.json(error.body, { status: 409 });
+        }
         if (error instanceof AppError) {
             return NextResponse.json({ error: error.message }, { status: error.status });
+        }
+        if (error?.code === "ER_DUP_ENTRY" || error?.errno === 1062) {
+            // The database also has UNIQUE(customerId, projectId, periodStart, periodEnd): only one
+            // timesheet per customer+project+exact period, even for different assignments.
+            const codeClash = String(error?.sqlMessage || error?.message || "").includes("timesheetCode");
+            return NextResponse.json({
+                error: codeClash
+                    ? "That timesheet number was just taken by another timesheet. Please try again."
+                    : "A timesheet already exists for this customer, project and exact period (the database allows only one per period). Open the existing timesheet, or generate this one for a different period.",
+                conflictType: codeClash ? "CODE" : "PERIOD_UNIQUE",
+            }, { status: 409 });
         }
         console.error("Failed to generate timesheet:", error);
         return NextResponse.json({ error: "Failed to generate timesheet" }, { status: 500 });

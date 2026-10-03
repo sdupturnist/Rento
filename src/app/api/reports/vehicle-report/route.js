@@ -111,7 +111,7 @@ export async function GET(request) {
         const computeRow = (r) => {
             const workedHours = parseFloat(r.workedHours || 0);
 
-            const fullDayHours = r.projFullDayHours != null ? Number(r.projFullDayHours) : globalFullDayHours;
+            const fullDayHours = Number(r.projFullDayHours) > 0 ? Number(r.projFullDayHours) : globalFullDayHours;
             // Prefer the rate captured on the DTL row at log-creation time (rateSnapshot) so a
             // later rent change doesn't retroactively alter historical billing.
             const rawRate = Number(r.rateSnapshot ?? baseRentAmount);

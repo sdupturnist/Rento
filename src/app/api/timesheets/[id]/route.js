@@ -6,6 +6,7 @@ import { logActivity } from "@/app/lib/logger";
 import { fetchTimesheetLines } from "@/app/lib/timesheet-helpers";
 import { ensureTimesheetColumns } from "@/app/lib/timesheet-schema";
 import { deleteFilesByUrl } from "@/app/lib/storage";
+import { attachmentUrlError } from "@/app/lib/upload-url";
 
 export async function GET(request, props) {
     const params = await props.params;
@@ -193,6 +194,8 @@ export async function PATCH(request, props) {
 
         if (action === "approve") {
             const finalAttachmentPath = attachmentPath || null;
+            const attachErr = attachmentUrlError(finalAttachmentPath, freshTimesheet.attachmentPath, "Signed timesheet attachment");
+            if (attachErr) return NextResponse.json({ error: attachErr }, { status: 400 });
             await dbTenant(`
                 UPDATE \`timesheets\` SET
                     approvedAt = ?, approvedBy = ?, approvalNote = ?,
@@ -216,10 +219,13 @@ export async function PATCH(request, props) {
                     updatedAt = NOW()
                 WHERE id = ?
             `, [id]);
-            if (freshTimesheet.attachmentPath) {
-                await deleteFilesByUrl([freshTimesheet.attachmentPath]);
-            }
-            await logActivity("Timesheet", id, "UNAPPROVE", `Timesheet approval removed by user ${session.userId}.`);
+            // The customer-signed scan is evidence: it is detached from the timesheet but the file is
+            // KEPT on storage (never deleted by an unapprove) and its location is written to the audit
+            // log so it can still be recovered. Re-approving with a new scan does not touch it.
+            const keptScan = freshTimesheet.attachmentPath
+                ? ` Signed scan detached but retained on storage: ${freshTimesheet.attachmentPath}`
+                : "";
+            await logActivity("Timesheet", id, "UNAPPROVE", `Timesheet approval removed by user ${session.userId}.${keptScan}`);
         } else if (action === "update-view-mode") {
             await dbTenant("UPDATE `timesheets` SET viewMode = ?, updatedAt = NOW() WHERE id = ?", [viewMode || "DETAILED", id]);
             await logActivity("Timesheet", id, "UPDATE", `Timesheet viewMode updated to ${viewMode}`);

@@ -9,6 +9,8 @@
  * Rows created before the column existed carry NULL and fall back to the vehicle's CURRENT
  * baseRentType (the historical behaviour; the migration script backfills those once).
  */
+import { positiveFullDayHours } from "@/app/lib/hour-split";
+
 export const RENT_TYPES = ["HOURLY", "DAILY", "MONTHLY"];
 
 export function normalizeRentType(v) {
@@ -31,6 +33,7 @@ export function effectiveRentType({ rateSnapshot, rentTypeSnapshot, currentRentT
 export function toHourlyRate(rate, rentType, fullDayHours) {
     const r = Number(rate || 0);
     if (rentType === "HOURLY") return r;
-    if (rentType === "DAILY") return r / fullDayHours;
-    return r / 30 / fullDayHours;
+    const fdh = positiveFullDayHours(fullDayHours); // a stored 0/NaN must not give Infinity
+    if (rentType === "DAILY") return r / fdh;
+    return r / 30 / fdh;
 }

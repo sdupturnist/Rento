@@ -3,6 +3,7 @@ import { dbTenant } from "@/app/lib/db";
 import { z } from "zod";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
+import { canReadSettings } from "@/app/lib/settings-read-access";
 import { logActivity } from "@/app/lib/logger";
 import { assignmentCodeFields, strictBool, firstIssueMessage } from "@/app/lib/settings-validation";
 
@@ -20,7 +21,7 @@ export async function GET(request) {
     const session = await getSession();
     if (!session)
         return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
-    const canView = await verifySessionPermission(session, "Settings", "View");
+    const canView = await canReadSettings(session, "assignment");
     if (!canView) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
     let [rows] = await dbTenant("SELECT * FROM `assignment_settings` LIMIT 1");

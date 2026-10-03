@@ -63,3 +63,16 @@ export function resolveDayHourLimits({ projectFullDayHours, projectOvertimeStart
 
     return { fullDayLimit, otLimit };
 }
+
+export const DEFAULT_FULL_DAY_HOURS = 8;
+
+/**
+ * A usable "full day hours" divisor: the value when it is a finite number > 0, else `fallback`
+ * (the same default of 8 the company-level `|| 8` fallbacks already use). Guards the
+ * hourly-rate derivation (rate / fullDayHours) against a stored 0 / NaN, which would otherwise
+ * give Infinity/NaN amounts.
+ */
+export function positiveFullDayHours(value, fallback = DEFAULT_FULL_DAY_HOURS) {
+    const n = Number(value);
+    return Number.isFinite(n) && n > 0 ? n : fallback;
+}

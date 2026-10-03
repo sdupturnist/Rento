@@ -14,8 +14,9 @@ export async function GET(request) {
         return new NextResponse("Forbidden", { status: 403 });
     }
     const { searchParams } = new URL(request.url);
-    const page = parseInt(searchParams.get("page") || "1");
-    const pageSize = parseInt(searchParams.get("pageSize") || "10");
+    // page >= 1 and pageSize 1..200 (NaN / negative / huge values used to reach the log reader and slice()).
+    const page = Math.max(1, parseInt(searchParams.get("page") || "1") || 1);
+    const pageSize = Math.min(Math.max(parseInt(searchParams.get("pageSize") || "10") || 10, 1), 200);
     const search = searchParams.get("search") || "";
     try {
         const [pageData, total] = await Promise.all([

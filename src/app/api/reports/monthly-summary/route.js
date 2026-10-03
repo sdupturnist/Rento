@@ -3,6 +3,7 @@ import { dbTenant } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { ensureDailyTimeLogColumns } from "@/app/lib/daily-time-log-columns";
+import { hourBucketsSql } from "@/app/lib/report-snapshots";
 
 export async function GET(request) {
     try {
@@ -31,16 +32,17 @@ export async function GET(request) {
         if (isInternal === "true") { whereClause += " AND d.isInternal = 1"; }
         else if (isInternal === "false") { whereClause += " AND d.isInternal = 0"; }
 
+        const hours = hourBucketsSql("d");
         const [rows] = await dbTenant(`
             SELECT
                 DATE_FORMAT(d.date, '%Y-%m') as monthKey,
                 DATE_FORMAT(d.date, '%b %Y') as monthLabel,
-                SUM(COALESCE(d.regularHours, 0)) as regularHours,
-                -- operatorOvertimeHours/operatorHolidayHours hold a riding operator's real OT/holiday
-                -- on a VEHICLE block (whose own regularHours/overtimeHours stay flat by design — a
-                -- vehicle has no overtime); add them in so operator OT/holiday isn't invisible here.
-                SUM(COALESCE(d.overtimeHours, 0) + COALESCE(d.operatorOvertimeHours, 0)) as overtimeHours,
-                SUM(COALESCE(d.holidayHours, 0) + COALESCE(d.operatorHolidayHours, 0)) as holidayHours,
+                -- A vehicle with a riding operator keeps its own hours flat and stores the operator's
+                -- real split in operator*Hours; those rows contribute the operator's split so that
+                -- regular + OT + holiday always adds up to the total (see hourBucketsSql).
+                SUM(${hours.regular}) as regularHours,
+                SUM(${hours.overtime}) as overtimeHours,
+                SUM(${hours.holiday}) as holidayHours,
                 SUM(COALESCE(d.workedHours, 0)) as totalHours,
                 COUNT(DISTINCT CASE WHEN d.blockType = 'VEHICLE' THEN d.vehicleId END) as vehicleCount,
                 COUNT(DISTINCT CASE WHEN d.blockType IN ('VEHICLE', 'OPERATOR') AND d.operatorId IS NOT NULL THEN d.operatorId END) as operatorCount,

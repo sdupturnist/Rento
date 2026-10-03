@@ -13,6 +13,7 @@ import { Card, CardContent } from "@/app/Components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/Components/ui/select";
 import { toast } from "sonner";
 import { generateReportPDF, generateReportExcel, formatDataForExport } from "@/app/lib/export-utils";
+import { fetchAllReportRows } from "@/app/lib/report-export-fetch";
 
 const REPORT_STATUS_LABEL = { DRAFT: "Draft", EXPORTED: "Exported", APPROVED: "Approved", INVOICED: "Invoiced" };
 
@@ -68,21 +69,32 @@ export default function TimesheetsReportPage() {
         },
     });
 
+    // Same filters for the on-screen page and for the export (which walks every page).
+    const buildReportParams = (pg, pp) => {
+        const params = new URLSearchParams();
+        params.append("page", pg.toString());
+        params.append("perPage", pp.toString());
+        if (status && status !== "all") params.append("status", status);
+        if (customerId !== "all") params.append("customerId", customerId);
+        if (projectId !== "all") params.append("projectId", projectId);
+        if (year !== "all") params.append("year", year);
+        if (month !== "all") params.append("month", month);
+        // Local calendar day (format), not toISOString(): that shifts the day back in UTC+ zones.
+        if (dateFrom) params.append("dateFrom", format(dateFrom, "yyyy-MM-dd"));
+        if (dateTo) params.append("dateTo", format(dateTo, "yyyy-MM-dd"));
+        return params;
+    };
+    // All rows for the current filters (not just the visible page), bounded at 10,000.
+    const fetchExportRows = async () => {
+        const { rows, truncated } = await fetchAllReportRows((pg, pp) => `/api/reports/timesheets?${buildReportParams(pg, pp).toString()}`, "timesheets");
+        if (truncated) toast.warning("Export limited to the first 10,000 rows. Narrow the filters to export the rest.");
+        return rows.map((ts) => ({ ...ts, reportStatus: getReportStatus(ts) }));
+    };
+
     const { data: reportData, isLoading: loading } = useQuery({
         queryKey: ["report-timesheets", page, status, customerId, projectId, month, year, dateFrom ? format(dateFrom, "yyyy-MM-dd") : null, dateTo ? format(dateTo, "yyyy-MM-dd") : null],
         queryFn: async () => {
-            const params = new URLSearchParams();
-            params.append("page", page.toString());
-            params.append("perPage", perPage.toString());
-            if (status && status !== "all") params.append("status", status);
-            if (customerId !== "all") params.append("customerId", customerId);
-            if (projectId !== "all") params.append("projectId", projectId);
-            if (year !== "all") params.append("year", year);
-            if (month !== "all") params.append("month", month);
-            // Local calendar day (format), not toISOString(): that shifts the day back in UTC+ zones.
-            if (dateFrom) params.append("dateFrom", format(dateFrom, "yyyy-MM-dd"));
-            if (dateTo) params.append("dateTo", format(dateTo, "yyyy-MM-dd"));
-            const res = await fetch(`/api/reports/timesheets?${params.toString()}`);
+            const res = await fetch(`/api/reports/timesheets?${buildReportParams(page, perPage).toString()}`);
             if (!res.ok) throw new Error("Failed to fetch report data");
             return res.json();
         },
@@ -105,7 +117,7 @@ export default function TimesheetsReportPage() {
     const showLabourers = timesheets.some((ts) => Number(ts.totalLabourers) > 0);
     const handleExportPDF = async () => {
         try {
-            const { headers, rows } = formatDataForExport(timesheets, [
+            const { headers, rows } = formatDataForExport(await fetchExportRows(), [
                 { key: "id", header: "ID", format: (v) => `#${v}` },
                 { key: "customer", header: "Customer", format: (v) => v.companyName },
                 { key: "project", header: "Project", format: (v) => v?.name || "-" },
@@ -126,7 +138,7 @@ export default function TimesheetsReportPage() {
     };
     const handleExportExcel = async () => {
         try {
-            const { headers, rows } = formatDataForExport(timesheets, [
+            const { headers, rows } = formatDataForExport(await fetchExportRows(), [
                 { key: "id", header: "ID", format: (v) => `#${v}` },
                 { key: "customer", header: "Customer", format: (v) => v.companyName },
                 { key: "project", header: "Project", format: (v) => v?.name || "-" },

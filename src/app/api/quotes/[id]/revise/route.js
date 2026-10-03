@@ -4,8 +4,9 @@ import { verifySession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { ensureQuoteSchema } from "@/app/lib/quote-schema";
-import { computeQuoteTotals } from "@/app/lib/quote-helpers";
+import { computeQuoteTotals, validateQuoteInput } from "@/app/lib/quote-helpers";
 import { insertQuoteItems } from "@/app/lib/quote-item-helpers";
+import { publicErrorMessage } from "@/app/lib/errors";
 
 /**
  * POST /api/quotes/[id]/revise — creates revision N+1 of a quote from the edited
@@ -49,6 +50,12 @@ export async function POST(request, { params }) {
         if (!date || isNaN(new Date(date).getTime())) return NextResponse.json({ error: "Valid quote date is required" }, { status: 400 });
         if (validUntil && isNaN(new Date(validUntil).getTime())) return NextResponse.json({ error: "Valid 'valid until' date is required" }, { status: 400 });
         if (!Array.isArray(items) || items.length === 0) return NextResponse.json({ error: "At least one line item is required" }, { status: 400 });
+        const inputError = validateQuoteInput({
+            items,
+            discountType: discountType !== undefined ? (discountType || null) : source.discountType,
+            discountValue: discountValue !== undefined ? discountValue : source.discountValue,
+        });
+        if (inputError) return NextResponse.json({ error: inputError }, { status: 400 });
 
         const [companyRows] = await dbTenant("SELECT enableVat, vatPercentage, fullDayHours FROM `company_settings` LIMIT 1");
         const companySettings = companyRows?.[0] || {};
@@ -111,6 +118,6 @@ export async function POST(request, { params }) {
         return NextResponse.json({ success: true, quoteId: newQuoteId });
     } catch (error) {
         console.error("Failed to revise quote:", error);
-        return NextResponse.json({ error: error.message || "Failed to revise quote" }, { status: 500 });
+        return NextResponse.json({ error: publicErrorMessage(error, "Failed to revise quote") }, { status: 500 });
     }
 }

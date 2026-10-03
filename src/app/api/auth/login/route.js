@@ -7,6 +7,11 @@ import { checkRateLimit } from "@/app/lib/rate-limit";
 import { clearUserLock, getTenantSecuritySettings, getLockoutExpiry, isUserCurrentlyLocked } from "@/app/lib/security-settings";
 import { appendLogLine } from "@/app/lib/file-logging";
 import { tenantAuditFile } from "@/app/lib/log-paths";
+import { getTrustedClientIp, normalizeLoginEmail, phantomLoginState, recordPhantomFailure } from "@/app/lib/login-throttle";
+
+// Fixed bcrypt hash compared against when the email is unknown, so a miss costs the same time
+// as a wrong password and response timing does not reveal which addresses are registered.
+const DUMMY_HASH = "$2b$10$CbdzwYuA/W8R/sUkcRdWw.Jh3u6mPwBA/Tz/0FlP4W7wBxvkuDALG";
 
 const loginSchema = z.object({
     email: z.string().email(),
@@ -49,7 +54,23 @@ export async function POST(request) {
         // value on every request would otherwise land in a fresh bucket each time and never get
         // throttled. Keep it around for logging only.
         const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || request.ip || "unknown";
-        const key = `login:${email}`;
+        // Per-email bucket (case-insensitive: MySQL matches emails case-insensitively, so "A@x"
+        // and "a@x" are the same account and must share one bucket).
+        const emailKey = normalizeLoginEmail(email);
+        const key = `login:${emailKey}`;
+        // Per-IP bucket, only when TRUSTED_PROXY_HOPS tells us which X-Forwarded-For entry our
+        // own proxy appended (null otherwise: no per-IP limiting rather than a shared bucket).
+        const trustedIp = getTrustedClientIp(request.headers);
+        if (trustedIp) {
+            const ipLimit = await checkRateLimit(`login-ip:${trustedIp}`, { max: 30 });
+            if (ipLimit.limited) {
+                await logAuth("LOGIN_FAILED_RATE_LIMIT", `IP rate limit exceeded from ${trustedIp}`, null, null);
+                return NextResponse.json(
+                    { message: "Too many attempts. Please wait and try again." },
+                    { status: 429, headers: { "Retry-After": Math.ceil(ipLimit.resetMs / 1000).toString() } }
+                );
+            }
+        }
         const { limited, resetMs } = await checkRateLimit(key);
         if (limited) {
             await logAuth("LOGIN_FAILED_RATE_LIMIT", `Rate limit exceeded for ${email} from ${ip}`, null, email);
@@ -68,6 +89,28 @@ export async function POST(request) {
         const user = userRows?.[0] || null;
         if (!user) {
             await logAuth("LOGIN_FAILED", `Login failed (user not found): ${email} from ${ip}`, null, email);
+            // Behave like a real account end to end (same timing, same lockout replies after the
+            // same number of failures) so 401 vs 423 does not reveal whether the email exists.
+            const ghostSettings = await getTenantSecuritySettings();
+            const ghostOpts = {
+                maxAttempts: Number(ghostSettings.maxFailedLoginAttempts || 5),
+                lockoutDurationMinutes: ghostSettings.lockoutDurationMinutes,
+            };
+            const ghost = phantomLoginState(emailKey, ghostOpts);
+            if (ghost.locked) {
+                const until = ghost.until ? ` until ${ghost.until.toLocaleString()}` : "";
+                return NextResponse.json(
+                    { message: `Account locked due to failed sign-in attempts${until}.` },
+                    { status: 423 }
+                );
+            }
+            await bcrypt.compare(password, DUMMY_HASH);
+            if (recordPhantomFailure(emailKey, ghostOpts).justLocked) {
+                return NextResponse.json(
+                    { message: "Account locked due to failed sign-in attempts. Contact your administrator or wait for the lockout period to expire." },
+                    { status: 423 }
+                );
+            }
             return NextResponse.json({ message: "Invalid credentials" }, { status: 401 });
         }
 

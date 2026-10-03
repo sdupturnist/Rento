@@ -3,12 +3,15 @@ import { dbTenant } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
 import { logActivity } from "@/app/lib/logger";
 import { deleteFilesByUrl } from "@/app/lib/storage";
+import { attachmentUrlError } from "@/app/lib/upload-url";
 
 // GET /api/profile - Get current user profile
 export async function GET() {
     try {
         const session = await getSession();
-        if (!session || !session.userId)
+        // An API-key session carries its creator's userId but is not that person: the profile
+        // endpoints are self-service for a logged-in human only.
+        if (!session || !session.userId || session.isApi)
             return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
 
         const [rows] = await dbTenant(`
@@ -37,7 +40,9 @@ export async function GET() {
 export async function PUT(request) {
     try {
         const session = await getSession();
-        if (!session || !session.userId)
+        // An API-key session carries its creator's userId but is not that person: the profile
+        // endpoints are self-service for a logged-in human only.
+        if (!session || !session.userId || session.isApi)
             return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
 
         const body = await request.json();
@@ -48,6 +53,8 @@ export async function PUT(request) {
         const finalAvatarUrl = body.avatarUrl || null;
         const [oldRows] = await dbTenant(`SELECT avatarUrl FROM \`users\` WHERE id = ? LIMIT 1`, [Number(session.userId)]);
         const oldAvatarUrl = oldRows?.[0]?.avatarUrl || null;
+        const avatarErr = attachmentUrlError(finalAvatarUrl, oldAvatarUrl, "Avatar");
+        if (avatarErr) return NextResponse.json({ message: avatarErr }, { status: 400 });
 
         await dbTenant(
             `UPDATE \`users\` SET name = ?, phone = ?, avatarUrl = ?, updatedAt = NOW() WHERE id = ?`,

@@ -8,6 +8,8 @@ import { logActivity } from "@/app/lib/logger";
 import { ensureInvoiceColumns } from "@/app/lib/invoice-schema";
 import { fetchInvoiceItems } from "@/app/lib/invoice-helpers";
 import { toAbsoluteEmailAssetUrl } from "@/app/lib/public-url";
+import { publicErrorMessage } from "@/app/lib/errors";
+import { buildEmailLogoHtml } from "@/app/lib/email-html";
 
 export async function POST(request, { params }) {
     const session = await verifySession();
@@ -158,10 +160,13 @@ export async function POST(request, { params }) {
         }
     }
 
-    const attachments = [];
-    if (invoiceBuffer) {
-        attachments.push({ filename: `${invoice.invoiceNumber}.pdf`, content: invoiceBuffer });
+    // Never e-mail an invoice without its PDF and then report success: if the PDF could not be
+    // generated nothing is sent and sentAt is not stamped.
+    if (!invoiceBuffer) {
+        return NextResponse.json({ message: "The invoice PDF could not be generated, so the email was not sent. Please try again or contact support." }, { status: 500 });
     }
+    const attachments = [];
+    attachments.push({ filename: `${invoice.invoiceNumber}.pdf`, content: invoiceBuffer });
     for (const { code, buffer } of timesheetBuffers) {
         attachments.push({ filename: `${code}.pdf`, content: buffer });
     }
@@ -170,9 +175,7 @@ export async function POST(request, { params }) {
 
     const logoUrl = companySettings.pdfLogoUrl || branding.logoUrl || "";
     const absoluteLogoUrl = toAbsoluteEmailAssetUrl(logoUrl, request);
-    const logoHtml = absoluteLogoUrl
-        ? `<img src="${absoluteLogoUrl}" alt="${appName}" style="height:42px; width:auto; object-fit:contain;" />`
-        : `<div style="display:flex; align-items:center; gap:10px;"><div style="width:42px; height:42px; border-radius:12px; background:#4f46e5; display:flex; align-items:center; justify-content:center; color:#fff; font-weight:700; font-size:16px;">${appInitials}</div><div style="font-size:18px; font-weight:700; color:#0f172a;">${appName}</div></div>`;
+    const logoHtml = buildEmailLogoHtml({ absoluteLogoUrl, appName, appInitials });
 
     await sendMail({
         to: invoice.customer.email,
@@ -194,6 +197,6 @@ export async function POST(request, { params }) {
     return NextResponse.json({ message: "Invoice emailed successfully" });
     } catch (error) {
         console.error("Failed to send invoice email:", error);
-        return NextResponse.json({ message: error.message || "Failed to send invoice" }, { status: 500 });
+        return NextResponse.json({ message: publicErrorMessage(error, "Failed to send invoice") }, { status: 500 });
     }
 }

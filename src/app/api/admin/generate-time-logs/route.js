@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { dbTenant } from "@/app/lib/db";
+import { dbTenant, acquireNamedLock } from "@/app/lib/db";
 import { generateDailyTimeLogs } from "@/app/services/timeLogGenerator";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
@@ -15,7 +15,21 @@ export async function POST(request) {
 
         const { date } = await request.json().catch(() => ({}));
         const targetDate = date ? new Date(date) : new Date();
-        const result = await generateDailyTimeLogs(targetDate);
+        // Same named lock the cron daemon takes for this job, so a manual run and the scheduled
+        // run (or two manual runs) can't generate at the same time and trip each other's inserts.
+        const lock = await acquireNamedLock("rento:cron:daily_time_logs");
+        if (!lock) {
+            return NextResponse.json({
+                success: false,
+                message: "Time log generation is already running (scheduled or manual). Please try again in a minute."
+            }, { status: 409 });
+        }
+        let result;
+        try {
+            result = await generateDailyTimeLogs(targetDate);
+        } finally {
+            await lock.release();
+        }
         
         await logActivity("ADMIN", 0, "GENERATE_TIME_LOGS", `Auto-log generation run: ${result.created} created, ${result.skipped} skipped, ${result.conflicted || 0} conflicted`);
         return NextResponse.json({

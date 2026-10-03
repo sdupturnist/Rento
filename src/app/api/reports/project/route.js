@@ -3,6 +3,8 @@ import { dbTenant } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { ensureDailyTimeLogColumns } from "@/app/lib/daily-time-log-columns";
+import { hourBucketsSql } from "@/app/lib/report-snapshots";
+import { ensureTimesheetLineColumns } from "@/app/lib/timesheet-line-columns";
 
 export async function GET(request) {
     try {
@@ -96,7 +98,7 @@ async function buildProjectReport(pid, startDate, endDate) {
     const [[companySettingsRow]] = await dbTenant(
         "SELECT fullDayHours, overtimeMultiplier, holidayMultiplier FROM `company_settings` LIMIT 1"
     );
-    const fullDayHours = projectRow.fullDayHours != null
+    const fullDayHours = Number(projectRow.fullDayHours) > 0
         ? Number(projectRow.fullDayHours)
         : Number(companySettingsRow?.fullDayHours || 8);
     const overtimeMultiplier = Number(companySettingsRow?.overtimeMultiplier || 1.5);
@@ -239,15 +241,17 @@ async function buildProjectReport(pid, startDate, endDate) {
             dtlByBlock[row.assignmentBlockId] = row;
         }
 
+        const assignmentHours = hourBucketsSql("dtl");
         const [dtlAssignmentRows] = await dbTenant(
             `
             SELECT dtl.assignmentId,
                    COUNT(DISTINCT dtl.date) as workedDays,
-                   SUM(dtl.regularHours) as regularHours,
-                   -- operatorOvertimeHours/operatorHolidayHours hold a riding operator's real
-                   -- OT/holiday on a VEHICLE block (its own overtimeHours/holidayHours stay 0).
-                   SUM(dtl.overtimeHours + COALESCE(dtl.operatorOvertimeHours, 0)) as overtimeHours,
-                   SUM(dtl.holidayHours + COALESCE(dtl.operatorHolidayHours, 0)) as holidayHours,
+                   -- A riding operator's real split lives in operator*Hours (the vehicle's own
+                   -- columns stay flat), so those rows contribute the operator's split and
+                   -- regular + OT + holiday adds up to workedHours (see hourBucketsSql).
+                   SUM(${assignmentHours.regular}) as regularHours,
+                   SUM(${assignmentHours.overtime}) as overtimeHours,
+                   SUM(${assignmentHours.holiday}) as holidayHours,
                    SUM(dtl.workedHours) as workedHours
             FROM \`daily_time_logs\` dtl
             WHERE dtl.assignmentId IN (${placeholders}) ${dtlDateWhere}
@@ -384,18 +388,26 @@ async function buildProjectReport(pid, startDate, endDate) {
     const assignmentCodesByTimesheet = {};
     if (timesheetIds.length > 0) {
         const placeholders = timesheetIds.map(() => "?").join(",");
+        await ensureTimesheetLineColumns(); // assignmentBlockId is a lazily-added column
+        const pairedVehicleLine = `(tl.blockType = 'VEHICLE' AND EXISTS (
+            SELECT 1 FROM \`timesheet_lines\` po
+            WHERE po.timesheetId = tl.timesheetId AND po.blockType = 'OPERATOR'
+              AND po.vehicleId = tl.vehicleId AND po.date = tl.date AND po.assignmentBlockId <=> tl.assignmentBlockId))`;
         const [lineRows] = await dbTenant(
             `
-            SELECT timesheetId,
+            SELECT tl.timesheetId,
                    COUNT(*) as lineCount,
-                   SUM(regularHours) as regularHours,
-                   SUM(overtimeHours) as overtimeHours,
-                   SUM(holidayHours) as holidayHours,
-                   SUM(totalHours) as totalHours,
-                   SUM(calculatedAmount) as totalAmount
-            FROM \`timesheet_lines\`
-            WHERE timesheetId IN (${placeholders})
-            GROUP BY timesheetId
+                   -- Hours skip a VEHICLE line that is paired with its riding operator's OPERATOR line
+                   -- (same timesheet/date/vehicle/block): same physical hours, counted once - the rule
+                   -- the timesheet PDF and e-mail use. Amounts still sum every line.
+                   SUM(CASE WHEN ${pairedVehicleLine} THEN 0 ELSE tl.regularHours END) as regularHours,
+                   SUM(CASE WHEN ${pairedVehicleLine} THEN 0 ELSE tl.overtimeHours END) as overtimeHours,
+                   SUM(CASE WHEN ${pairedVehicleLine} THEN 0 ELSE tl.holidayHours END) as holidayHours,
+                   SUM(CASE WHEN ${pairedVehicleLine} THEN 0 ELSE tl.totalHours END) as totalHours,
+                   SUM(tl.calculatedAmount) as totalAmount
+            FROM \`timesheet_lines\` tl
+            WHERE tl.timesheetId IN (${placeholders})
+            GROUP BY tl.timesheetId
         `,
             timesheetIds
         );

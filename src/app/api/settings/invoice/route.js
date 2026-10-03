@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { dbTenant } from "@/app/lib/db";
 import { verifySession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
+import { canReadSettings } from "@/app/lib/settings-read-access";
 import { logActivity } from "@/app/lib/logger";
 import { ensureInvoiceSettingsColumns } from "@/app/lib/invoice-schema";
 import { invoiceSettingsSchema, firstIssueMessage } from "@/app/lib/settings-validation";
@@ -20,7 +21,7 @@ const defaults = {
 
 export async function GET() {
     const session = await verifySession();
-    const canView = session ? await verifySessionPermission(session, "Settings", "View") : false;
+    const canView = session ? await canReadSettings(session, "invoice") : false;
     if (!session || !canView) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
     try {

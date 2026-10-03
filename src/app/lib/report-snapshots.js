@@ -39,3 +39,34 @@ export function getRowHourlyRate(row, { ridingOperator = false, liveRate = 0 } =
 export function priceHours({ regularHours, overtimeHours, holidayHours }, rate, overtimeMultiplier, holidayMultiplier) {
     return regularHours * rate + overtimeHours * rate * overtimeMultiplier + holidayHours * rate * holidayMultiplier;
 }
+
+/**
+ * SQL expressions (to wrap in SUM) for the regular / overtime / holiday hour buckets of one
+ * daily_time_logs row, for reports that add hours up across vehicles AND operators.
+ *
+ * A VEHICLE log with a riding operator keeps the vehicle's own buckets flat
+ * (regularHours = workedHours, overtime/holiday = 0) and puts the operator's real split in
+ * operatorRegularHours/operatorOvertimeHours/operatorHolidayHours. Summing the vehicle's
+ * regularHours together with the operator's OT/holiday made regular + OT + holiday exceed
+ * workedHours (10h day: 10 + 2 OT = 12). For such a row use the operator's split instead, so
+ * the three buckets always add up to the row's workedHours. Rows without an operator split
+ * (operatorRegularHours IS NULL - plain vehicles, OPERATOR/LABOUR/MATERIAL rows, legacy rows)
+ * use their own columns exactly as before.
+ */
+export function hourBucketsSql(alias = "d") {
+    const riding = `${alias}.operatorRegularHours IS NOT NULL`;
+    return {
+        regular: `CASE WHEN ${riding} THEN ${alias}.operatorRegularHours ELSE COALESCE(${alias}.regularHours, 0) END`,
+        overtime: `CASE WHEN ${riding} THEN COALESCE(${alias}.operatorOvertimeHours, 0) ELSE COALESCE(${alias}.overtimeHours, 0) END`,
+        holiday: `CASE WHEN ${riding} THEN COALESCE(${alias}.operatorHolidayHours, 0) ELSE COALESCE(${alias}.holidayHours, 0) END`,
+    };
+}
+
+/** JS twin of hourBucketsSql for one row (used by tests and any in-memory aggregation). */
+export function hourBuckets(row) {
+    const n = (v) => Number(v || 0);
+    if (row.operatorRegularHours !== null && row.operatorRegularHours !== undefined) {
+        return { regularHours: n(row.operatorRegularHours), overtimeHours: n(row.operatorOvertimeHours), holidayHours: n(row.operatorHolidayHours) };
+    }
+    return { regularHours: n(row.regularHours), overtimeHours: n(row.overtimeHours), holidayHours: n(row.holidayHours) };
+}

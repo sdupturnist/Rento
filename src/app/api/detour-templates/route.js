@@ -6,6 +6,8 @@ import { logActivity } from "@/app/lib/logger";
 import { reserveSequentialCode } from "@/app/lib/sequential-code";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
+import { zodErrorBody } from "@/app/lib/zod-response";
+import { escapeLike } from "@/app/lib/sql-like";
 
 export const dynamic = "force-dynamic";
 
@@ -46,7 +48,7 @@ export async function GET(req) {
         const whereParams = [];
         if (search) {
             whereClauses.push("(templateCode LIKE ? OR name LIKE ? OR status LIKE ?)");
-            const s = `%${search}%`;
+            const s = `%${escapeLike(search)}%`;
             whereParams.push(s, s, s);
         }
         const whereStr = whereClauses.length ? "WHERE " + whereClauses.join(" AND ") : "";
@@ -149,7 +151,7 @@ export async function POST(req) {
         return NextResponse.json({ id: templateId, success: true }, { status: 201 });
     } catch (error) {
         if (error instanceof z.ZodError)
-            return NextResponse.json({ message: "Validation failed", errors: error.errors }, { status: 400 });
+            return NextResponse.json(zodErrorBody(error, "Validation failed"), { status: 400 });
         console.error("POST detour-template error:", error);
         return NextResponse.json({ message: "Error creating detour template" }, { status: 500 });
     }

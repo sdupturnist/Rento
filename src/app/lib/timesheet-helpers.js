@@ -1,7 +1,7 @@
 import { dbTenant } from "@/app/lib/db";
 import { format } from "date-fns";
 import { formatShiftLabel } from "@/app/lib/shift-utils";
-import { splitOperatorHours, splitLabourHours } from "@/app/lib/hour-split";
+import { splitOperatorHours, splitLabourHours, positiveFullDayHours } from "@/app/lib/hour-split";
 import { effectiveRentType, toHourlyRate } from "@/app/lib/rent-type-snapshot";
 
 /**
@@ -119,6 +119,7 @@ export function buildDTLQuery({ isInternal, customerId, projectId, periodStart, 
  */
 export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter, overtimeMultiplier, holidayMultiplier, weekendTreatedAs = "OVERTIME", labourOtEnabled = true }) {
     const groupedLines = new Map();
+    fullDayHours = positiveFullDayHours(fullDayHours); // stored 0/NaN would turn rates into Infinity/NaN
     const otStarts = overtimeStartsAfter ?? fullDayHours;
 
     for (const log of logs) {
@@ -414,4 +415,46 @@ export async function insertTimesheetLines(tx, timesheetId, lines) {
             line.labourMode ?? null, line.rentTypeSnapshot ?? null,
         ]);
     }
+}
+
+/**
+ * Total hours of a set of timesheet lines WITHOUT double counting a riding operator: a VEHICLE
+ * line and its paired OPERATOR line (same timesheet, date, vehicle and assignment block) are the
+ * same physical hours, so only the OPERATOR line counts. This is the rule the timesheet PDF and
+ * e-mail already use; the Timesheet report used to add both. Lines must carry timesheetId (when
+ * several timesheets are mixed), date, blockType, vehicleId, assignmentBlockId and totalHours.
+ */
+export function sumUnpairedLineHours(lines) {
+    const key = (l) => `${l.timesheetId ?? ""}-${new Date(l.date).getTime()}-${l.vehicleId}-${l.assignmentBlockId ?? ""}`;
+    const paired = new Set(
+        (lines || []).filter((l) => l.blockType === "OPERATOR" && l.vehicleId).map(key)
+    );
+    return (lines || []).reduce((sum, l) => {
+        if (l.blockType === "VEHICLE" && paired.has(key(l))) return sum;
+        return sum + (Number(l.totalHours) || 0);
+    }, 0);
+}
+
+/**
+ * Non-blocking warnings for resources that would bill nothing on a timesheet: a billable,
+ * non-detour resource with worked hours / quantity whose total amount is 0 (a zero or missing
+ * rate is snapshotted onto the logs and otherwise stays invisible until the invoice).
+ * Returns de-duplicated human-readable strings.
+ */
+export function findZeroBilledResources(lines) {
+    const totals = new Map();
+    for (const l of lines || []) {
+        if (l.detourBlockId) continue; // bundled detour days are priced on the invoice
+        if (l.isBillable === 0 || l.isBillable === false) continue;
+        const worked = Number(l.regularHours || 0) + Number(l.overtimeHours || 0) + Number(l.holidayHours || 0) + Number(l.quantity || 0);
+        if (!(worked > 0)) continue;
+        const name = String(l.resourceNameSnapshot || l.blockType || "Resource").replace(/\s*\[.*?\]\s*$/, "");
+        const key = `${l.blockType || "VEHICLE"}|${name}`;
+        const entry = totals.get(key) || { name, blockType: l.blockType || "VEHICLE", amount: 0 };
+        entry.amount += Number(l.calculatedAmount || 0);
+        totals.set(key, entry);
+    }
+    return [...totals.values()]
+        .filter((e) => Math.round(e.amount * 100) === 0)
+        .map((e) => `${e.name} (${e.blockType.toLowerCase()}) bills 0 on this timesheet - its rate is 0 or missing.`);
 }

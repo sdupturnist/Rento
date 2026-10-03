@@ -8,6 +8,8 @@ import { getLabourSettingsStrict } from "@/app/lib/labour-mode";
 import { labourQuantitySchema, labourPersonSchema, findDuplicateLabourPerson } from "@/app/lib/labour-schema";
 import { revalidatePath } from "next/cache";
 import * as z from "zod";
+import { zodErrorBody } from "@/app/lib/zod-response";
+import { escapeLike } from "@/app/lib/sql-like";
 
 export async function GET(req) {
     try {
@@ -41,7 +43,7 @@ export async function GET(req) {
         }
         if (search) {
             whereClauses.push("(l.labourType LIKE ? OR l.labourCode LIKE ? OR l.phoneNumber LIKE ? OR n.name LIKE ?)");
-            const s = `%${search}%`;
+            const s = `%${escapeLike(search)}%`;
             whereParams.push(s, s, s, s);
         }
         const whereStr = whereClauses.length ? "WHERE " + whereClauses.join(" AND ") : "";
@@ -180,7 +182,7 @@ export async function POST(req) {
         return NextResponse.json({ id: labourId, success: true }, { status: 201 });
     } catch (error) {
         if (error instanceof z.ZodError)
-            return NextResponse.json({ message: "Validation failed", errors: error.issues }, { status: 400 });
+            return NextResponse.json(zodErrorBody(error, "Validation failed"), { status: 400 });
         console.error("POST labour error:", error);
         return NextResponse.json({ message: "Error creating labour" }, { status: 500 });
     }

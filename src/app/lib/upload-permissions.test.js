@@ -48,3 +48,26 @@ describe("canUseUploadFolder", () => {
         expect(await canUseUploadFolder({}, "user/profile", grants([]))).toBe(true);
     });
 });
+
+import { canReadStoredFile } from "./upload-permissions";
+
+describe("canReadStoredFile (private /api/storage reads)", () => {
+    it("allows View/Add/Edit on the mapped module, denies an unrelated module", async () => {
+        expect(await canReadStoredFile({}, ["vehicle", "1", "attachments", "a.pdf"], grants(["Vehicles:View"]))).toBe(true);
+        expect(await canReadStoredFile({}, ["vehicle", "1", "a.pdf"], grants(["Vehicles:Edit"]))).toBe(true);
+        expect(await canReadStoredFile({}, ["vehicle", "1", "a.pdf"], grants(["Operators:View"]))).toBe(false);
+        expect(await canReadStoredFile({}, ["vehicle", "1", "a.pdf"], grants([]))).toBe(false);
+    });
+    it("files shared across modules stay readable from every module that renders them", async () => {
+        // project LPO is shown on timesheets + invoices; the signed timesheet scan on its invoice
+        expect(await canReadStoredFile({}, ["project", "3", "lpo", "x.pdf"], grants(["Invoices:View"]))).toBe(true);
+        expect(await canReadStoredFile({}, ["project", "3", "lpo", "x.pdf"], grants(["Timesheet:View"]))).toBe(true);
+        expect(await canReadStoredFile({}, ["timesheet", "3", "signed", "x.pdf"], grants(["Invoices:View"]))).toBe(true);
+        expect(await canReadStoredFile({}, ["expense", "3", "attachments", "x.pdf"], grants(["Maintenance:View"]))).toBe(true);
+    });
+    it("avatars and unknown/legacy prefixes need only a session; no session is refused", async () => {
+        expect(await canReadStoredFile({}, ["user", "profile", "a.png"], grants([]))).toBe(true);
+        expect(await canReadStoredFile({}, ["mytenant", "vehicle", "a.pdf"], grants([]))).toBe(true);
+        expect(await canReadStoredFile(null, ["vehicle", "1", "a.pdf"], grants(["Vehicles:View"]))).toBe(false);
+    });
+});

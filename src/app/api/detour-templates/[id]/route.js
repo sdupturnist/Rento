@@ -3,9 +3,10 @@ import { dbTenant, withTenantTransaction } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
-import { checkEntityUsage, buildUsageError } from "@/app/lib/entity-usage";
+import { checkEntityUsage, buildUsageError, deleteIfUnused, usageConflictResponse } from "@/app/lib/entity-usage";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
+import { zodErrorBody } from "@/app/lib/zod-response";
 
 const requirementSchema = z.object({
     resourceType: z.enum(["MATERIAL", "LABOUR"]),
@@ -103,7 +104,7 @@ export async function PUT(request, props) {
         return NextResponse.json(await fetchTemplate(id));
     } catch (error) {
         if (error instanceof z.ZodError)
-            return NextResponse.json({ message: "Validation failed", errors: error.errors }, { status: 400 });
+            return NextResponse.json(zodErrorBody(error, "Validation failed"), { status: 400 });
         console.error("PUT detour-template error:", error);
         return NextResponse.json({ message: "Error updating detour template" }, { status: 500 });
     }
@@ -128,7 +129,9 @@ export async function DELETE(request, props) {
             return NextResponse.json({ message: buildUsageError(usedIn, counts) }, { status: 409 });
 
         // Requirements are CASCADE deleted by FK
-        await dbTenant(`DELETE FROM \`detour_service_templates\` WHERE id = ?`, [id]);
+        await deleteIfUnused({ entityType: "detourTemplate", table: "detour_service_templates", id }, async (tx) => {
+            await tx.execute(`DELETE FROM \`detour_service_templates\` WHERE id = ?`, [id]);
+        });
 
         await logActivity("DETOUR_TEMPLATE", id, "DELETE", `Deleted detour template: ${template.name} (${template.templateCode})`);
         revalidatePath("/detour-services");
@@ -136,6 +139,8 @@ export async function DELETE(request, props) {
         return NextResponse.json({ message: "Detour template deleted successfully." });
     } catch (error) {
         console.error("DELETE detour-template error:", error);
+        const conflict = usageConflictResponse(error);
+        if (conflict) return conflict;
         return NextResponse.json({ message: "Error deleting detour template" }, { status: 500 });
     }
 }

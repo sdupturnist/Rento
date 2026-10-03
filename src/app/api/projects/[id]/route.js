@@ -4,21 +4,24 @@ import { z } from "zod";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
-import { checkEntityUsage, buildUsageError } from "@/app/lib/entity-usage";
+import { checkEntityUsage, buildUsageError, deleteIfUnused, usageConflictResponse } from "@/app/lib/entity-usage";
 import { revalidatePath } from "next/cache";
 import { ensureProjectColumns } from "@/app/lib/project-schema";
 import { deleteFilesByUrl } from "@/app/lib/storage";
+import { zodErrorBody } from "@/app/lib/zod-response";
+import { LEN, maxText, requiredText } from "@/app/lib/field-limits";
+import { attachmentUrlError } from "@/app/lib/upload-url";
 
 const updateProjectSchema = z.object({
-    name: z.string().min(1),
-    description: z.string().optional().nullable().or(z.literal("")),
-    location: z.string().optional(),
+    name: requiredText(LEN.varchar, "Project name"),
+    description: maxText(LEN.longText, "Description").optional().nullable().or(z.literal("")),
+    location: maxText(LEN.varchar, "Location").optional(),
     billingCycle: z.enum(["HOURLY", "DAILY"]),
     customerId: z.coerce.number(),
     status: z.enum(["ACTIVE", "INACTIVE", "COMPLETED"]).optional(),
-    lpoNumber: z.string().optional().nullable(),
-    lpoAttachmentPath: z.string().optional().nullable(),
-    lpoAttachmentName: z.string().optional().nullable(),
+    lpoNumber: maxText(LEN.lpoNumber, "LPO number").optional().nullable(),
+    lpoAttachmentPath: maxText(LEN.lpoAttachmentPath, "LPO attachment path").optional().nullable(),
+    lpoAttachmentName: maxText(LEN.lpoAttachmentName, "LPO attachment name").optional().nullable(),
     fullDayHours: z.coerce.number().min(0).max(24).optional().nullable(),
     overtimeStartsAfter: z.coerce.number().min(0).max(24).optional().nullable(),
 });
@@ -65,6 +68,8 @@ export async function PUT(request, { params }) {
 
         const [oldRows] = await dbTenant(`SELECT lpoAttachmentPath FROM \`projects\` WHERE id = ? LIMIT 1`, [id]);
         const oldLpoAttachmentPath = oldRows?.[0]?.lpoAttachmentPath || null;
+        const lpoUrlError = attachmentUrlError(data.lpoAttachmentPath, oldLpoAttachmentPath, "LPO attachment");
+        if (lpoUrlError) return NextResponse.json({ message: lpoUrlError }, { status: 400 });
 
         await dbTenant(`
             UPDATE \`projects\` SET name = ?, description = ?, location = ?, billingCycle = ?, customerId = ?, status = ?,
@@ -87,7 +92,7 @@ export async function PUT(request, { params }) {
         return NextResponse.json(rows[0]);
     } catch (error) {
         if (error instanceof z.ZodError)
-            return NextResponse.json({ message: "Validation error", errors: error.errors }, { status: 400 });
+            return NextResponse.json(zodErrorBody(error, "Validation error"), { status: 400 });
         return NextResponse.json({ message: "Error updating project" }, { status: 500 });
     }
 }
@@ -109,7 +114,9 @@ export async function DELETE(request, { params }) {
         const [projRows] = await dbTenant(`SELECT lpoAttachmentPath FROM \`projects\` WHERE id = ? LIMIT 1`, [id]);
         const lpoAttachmentPath = projRows?.[0]?.lpoAttachmentPath || null;
 
-        await dbTenant(`DELETE FROM \`projects\` WHERE id = ?`, [id]);
+        await deleteIfUnused({ entityType: "project", table: "projects", id }, async (tx) => {
+            await tx.execute(`DELETE FROM \`projects\` WHERE id = ?`, [id]);
+        });
 
         if (lpoAttachmentPath) {
             await deleteFilesByUrl([lpoAttachmentPath]);
@@ -121,6 +128,8 @@ export async function DELETE(request, { params }) {
         return NextResponse.json({ message: "Project deleted successfully" });
     } catch (error) {
         console.error("Error deleting project:", error);
+        const conflict = usageConflictResponse(error);
+        if (conflict) return conflict;
         return NextResponse.json({ message: "Error deleting project" }, { status: 500 });
     }
 }
@@ -172,7 +181,7 @@ export async function PATCH(request, { params }) {
         return NextResponse.json(rows[0]);
     } catch (error) {
         if (error instanceof z.ZodError)
-            return NextResponse.json({ message: "Validation error", errors: error.errors }, { status: 400 });
+            return NextResponse.json(zodErrorBody(error, "Validation error"), { status: 400 });
         return NextResponse.json({ message: "Error updating project" }, { status: 500 });
     }
 }

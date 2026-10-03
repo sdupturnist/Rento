@@ -201,7 +201,8 @@ export async function runImport(entity, rawRows, { dryRun, request }) {
             } catch (error) {
                 // A unique index (where one exists) caught a duplicate that slipped past the checks.
                 if (error?.code === "ER_DUP_ENTRY") {
-                    return duplicateResponse(summary, [{ row: records[0].rowNumber, column: "", message: `A duplicate record already exists (${error.sqlMessage || error.message}). Nothing was imported.` }]);
+                    console.error("Excel import duplicate-key error:", error.sqlMessage || error.message);
+                    return duplicateResponse(summary, [{ row: records[0].rowNumber, column: "", message: "A duplicate record already exists. Nothing was imported." }]);
                 }
                 throw error;
             }

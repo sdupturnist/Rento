@@ -8,6 +8,8 @@ import { ensureTimesheetLineColumns } from "@/app/lib/timesheet-line-columns";
 import { getLabourSettingsStrict } from "@/app/lib/labour-mode";
 import { estimatePersonLabourHours } from "@/app/lib/labour-preview";
 import { resolveDayHourLimits } from "@/app/lib/hour-split";
+import { zodErrorBody } from "@/app/lib/zod-response";
+import { findZeroBillingLines, timesheetMultipliersDiffer } from "@/app/lib/invoice-totals";
 
 function cleanDescription(desc) {
     if (!desc) return "";
@@ -73,7 +75,7 @@ export async function GET(request) {
         const [settingsRows] = await dbTenant("SELECT enableVat, vatPercentage, fullDayHours FROM `company_settings` LIMIT 1");
         const companySettings = settingsRows[0];
         let fullDayHours = Number(companySettings?.fullDayHours || 8);
-        if (timesheet.project_fullDayHours !== null && timesheet.project_fullDayHours !== undefined) {
+        if (Number(timesheet.project_fullDayHours) > 0) {
             fullDayHours = Number(timesheet.project_fullDayHours);
         }
         const overtimeMultiplier = Number(timesheet.overtimeMultiplier || 1.5);
@@ -92,8 +94,16 @@ export async function GET(request) {
         const lpoAttachmentPath = timesheet.lpoAttachmentPath || timesheet.project_lpoAttachmentPath || null;
         const lpoAttachmentName = timesheet.lpoAttachmentName || timesheet.project_lpoAttachmentName || null;
 
+        // Visible, non-blocking warnings: lines that bill 0 (zero/missing rate), and a multi-timesheet
+        // selection whose multipliers differ (creating that invoice is rejected by POST).
+        const warnings = findZeroBillingLines(items);
+        if (timesheetMultipliersDiffer(timesheets)) {
+            warnings.push("The selected timesheets use different overtime/holiday multipliers and cannot be combined into one invoice.");
+        }
+
         return NextResponse.json({
             items,
+            warnings,
             overtimeMultiplier,
             holidayMultiplier,
             subtotal: parseFloat(subtotal.toFixed(4)),
@@ -448,7 +458,7 @@ export async function POST(request) {
             } : null
         });
     } catch (error) {
-        if (error instanceof z.ZodError) return NextResponse.json({ message: "Validation error", errors: error.errors }, { status: 400 });
+        if (error instanceof z.ZodError) return NextResponse.json(zodErrorBody(error, "Validation error"), { status: 400 });
         console.error("Invoice preview error:", error);
         return NextResponse.json({ message: "Error calculating invoice" }, { status: 500 });
     }

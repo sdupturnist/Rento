@@ -16,22 +16,25 @@ function sweepExpired() {
     }
 }
 
-function getBucket(key) {
+function getBucket(key, windowMs = WINDOW_MS) {
     const now = Date.now();
     const bucket = buckets.get(key);
     if (bucket && bucket.expires > now) {
         return bucket;
     }
-    const fresh = { count: 0, expires: now + WINDOW_MS };
+    const fresh = { count: 0, expires: now + windowMs };
     buckets.set(key, fresh);
     return fresh;
 }
-export async function checkRateLimit(key) {
+// `options.max` / `options.windowMs` let a caller use a different budget for a different key
+// space (e.g. a looser per-IP limit); defaults are unchanged for existing callers.
+export async function checkRateLimit(key, options = {}) {
+    const max = options.max ?? MAX_ATTEMPTS;
     if (randomInt(0, SWEEP_DENOMINATOR) === 0) sweepExpired();
-    const bucket = getBucket(key);
+    const bucket = getBucket(key, options.windowMs ?? WINDOW_MS);
     bucket.count += 1;
-    const remaining = MAX_ATTEMPTS - bucket.count;
+    const remaining = max - bucket.count;
     const resetMs = bucket.expires - Date.now();
-    const limited = bucket.count > MAX_ATTEMPTS;
+    const limited = bucket.count > max;
     return { limited, remaining: Math.max(0, remaining), resetMs: Math.max(0, resetMs) };
 }

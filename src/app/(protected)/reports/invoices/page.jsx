@@ -13,6 +13,7 @@ import { Card, CardContent } from "@/app/Components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/Components/ui/select";
 import { toast } from "sonner";
 import { generateReportPDF, generateReportExcel, formatDataForExport } from "@/app/lib/export-utils";
+import { fetchAllReportRows } from "@/app/lib/report-export-fetch";
 import { useSettings } from "@/app/Components/providers/SettingsProvider";
 import { CurrencySymbol } from "@/app/Components/ui/CurrencySymbol";
 export default function InvoicesReportPage() {
@@ -44,27 +45,39 @@ export default function InvoicesReportPage() {
         },
     });
 
+    // Same filters for the on-screen page and for the export (which walks every page).
+    const buildReportParams = (pg, pp) => {
+        const params = new URLSearchParams();
+        params.append("page", pg.toString());
+        params.append("perPage", pp.toString());
+        if (dateFrom) params.append("dateFrom", dateFrom.toISOString());
+        if (dateTo) params.append("dateTo", dateTo.toISOString());
+        if (status && status !== "all") params.append("status", status);
+        if (customerId !== "all") params.append("customerId", customerId);
+        if (projectId !== "all") params.append("projectId", projectId);
+        return params;
+    };
+    const mapInvoiceRow = (inv) => ({
+        ...inv,
+        invoiceDate: inv.date ? new Date(inv.date).toISOString() : null,
+        subtotal: Number(inv.subtotal || 0),
+        vatAmount: Number(inv.vatAmount || 0),
+        total: Number(inv.total || inv.grandTotal || 0),
+    });
+    // All rows for the current filters (not just the visible page), bounded at 10,000.
+    const fetchExportRows = async () => {
+        const { rows, truncated } = await fetchAllReportRows((pg, pp) => `/api/reports/invoices?${buildReportParams(pg, pp).toString()}`, "invoices");
+        if (truncated) toast.warning("Export limited to the first 10,000 rows. Narrow the filters to export the rest.");
+        return rows.map(mapInvoiceRow);
+    };
+
     const { data: reportData, isLoading: loading } = useQuery({
         queryKey: ["report-invoices", page, dateFrom?.toISOString(), dateTo?.toISOString(), status, customerId, projectId],
         queryFn: async () => {
-            const params = new URLSearchParams();
-            params.append("page", page.toString());
-            params.append("perPage", perPage.toString());
-            if (dateFrom) params.append("dateFrom", dateFrom.toISOString());
-            if (dateTo) params.append("dateTo", dateTo.toISOString());
-            if (status && status !== "all") params.append("status", status);
-            if (customerId !== "all") params.append("customerId", customerId);
-            if (projectId !== "all") params.append("projectId", projectId);
-            const res = await fetch(`/api/reports/invoices?${params.toString()}`);
+            const res = await fetch(`/api/reports/invoices?${buildReportParams(page, perPage).toString()}`);
             if (!res.ok) throw new Error("Failed to fetch report data");
             const data = await res.json();
-            const mapped = (data.invoices || []).map((inv) => ({
-                ...inv,
-                invoiceDate: inv.date ? new Date(inv.date).toISOString() : null,
-                subtotal: Number(inv.subtotal || 0),
-                vatAmount: Number(inv.vatAmount || 0),
-                total: Number(inv.total || inv.grandTotal || 0),
-            }));
+            const mapped = (data.invoices || []).map(mapInvoiceRow);
             return { invoices: mapped, total: data.total || 0 };
         },
     });
@@ -82,7 +95,7 @@ export default function InvoicesReportPage() {
     };
     const handleExportPDF = async () => {
         try {
-            const { headers, rows } = formatDataForExport(invoices, [
+            const { headers, rows } = formatDataForExport(await fetchExportRows(), [
                 { key: "invoiceNumber", header: "Invoice #" },
                 { key: "invoiceDate", header: "Date", format: (v) => (v ? format(new Date(v), "dd MMM yyyy") : "-") },
                 { key: "customer", header: "Customer", format: (v) => v.companyName },
@@ -102,7 +115,7 @@ export default function InvoicesReportPage() {
     };
     const handleExportExcel = async () => {
         try {
-            const { headers, rows } = formatDataForExport(invoices, [
+            const { headers, rows } = formatDataForExport(await fetchExportRows(), [
                 { key: "invoiceNumber", header: "Invoice #" },
                 { key: "invoiceDate", header: "Date", format: (v) => (v ? format(new Date(v), "dd MMM yyyy") : "-") },
                 { key: "customer", header: "Customer", format: (v) => v.companyName },

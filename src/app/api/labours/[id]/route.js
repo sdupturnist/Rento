@@ -3,11 +3,12 @@ import { dbTenant, withTenantTransaction } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
-import { checkEntityUsage, buildUsageError } from "@/app/lib/entity-usage";
+import { checkEntityUsage, buildUsageError, deleteIfUnused, usageConflictResponse } from "@/app/lib/entity-usage";
 import { labourQuantitySchema, labourPersonSchema, findDuplicateLabourPerson } from "@/app/lib/labour-schema";
 import { deleteFilesByUrl } from "@/app/lib/storage";
 import { revalidatePath } from "next/cache";
 import * as z from "zod";
+import { zodErrorBody } from "@/app/lib/zod-response";
 
 export async function GET(request, props) {
     const params = await props.params;
@@ -127,7 +128,7 @@ export async function PUT(request, props) {
         return NextResponse.json(rows[0]);
     } catch (error) {
         if (error instanceof z.ZodError)
-            return NextResponse.json({ message: "Validation failed", errors: error.issues }, { status: 400 });
+            return NextResponse.json(zodErrorBody(error, "Validation failed"), { status: 400 });
         console.error("PUT labour error:", error);
         return NextResponse.json({ message: "Error updating labour" }, { status: 500 });
     }
@@ -159,7 +160,7 @@ export async function DELETE(request, props) {
             docUrls = (docRows || []).map((d) => d.url).filter(Boolean);
         }
 
-        await withTenantTransaction(async (tx) => {
+        await deleteIfUnused({ entityType: "labour", table: "labours", id }, async (tx) => {
             await tx.execute("DELETE FROM `labour_documents` WHERE labourId = ?", [id]);
             await tx.execute("DELETE FROM `labours` WHERE id = ?", [id]);
         });
@@ -170,6 +171,8 @@ export async function DELETE(request, props) {
         return NextResponse.json({ message: "Labour deleted successfully." });
     } catch (error) {
         console.error("DELETE labour error:", error);
+        const conflict = usageConflictResponse(error);
+        if (conflict) return conflict;
         return NextResponse.json({ message: "Error deleting labour" }, { status: 500 });
     }
 }

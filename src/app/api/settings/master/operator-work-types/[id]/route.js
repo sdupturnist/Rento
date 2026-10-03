@@ -5,6 +5,7 @@ import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { checkEntityUsage, buildUsageError } from "@/app/lib/entity-usage";
 import { z } from "zod";
+import { zodErrorBody } from "@/app/lib/zod-response";
 
 const schema = z.object({
     name: z.string().min(1),
@@ -39,7 +40,7 @@ export async function PUT(request, props) {
         return NextResponse.json(rows[0]);
     } catch (error) {
         if (error instanceof z.ZodError)
-            return NextResponse.json({ message: "Validation failed", errors: error.errors }, { status: 400 });
+            return NextResponse.json(zodErrorBody(error, "Validation failed"), { status: 400 });
         console.error("PUT operator-work-types error:", error);
         return NextResponse.json({ message: "Error updating work type" }, { status: 500 });
     }

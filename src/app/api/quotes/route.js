@@ -4,9 +4,11 @@ import { verifySession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { ensureQuoteSchema } from "@/app/lib/quote-schema";
-import { computeQuoteTotals, deriveEffectiveStatus } from "@/app/lib/quote-helpers";
+import { computeQuoteTotals, deriveEffectiveStatus, validateQuoteInput } from "@/app/lib/quote-helpers";
 import { reserveSequentialCode } from "@/app/lib/sequential-code";
 import { insertQuoteItems } from "@/app/lib/quote-item-helpers";
+import { publicErrorMessage } from "@/app/lib/errors";
+import { escapeLike } from "@/app/lib/sql-like";
 
 function withEffectiveStatus(quote) {
     return { ...quote, effectiveStatus: deriveEffectiveStatus(quote) };
@@ -44,7 +46,7 @@ export async function GET(request) {
         if (status) { whereClauses.push("q.status = ?"); whereParams.push(status); }
         if (search) {
             whereClauses.push("(q.quoteNumber LIKE ? OR c.companyName LIKE ? OR p.name LIKE ?)");
-            const s = `%${search}%`;
+            const s = `%${escapeLike(search)}%`;
             whereParams.push(s, s, s);
         }
         const whereStr = whereClauses.length ? "WHERE " + whereClauses.join(" AND ") : "";
@@ -59,7 +61,7 @@ export async function GET(request) {
         }
 
         const [quotes] = await dbTenant(
-            `SELECT ${selectCols} ${joins} ${whereStr} ORDER BY q.createdAt DESC${limitStr}`,
+            `SELECT ${selectCols} ${joins} ${whereStr} ORDER BY q.createdAt DESC, q.id DESC${limitStr}`,
             whereParams
         );
 
@@ -100,6 +102,8 @@ export async function POST(request) {
         if (!date || isNaN(new Date(date).getTime())) return NextResponse.json({ error: "Valid quote date is required" }, { status: 400 });
         if (validUntil && isNaN(new Date(validUntil).getTime())) return NextResponse.json({ error: "Valid 'valid until' date is required" }, { status: 400 });
         if (!Array.isArray(items) || items.length === 0) return NextResponse.json({ error: "At least one line item is required" }, { status: 400 });
+        const inputError = validateQuoteInput({ items, discountType: discountType || null, discountValue });
+        if (inputError) return NextResponse.json({ error: inputError }, { status: 400 });
 
         const [companyRows] = await dbTenant("SELECT enableVat, vatPercentage, fullDayHours FROM `company_settings` LIMIT 1");
         const companySettings = companyRows?.[0] || {};
@@ -165,6 +169,6 @@ export async function POST(request) {
         return NextResponse.json({ success: true, quoteId });
     } catch (error) {
         console.error("Failed to create quote:", error);
-        return NextResponse.json({ error: error.message || "Failed to create quote" }, { status: 500 });
+        return NextResponse.json({ error: publicErrorMessage(error, "Failed to create quote") }, { status: 500 });
     }
 }

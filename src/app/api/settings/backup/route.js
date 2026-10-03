@@ -10,6 +10,7 @@ import { logActivity } from "@/app/lib/logger";
 import { getTenantDbConfig } from "@/app/lib/db-config";
 import { assertSafeDbName, dumpMysqlDatabaseToFile, writeMysqlDefaultsFile } from "@/app/lib/mysql-cli";
 import { listFiles, readFileFromStorage } from "@/app/lib/storage";
+import { publicErrorMessage } from "@/app/lib/errors";
 
 export async function GET(req) {
     try {
@@ -121,6 +122,6 @@ export async function GET(req) {
 
     } catch (error) {
         console.error("Tenant Backup Error:", error?.message || error);
-        return NextResponse.json({ error: error?.message || "Failed to generate tenant backup stream." }, { status: 500 });
+        return NextResponse.json({ error: publicErrorMessage(error, "Failed to generate tenant backup stream.") }, { status: 500 });
     }
 }

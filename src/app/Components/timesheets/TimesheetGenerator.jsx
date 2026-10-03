@@ -184,6 +184,10 @@ export function TimesheetGenerator({ currentUserRole }) {
             if (response.ok) {
                 const ts = await response.json();
                 toast.success("Timesheet Generated", { description: `Timesheet ${ts.timesheetCode} created.` });
+                // Non-blocking: resources that bill 0 because their rate is 0 or missing.
+                if (Array.isArray(ts.warnings) && ts.warnings.length > 0) {
+                    toast.warning("Please review the rates", { description: ts.warnings.slice(0, 4).join("\n"), duration: 12000 });
+                }
                 setOpen(false);
                 setDuplicateId(null);
                 setConflictDetails(null);

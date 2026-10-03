@@ -231,6 +231,42 @@ function blockConflictsWithProposed(
     );
 }
 
+/**
+ * `available:false` with NO conflicts means the resource itself is not bookable (missing or its
+ * status is not ACTIVE) - there is no other booking to name. Build a clear 409 that names it
+ * instead of letting callers dereference conflicts[0] (TypeError -> HTTP 500).
+ */
+export async function inactiveResourceError(type, id, source) {
+    const table = type === "VEHICLE" ? "vehicles" : type === "OPERATOR" ? "operators" : "labours";
+    const label = type === "VEHICLE" ? "Vehicle" : type === "OPERATOR" ? "Operator" : "Labourer";
+    const nameCol = type === "VEHICLE" ? "vehicleCode, regNo" : type === "OPERATOR" ? "operatorCode, name" : "labourCode, labourType";
+    let name = `#${id}`;
+    let status = null;
+    try {
+        const [rows] = await dbq(`SELECT status, ${nameCol} FROM \`${table}\` WHERE id = ? LIMIT 1`, [id]);
+        const r = rows?.[0];
+        if (!r) return new AppError(`${label} is not available: ${source} references a ${label.toLowerCase()} (#${id}) that no longer exists.`, 409);
+        status = r.status;
+        name = type === "VEHICLE" ? `${r.vehicleCode}${r.regNo ? ` (${r.regNo})` : ""}`
+            : type === "OPERATOR" ? `${r.operatorCode ? `${r.operatorCode} ` : ""}${r.name || ""}`.trim()
+            : `${r.labourCode ? `${r.labourCode} ` : ""}${r.labourType || ""}`.trim();
+    } catch {
+        // fall through with the id-only description
+    }
+    return new AppError(`${label} is not available: ${name} cannot be booked because its status is ${status || "unknown"} (only ACTIVE ${label.toLowerCase()}s can be booked). Source: ${source}.`, 409);
+}
+
+// Detour children inherit the PARENT detour block's weekend/shift pattern when the time-log
+// generator runs (timeLogGenerator.js), so the conflict queries must read the effective values,
+// not the child row's own (children never persist isTimedShift/shift fields). Weekends use
+// child OR parent - the same rule the payload validation applies - so that part can only tighten.
+const EFFECTIVE_BLOCK_COLS = `
+               IF(pb.id IS NULL, b.includeWeekendsForAutoLogs, IF(b.includeWeekendsForAutoLogs = 1 OR pb.includeWeekendsForAutoLogs = 1, 1, 0)) AS includeWeekendsForAutoLogs,
+               IF(pb.id IS NULL, b.isTimedShift, pb.isTimedShift) AS isTimedShift,
+               IF(pb.id IS NULL, b.shiftStartTime, pb.shiftStartTime) AS shiftStartTime,
+               IF(pb.id IS NULL, b.shiftDurationHours, pb.shiftDurationHours) AS shiftDurationHours`;
+const PARENT_BLOCK_JOIN = "LEFT JOIN `assignment_blocks` pb ON pb.id = b.detourBlockId";
+
 export async function checkVehicleAvailability(vehicleId, startDate, endDate, includeWeekends = true, excludeAssignmentId = null, shiftOptions = null) {
     const [vRows] = await dbq("SELECT status FROM `vehicles` WHERE id = ? LIMIT 1", [vehicleId]);
     if (!vRows?.[0] || vRows[0].status !== "ACTIVE") {
@@ -245,13 +281,13 @@ export async function checkVehicleAvailability(vehicleId, startDate, endDate, in
     if (excludeAssignmentId) params.push(excludeAssignmentId);
 
     const [blocks] = await dbq(`
-        SELECT b.id AS blockId, b.startDate, b.endDate, b.includeWeekendsForAutoLogs,
-               b.isTimedShift, b.shiftStartTime, b.shiftDurationHours,
+        SELECT b.id AS blockId, b.startDate, b.endDate,${EFFECTIVE_BLOCK_COLS},
                a.id AS assignmentId, a.assignmentCode, c.companyName, p.name AS projectName,
                (SELECT COUNT(*) FROM \`assignment_blocks\` b2 WHERE b2.assignmentId = b.assignmentId
                  AND (b2.startDate < b.startDate OR (b2.startDate = b.startDate AND b2.id <= b.id))) AS blockPosition
         FROM \`assignment_blocks\` b
         JOIN \`assignments\` a ON a.id = b.assignmentId
+        ${PARENT_BLOCK_JOIN}
         LEFT JOIN \`customers\` c ON c.id = a.customerId
         LEFT JOIN \`projects\` p ON p.id = a.projectId
         WHERE b.vehicleId = ?
@@ -293,13 +329,13 @@ export async function checkOperatorAvailability(operatorId, startDate, endDate, 
     if (excludeAssignmentId) params.push(excludeAssignmentId);
 
     const [blocks] = await dbq(`
-        SELECT b.id AS blockId, b.startDate, b.endDate, b.includeWeekendsForAutoLogs,
-               b.isTimedShift, b.shiftStartTime, b.shiftDurationHours,
+        SELECT b.id AS blockId, b.startDate, b.endDate,${EFFECTIVE_BLOCK_COLS},
                a.id AS assignmentId, a.assignmentCode, c.companyName, p.name AS projectName,
                (SELECT COUNT(*) FROM \`assignment_blocks\` b2 WHERE b2.assignmentId = b.assignmentId
                  AND (b2.startDate < b.startDate OR (b2.startDate = b.startDate AND b2.id <= b.id))) AS blockPosition
         FROM \`assignment_blocks\` b
         JOIN \`assignments\` a ON a.id = b.assignmentId
+        ${PARENT_BLOCK_JOIN}
         LEFT JOIN \`customers\` c ON c.id = a.customerId
         LEFT JOIN \`projects\` p ON p.id = a.projectId
         WHERE b.operatorId = ?
@@ -347,13 +383,13 @@ export async function checkLabourPersonAvailability(labourId, startDate, endDate
     if (excludeAssignmentId) params.push(excludeAssignmentId);
 
     const [blocks] = await dbq(`
-        SELECT b.id AS blockId, b.startDate, b.endDate, b.includeWeekendsForAutoLogs,
-               b.isTimedShift, b.shiftStartTime, b.shiftDurationHours,
+        SELECT b.id AS blockId, b.startDate, b.endDate,${EFFECTIVE_BLOCK_COLS},
                a.id AS assignmentId, a.assignmentCode, c.companyName, p.name AS projectName,
                (SELECT COUNT(*) FROM \`assignment_blocks\` b2 WHERE b2.assignmentId = b.assignmentId
                  AND (b2.startDate < b.startDate OR (b2.startDate = b.startDate AND b2.id <= b.id))) AS blockPosition
         FROM \`assignment_blocks\` b
         JOIN \`assignments\` a ON a.id = b.assignmentId
+        ${PARENT_BLOCK_JOIN}
         LEFT JOIN \`customers\` c ON c.id = a.customerId
         LEFT JOIN \`projects\` p ON p.id = a.projectId
         WHERE b.labourTypeId = ?
@@ -426,7 +462,7 @@ export async function checkTimeLogShiftConflict({ excludeLogId = -1, vehicleId, 
             LEFT JOIN \`customers\` c ON c.id = a.customerId
             LEFT JOIN \`projects\` p ON p.id = a.projectId
             LEFT JOIN \`assignment_blocks\` eb ON eb.id = dtl.assignmentBlockId
-            WHERE dtl.\`${column}\` = ? AND dtl.id != ? AND dtl.date IN (?, ?, ?)
+            WHERE dtl.\`${column}\` = ? AND dtl.id != ? AND DATE(dtl.date) IN (?, ?, ?)
         `, [resourceId, excludeLogId, prevDateStr, dateStr, nextDateStr]);
         for (const row of rows || []) {
             const { start, end } = logInterval(row);
@@ -470,13 +506,13 @@ export async function checkFutureBlockShiftConflict({ excludeBlockId, vehicleId,
     const findConflict = async (column, resourceId) => {
         if (!resourceId) return null;
         const [blocks] = await dbq(`
-            SELECT b.id, b.startDate, b.endDate, b.isTimedShift, b.shiftStartTime, b.shiftDurationHours,
-                   b.includeWeekendsForAutoLogs,
+            SELECT b.id, b.startDate, b.endDate,${EFFECTIVE_BLOCK_COLS},
                    a.id AS assignmentId, a.assignmentCode, c.companyName, p.name AS projectName,
                    (SELECT COUNT(*) FROM \`assignment_blocks\` b2 WHERE b2.assignmentId = b.assignmentId
                      AND (b2.startDate < b.startDate OR (b2.startDate = b.startDate AND b2.id <= b.id))) AS blockPosition
             FROM \`assignment_blocks\` b
             JOIN \`assignments\` a ON a.id = b.assignmentId
+            ${PARENT_BLOCK_JOIN}
             LEFT JOIN \`customers\` c ON c.id = a.customerId
             LEFT JOIN \`projects\` p ON p.id = a.projectId
             WHERE b.\`${column}\` = ? AND b.id != ?
@@ -497,7 +533,7 @@ export async function checkFutureBlockShiftConflict({ excludeBlockId, vehicleId,
                 if (!includeWeekends && weekendNumbers.includes(toLocalMidnight(candDate).getDay())) continue;
 
                 const [existingRows] = await dbq(
-                    `SELECT id FROM \`daily_time_logs\` WHERE assignmentBlockId = ? AND date = ? LIMIT 1`,
+                    `SELECT id FROM \`daily_time_logs\` WHERE assignmentBlockId = ? AND DATE(date) = ? LIMIT 1`,
                     [block.id, candDate]
                 );
                 if (existingRows?.length) continue;
@@ -988,6 +1024,7 @@ async function validateAssignmentBlocksImpl(blocks, excludeAssignmentId = null) 
             const check = await checkVehicleAvailability(a.id, a.startDate, a.endDate, a.includeWeekends, excludeAssignmentId, a.shiftOptions);
             if (!check.available) {
                 const conf = check.conflicts[0];
+                if (!conf) throw await inactiveResourceError("VEHICLE", a.id, a.source);
                 throw new AppError(`Double Booking Conflict: Vehicle is already active/assigned to another assignment (${conf.assignmentCode}, Project: ${conf.project}, Customer: ${conf.customer}, Block #${conf.blockPosition}) during the period ${new Date(conf.startDate).toLocaleDateString()} to ${new Date(conf.endDate).toLocaleDateString()}.`, 409);
             }
             if (a.shiftOptions) {
@@ -997,7 +1034,7 @@ async function validateAssignmentBlocksImpl(blocks, excludeAssignmentId = null) 
             const check = await checkLabourPersonAvailability(a.id, a.startDate, a.endDate, a.includeWeekends, excludeAssignmentId, a.shiftOptions);
             if (!check.available) {
                 const conf = check.conflicts[0];
-                if (!conf) throw new AppError(`Labourer is not available: ${a.source} references a labourer that is not ACTIVE.`, 409);
+                if (!conf) throw await inactiveResourceError("LABOUR", a.id, a.source);
                 throw new AppError(`Double Booking Conflict: Labourer is already active/assigned to another assignment (${conf.assignmentCode}, Project: ${conf.project}, Customer: ${conf.customer}, Block #${conf.blockPosition}) during the period ${new Date(conf.startDate).toLocaleDateString()} to ${new Date(conf.endDate).toLocaleDateString()}.`, 409);
             }
             if (a.shiftOptions) {
@@ -1007,6 +1044,7 @@ async function validateAssignmentBlocksImpl(blocks, excludeAssignmentId = null) 
             const check = await checkOperatorAvailability(a.id, a.startDate, a.endDate, a.includeWeekends, excludeAssignmentId, a.shiftOptions);
             if (!check.available) {
                 const conf = check.conflicts[0];
+                if (!conf) throw await inactiveResourceError("OPERATOR", a.id, a.source);
                 throw new AppError(`Double Booking Conflict: Operator is already active/assigned to another assignment (${conf.assignmentCode}, Project: ${conf.project}, Customer: ${conf.customer}, Block #${conf.blockPosition}) during the period ${new Date(conf.startDate).toLocaleDateString()} to ${new Date(conf.endDate).toLocaleDateString()}.`, 409);
             }
             if (a.shiftOptions) {

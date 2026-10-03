@@ -1,6 +1,7 @@
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { buildQuoteDisplayItems } from "@/app/lib/quote-display";
+import { quoteSubtotalBeforeDiscount } from "@/app/lib/quote-helpers";
 import { formatPDFDate, ensureSpace, loadImageData, getLogoDimensions } from "@/app/lib/pdf-common";
 
 /**
@@ -219,7 +220,8 @@ function buildQuotePDF(doc, quote, companySettings, branding, logoData, options)
 
     doc.text("Subtotal", 150, totalsY, { align: "right" });
     doc.setFont(undefined, "bold");
-    doc.text(`${currencyPrefix}${Number(quote.subtotal || 0).toFixed(2)}`, 196, totalsY, { align: "right" });
+    // Printed above the Discount row, so it must be the PRE-discount subtotal (stored subtotal is post-discount).
+    doc.text(`${currencyPrefix}${quoteSubtotalBeforeDiscount(quote).toFixed(2)}`, 196, totalsY, { align: "right" });
     doc.setFont(undefined, "normal");
     totalsY += 6;
 

@@ -4,10 +4,11 @@ import { dbTenant, withTenantTransaction } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
-import { checkEntityUsage, buildUsageError } from "@/app/lib/entity-usage";
+import { checkEntityUsage, buildUsageError, deleteIfUnused, usageConflictResponse } from "@/app/lib/entity-usage";
 import { revalidatePath } from "next/cache";
 import { ensureCustomerColumns, customerUpdateSchema } from "@/app/lib/customer-schema";
 import { deleteFilesByUrl } from "@/app/lib/storage";
+import { zodErrorBody } from "@/app/lib/zod-response";
 
 export async function GET(request, props) {
     const params = await props.params;
@@ -125,7 +126,12 @@ export async function PUT(request, props) {
         });
     } catch (error) {
         if (error instanceof z.ZodError) {
-            return NextResponse.json({ message: "Validation error", errors: error.issues }, { status: 400 });
+            return NextResponse.json(zodErrorBody(error, "Validation error"), { status: 400 });
+        }
+        if (error?.code === "ER_DUP_ENTRY" || error?.errno === 1062) {
+            // UNIQUE(companyName) (and customerCode) - say so instead of a generic 500.
+            const name = String(error?.sqlMessage || error?.message || "").includes("customerCode") ? "customer code" : "company name";
+            return NextResponse.json({ message: `A customer with this ${name} already exists.` }, { status: 409 });
         }
         console.error("Error updating customer:", error);
         return NextResponse.json({ message: "Error updating customer" }, { status: 500 });
@@ -157,7 +163,7 @@ export async function DELETE(request, props) {
         const [docRows] = await dbTenant(`SELECT url FROM \`customer_documents\` WHERE customerId = ?`, [id]);
         const docUrls = (docRows || []).map((d) => d.url).filter(Boolean);
 
-        await withTenantTransaction(async (tx) => {
+        await deleteIfUnused({ entityType: "customer", table: "customers", id }, async (tx) => {
             await tx.execute(`DELETE FROM \`contact_persons\` WHERE customerId = ?`, [id]);
             await tx.execute(`DELETE FROM \`customer_documents\` WHERE customerId = ?`, [id]);
             await tx.execute(`DELETE FROM \`customers\` WHERE id = ?`, [id]);
@@ -174,6 +180,8 @@ export async function DELETE(request, props) {
         return NextResponse.json({ message: "Customer deleted successfully." });
     } catch (error) {
         console.error("Error deleting customer:", error);
+        const conflict = usageConflictResponse(error);
+        if (conflict) return conflict;
         return NextResponse.json({ message: "Error deleting customer" }, { status: 500 });
     }
 }

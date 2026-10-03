@@ -5,13 +5,16 @@ import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { reserveSequentialCode } from "@/app/lib/sequential-code";
 import { z } from "zod";
+import { zodErrorBody } from "@/app/lib/zod-response";
+import { LEN, MAX_INT, maxText, requiredText, moneyNumber } from "@/app/lib/field-limits";
+import { escapeLike } from "@/app/lib/sql-like";
 
 const materialSchema = z.object({
-    name: z.string().min(1),
-    totalQuantity: z.number().min(0),
-    costPerDay: z.number().min(0),
+    name: requiredText(LEN.materialName, "Name"),
+    totalQuantity: z.number().min(0).max(MAX_INT, `Total quantity must be at most ${MAX_INT}`),
+    costPerDay: moneyNumber("Cost per day"),
     status: z.enum(["ACTIVE", "INACTIVE"]).default("ACTIVE"),
-    remarks: z.string().optional().nullable(),
+    remarks: maxText(LEN.longText, "Remarks").optional().nullable(),
 });
 
 export async function GET(req) {
@@ -30,7 +33,7 @@ export async function GET(req) {
         const whereParams = [];
         if (search) {
             whereClauses.push("(m.name LIKE ? OR m.materialCode LIKE ?)");
-            const s = `%${search}%`;
+            const s = `%${escapeLike(search)}%`;
             whereParams.push(s, s);
         }
         const whereStr = whereClauses.length ? "WHERE " + whereClauses.join(" AND ") : "";
@@ -109,7 +112,7 @@ export async function POST(req) {
         return NextResponse.json({ id: materialId, success: true }, { status: 201 });
     } catch (error) {
         if (error instanceof z.ZodError)
-            return NextResponse.json({ message: "Validation failed", errors: error.errors }, { status: 400 });
+            return NextResponse.json(zodErrorBody(error, "Validation failed"), { status: 400 });
         console.error("POST material error:", error);
         return NextResponse.json({ message: "Error creating material" }, { status: 500 });
     }

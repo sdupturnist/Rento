@@ -14,6 +14,7 @@ import { Badge } from "@/app/Components/ui/badge";
 import { StatusBadge } from "@/app/Components/common/StatusBadge";
 import { Loader2 } from "lucide-react";
 import { generateReportPDF, generateReportExcel, formatDataForExport } from "@/app/lib/export-utils";
+import { fetchAllReportRows } from "@/app/lib/report-export-fetch";
 export default function MaintenanceReportPage() {
     const [dateFrom, setDateFrom] = useState(undefined);
     const [dateTo, setDateTo] = useState(undefined);
@@ -35,10 +36,16 @@ export default function MaintenanceReportPage() {
     const { data: rows = [], isLoading: loading } = useQuery({
         queryKey: ["report-maintenance", filteredParams],
         queryFn: async () => {
-            const res = await fetch(`/api/maintenance?${filteredParams}`);
-            if (!res.ok) throw new Error("Failed to load");
-            const json = await res.json();
-            return (json.maintenances || []).map((m) => ({
+            // Every maintenance record for the filters (was capped at the first 500, so both the
+            // screen and the exports silently dropped the rest); bounded at 10,000.
+            const { rows: all, truncated } = await fetchAllReportRows((pg, pp) => {
+                const p = new URLSearchParams(filteredParams);
+                p.set("page", String(pg));
+                p.set("perPage", String(pp));
+                return `/api/maintenance?${p.toString()}`;
+            }, "maintenances");
+            if (truncated) toast.warning("Showing the first 10,000 maintenance records. Narrow the filters to see the rest.");
+            return all.map((m) => ({
                 ...m,
                 amount: m.amount !== null && m.amount !== undefined ? Number(m.amount) : null,
             }));

@@ -51,8 +51,48 @@ export function computeDiscountAmount(baseAmount, discountType, discountValue) {
     if (!discountType || !discountValue) return 0;
     const value = Number(discountValue) || 0;
     if (value <= 0 || base <= 0) return 0;
-    if (discountType === "PERCENT") return round2(base * value / 100);
+    // A PERCENT discount is clamped to the base exactly like an AMOUNT one: >100% would
+    // otherwise produce a negative line/quote. (validateQuoteInput rejects it at the API;
+    // this keeps the maths safe for rows already saved or for any caller that skips it.)
+    if (discountType === "PERCENT") return round2(Math.min(base * value / 100, base));
     return round2(Math.min(value, base));
+}
+
+const isBlank = (v) => v === undefined || v === null || v === "";
+
+/**
+ * Server-side input rules shared by POST/PUT/revise /api/quotes. Returns an error message,
+ * or null when the input is acceptable. Negative quantity/price/rate/discount and a PERCENT
+ * discount outside 0-100 are rejected (blank = 0, as before).
+ */
+export function validateQuoteInput({ items, discountType, discountValue }) {
+    const bad = (v) => !isBlank(v) && (!Number.isFinite(Number(v)) || Number(v) < 0);
+    if (bad(discountValue)) return "Discount must be a number of 0 or more";
+    if (discountType === "PERCENT" && !isBlank(discountValue) && Number(discountValue) > 100) {
+        return "Discount percentage cannot be more than 100";
+    }
+    for (let i = 0; i < (items || []).length; i++) {
+        const it = items[i] || {};
+        const n = i + 1;
+        if (bad(it.quantity)) return `Line ${n}: quantity must be a number of 0 or more`;
+        if (bad(it.unitPrice)) return `Line ${n}: unit price must be a number of 0 or more`;
+        if (bad(it.operatorRate)) return `Line ${n}: operator rate must be a number of 0 or more`;
+        if (bad(it.discountValue)) return `Line ${n}: discount must be a number of 0 or more`;
+        if (it.discountType === "PERCENT" && !isBlank(it.discountValue) && Number(it.discountValue) > 100) {
+            return `Line ${n}: discount percentage cannot be more than 100`;
+        }
+    }
+    return null;
+}
+
+/**
+ * Subtotal as PRINTED above the "Discount" row. The stored quotes.subtotal is the sum of the
+ * lines' lineNet, i.e. already AFTER the quote-level discount, so printing it above a
+ * "-Discount" row made Subtotal - Discount + VAT disagree with Total. Display only: stored
+ * totals are unchanged.
+ */
+export function quoteSubtotalBeforeDiscount(quote) {
+    return round2(Number(quote?.subtotal || 0) + Number(quote?.discountAmount || 0));
 }
 
 /**

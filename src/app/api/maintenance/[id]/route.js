@@ -5,6 +5,7 @@ import { verifySessionPermission } from "@/app/lib/permissions";
 import { validateMaintenanceCost } from "@/app/lib/maintenance-utils";
 import { logActivity } from "@/app/lib/logger";
 import { maintenanceNeedsConflictCheck, maintenanceConflictWindow, findMaintenanceAssignmentConflict, maintenanceConflictMessage } from "@/app/lib/maintenance-conflicts";
+import { maintenanceInputError } from "@/app/lib/field-limits";
 
 export async function GET(request, { params }) {
     try {
@@ -56,6 +57,9 @@ export async function PUT(request, { params }) {
         const { maintenanceTypeId, description, startDate, endDate, amount, status } = body;
         const { id } = await params;
         const maintenanceId = parseInt(id);
+        const inputError = maintenanceInputError({ description, startDate, endDate, amount });
+        if (inputError)
+            return NextResponse.json({ message: inputError }, { status: 400 });
 
         // Fetch existing with vehicle ownership
         const [existRows] = await dbTenant(`

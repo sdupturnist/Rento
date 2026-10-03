@@ -3,6 +3,7 @@ import { dbTenant } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { isOperatorLive } from "@/app/lib/availability";
+import { parsePaging } from "@/app/lib/paging";
 
 export async function GET(request) {
     try {
@@ -12,8 +13,7 @@ export async function GET(request) {
         if (!hasPermission) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
         const { searchParams } = new URL(request.url);
-        const page = parseInt(searchParams.get("page") || "1") || 1;
-        const perPage = parseInt(searchParams.get("perPage") || "50") || 50;
+        const { page, perPage } = parsePaging(searchParams, { defaultPerPage: 50, maxPerPage: 200 });
         const customerId = searchParams.get("customerId");
         const projectId = searchParams.get("projectId");
         const status = searchParams.get("status");
@@ -51,7 +51,7 @@ export async function GET(request) {
             LEFT JOIN \`customers\` c ON c.id = a.customerId
             LEFT JOIN \`projects\` p ON p.id = a.projectId
             ${whereClause}
-            ORDER BY a.startDate DESC
+            ORDER BY a.startDate DESC, a.id DESC
             LIMIT ${Number(perPage)} OFFSET ${Number(offset)}
         `, params);
 

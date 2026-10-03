@@ -50,3 +50,83 @@ export function computeInvoiceItemTotal(item, { overtimeMultiplier = 1.5, holida
             return (billedHours != null ? billedHours : qty) * price;
     }
 }
+
+/**
+ * Round a money amount to 2dp the way MySQL stores it into a DECIMAL(x,2) column: half away
+ * from zero, working on the number's decimal text (so 5.025 -> 5.03, which plain
+ * Math.round(5.025 * 100) gets wrong) instead of its binary value.
+ */
+export function roundMoney(value) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return 0;
+    const abs = Math.abs(n);
+    if (abs < 1e-9) return 0;
+    const text = String(abs);
+    // Exponent notation (very small/large numbers): fall back to toFixed.
+    const rounded = /e/i.test(text) ? Number(abs.toFixed(2)) : Math.round(Number(`${text}e2`)) / 100;
+    return n < 0 ? -rounded : rounded;
+}
+
+/**
+ * Invoice totals from line totals. Every line is rounded to 2dp first (that is what
+ * invoice_items.total stores), the subtotal is the sum of those rounded lines, VAT is
+ * rounded to 2dp, and the (untaxed) adjustment is added AFTER VAT — the established order.
+ * The printed lines therefore always add up to the printed subtotal.
+ */
+export function computeInvoiceTotals({ lineTotals, vatEnabled, vatPercentage, adjustmentAmount }) {
+    const lines = (lineTotals || []).map(roundMoney);
+    const subtotal = roundMoney(lines.reduce((s, v) => s + v, 0));
+    const vatAmount = vatEnabled ? roundMoney(subtotal * (Number(vatPercentage) || 0) / 100) : 0;
+    const adjustment = roundMoney(adjustmentAmount);
+    const grandTotal = roundMoney(subtotal + vatAmount + adjustment);
+    return { lines, subtotal, vatAmount, adjustmentAmount: adjustment, grandTotal };
+}
+
+/**
+ * Error message when an adjustment is not a number, or drives the invoice total below zero;
+ * null when fine. (The adjustment is applied after VAT, so a large negative one can otherwise
+ * produce a negative invoice.)
+ */
+export function validateInvoiceAdjustment(adjustmentAmount, grandTotal) {
+    if (adjustmentAmount !== undefined && adjustmentAmount !== null && adjustmentAmount !== "" && !Number.isFinite(Number(adjustmentAmount))) {
+        return "Adjustment must be a valid number";
+    }
+    if (Number(grandTotal) < 0) {
+        return "The adjustment makes the invoice total negative. Reduce the adjustment so the total is zero or more.";
+    }
+    return null;
+}
+
+/**
+ * Non-blocking warnings for invoice lines that bill nothing (a zero/missing rate is kept as
+ * a snapshot forever, so a vehicle/operator/etc. can silently invoice 0).
+ */
+export function findZeroBillingLines(items) {
+    const warnings = [];
+    for (const it of items || []) {
+        if (roundMoney(it?.total) === 0) {
+            const label = it?.description || it?.blockType || "Line";
+            const rateIsZero = !(Number(it?.unitPrice) > 0);
+            warnings.push(rateIsZero
+                ? `"${label}" bills 0 because its rate is 0 or missing - check the rate before sending.`
+                : `"${label}" bills 0 (no billable quantity).`);
+        }
+    }
+    return warnings;
+}
+
+/**
+ * Whether the selected timesheets use different overtime/holiday multipliers. A combined
+ * invoice prices every line with the primary timesheet's multipliers, so mixing them would
+ * silently re-price the others. (Null/0 falls back to the same defaults the invoice code uses.)
+ */
+export function timesheetMultipliersDiffer(timesheets) {
+    const list = timesheets || [];
+    if (list.length < 2) return false;
+    const norm = (t) => [Number(t.overtimeMultiplier || 1.5), Number(t.holidayMultiplier || 2.0)];
+    const [ot0, hol0] = norm(list[0]);
+    return list.some((t) => {
+        const [ot, hol] = norm(t);
+        return Math.abs(ot - ot0) > 1e-9 || Math.abs(hol - hol0) > 1e-9;
+    });
+}

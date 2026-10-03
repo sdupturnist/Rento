@@ -4,6 +4,8 @@ import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { generateMaintenanceCode, calculateMaintenanceStatus, validateMaintenanceCost } from "@/app/lib/maintenance-utils";
 import { logActivity } from "@/app/lib/logger";
+import { maintenanceInputError } from "@/app/lib/field-limits";
+import { parsePaging } from "@/app/lib/paging";
 
 export async function GET(request) {
     try {
@@ -15,8 +17,7 @@ export async function GET(request) {
             return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
         const { searchParams } = new URL(request.url);
-        const page = parseInt(searchParams.get("page") || "1") || 1;
-        const perPage = parseInt(searchParams.get("perPage") || "50") || 50;
+        const { page, perPage } = parsePaging(searchParams, { defaultPerPage: 50 });
         const vehicleId = searchParams.get("vehicleId");
         const maintenanceTypeId = searchParams.get("maintenanceTypeId");
         const status = searchParams.get("status");
@@ -44,7 +45,7 @@ export async function GET(request) {
             LEFT JOIN \`vehicle_types\` vt ON vt.id = v.typeId
             LEFT JOIN \`maintenance_types\` mt ON mt.id = m.maintenanceTypeId
             ${where}
-            ORDER BY m.startDate DESC
+            ORDER BY m.startDate DESC, m.id DESC
             LIMIT ${perPage} OFFSET ${skip}
         `, params);
 
@@ -76,7 +77,8 @@ export async function POST(request) {
         const session = await getSession();
         if (!session)
             return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
-        const canEdit = await verifySessionPermission(session, "Maintenance", "Edit");
+        // Creating needs "Add" (what the New page gates on) or "Edit" (the original requirement, kept).
+        const canEdit = ((await verifySessionPermission(session, "Maintenance", "Add")) || (await verifySessionPermission(session, "Maintenance", "Edit")));
         if (!canEdit)
             return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
@@ -86,6 +88,9 @@ export async function POST(request) {
 
         if (!vehicleId || !maintenanceTypeId || !startDate)
             return NextResponse.json({ message: "Vehicle, maintenance type, and start date are required" }, { status: 400 });
+        const inputError = maintenanceInputError({ description, startDate, endDate, amount });
+        if (inputError)
+            return NextResponse.json({ message: inputError }, { status: 400 });
 
         const [vehicleRows] = await dbTenant(`SELECT ownership FROM \`vehicles\` WHERE id = ? LIMIT 1`, [parseInt(vehicleId)]);
         const vehicle = vehicleRows?.[0];

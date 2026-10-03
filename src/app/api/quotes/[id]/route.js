@@ -4,9 +4,10 @@ import { verifySession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { ensureQuoteSchema } from "@/app/lib/quote-schema";
-import { computeQuoteTotals, deriveEffectiveStatus } from "@/app/lib/quote-helpers";
+import { computeQuoteTotals, deriveEffectiveStatus, validateQuoteInput } from "@/app/lib/quote-helpers";
 import { fetchQuoteItems, insertQuoteItems } from "@/app/lib/quote-item-helpers";
 import { canTransitionQuoteStatus, quoteDeleteBlockedMessage } from "@/app/lib/quote-status";
+import { publicErrorMessage } from "@/app/lib/errors";
 
 export async function GET(request, { params }) {
     const { id: paramId } = await params;
@@ -95,7 +96,7 @@ export async function DELETE(request, { params }) {
         return NextResponse.json({ success: true });
     } catch (error) {
         console.error("Failed to delete quote:", error);
-        return NextResponse.json({ error: error.message || "Failed to delete quote" }, { status: 500 });
+        return NextResponse.json({ error: publicErrorMessage(error, "Failed to delete quote") }, { status: 500 });
     }
 }
 
@@ -163,7 +164,7 @@ export async function PATCH(request, { params }) {
         return NextResponse.json({ error: "Unknown action" }, { status: 400 });
     } catch (error) {
         console.error("Failed to update quote:", error);
-        return NextResponse.json({ error: error.message || "Failed to update quote" }, { status: 500 });
+        return NextResponse.json({ error: publicErrorMessage(error, "Failed to update quote") }, { status: 500 });
     }
 }
 
@@ -197,6 +198,13 @@ export async function PUT(request, { params }) {
         if (["ACCEPTED", "SUPERSEDED"].includes(quote.status)) {
             return NextResponse.json({ error: `A ${quote.status.toLowerCase()} quote can't be edited — create a revision instead.` }, { status: 400 });
         }
+
+        const inputError = validateQuoteInput({
+            items: Array.isArray(items) ? items : [],
+            discountType: discountType !== undefined ? (discountType || null) : quote.discountType,
+            discountValue: discountValue !== undefined ? discountValue : quote.discountValue,
+        });
+        if (inputError) return NextResponse.json({ error: inputError }, { status: 400 });
 
         const [companyRows] = await dbTenant("SELECT enableVat, vatPercentage, fullDayHours FROM `company_settings` LIMIT 1");
         const companySettings = companyRows?.[0] || {};
@@ -272,6 +280,6 @@ export async function PUT(request, { params }) {
         return NextResponse.json(updatedQuote);
     } catch (error) {
         console.error("Failed to update quote via PUT:", error);
-        return NextResponse.json({ error: error.message || "Failed to update quote" }, { status: 500 });
+        return NextResponse.json({ error: publicErrorMessage(error, "Failed to update quote") }, { status: 500 });
     }
 }

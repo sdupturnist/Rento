@@ -1,5 +1,6 @@
 import { dbTenant } from "@/app/lib/db";
 import { effectiveRentType } from "@/app/lib/rent-type-snapshot";
+import { positiveFullDayHours } from "@/app/lib/hour-split";
 
 function cleanDescription(desc) {
     if (!desc) return "";
@@ -28,7 +29,8 @@ export { computeInvoiceItemTotal } from "@/app/lib/invoice-totals";
  * calculatedAmount (already day-rate-floored per day by aggregateLogsIntoLines) is summed
  * regardless of which timesheet it came from, so combining periods is cost-neutral.
  */
-export async function fetchAndAggregateTimesheetLines(timesheetIds, { fullDayHours, overtimeMultiplier, holidayMultiplier }) {
+export async function fetchAndAggregateTimesheetLines(timesheetIds, { fullDayHours: rawFullDayHours, overtimeMultiplier, holidayMultiplier }) {
+    const fullDayHours = positiveFullDayHours(rawFullDayHours); // a stored 0/NaN must not give Infinity prices
     const ids = Array.isArray(timesheetIds) ? timesheetIds : [timesheetIds];
     const placeholders = ids.map(() => "?").join(",");
     const [lines] = await dbTenant(`

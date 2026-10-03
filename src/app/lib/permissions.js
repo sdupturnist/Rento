@@ -85,3 +85,13 @@ export async function verifySessionPermission(session, // JWTPayload from jose
     }
 }
 
+
+// True when the session holds ANY of the given [module, action] pairs (Super Admin and API-key
+// scopes are handled by verifySessionPermission). Used where a shared endpoint feeds forms that
+// belong to more than one module, so a single required permission would lock legitimate users out.
+export async function hasAnyPermission(session, pairs, verify = verifySessionPermission) {
+    for (const [module, action] of pairs) {
+        if (await verify(session, module, action)) return true;
+    }
+    return false;
+}

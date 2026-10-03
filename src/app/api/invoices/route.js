@@ -7,7 +7,13 @@ import { format } from "date-fns";
 import { ensureInvoiceColumns, ensureInvoiceSettingsColumns, ensureInvoiceTimesheetsTable } from "@/app/lib/invoice-schema";
 import { ensureTimesheetLineColumns } from "@/app/lib/timesheet-line-columns";
 import { fetchInvoiceItems, computeInvoiceItemTotal, fetchAndAggregateTimesheetLines } from "@/app/lib/invoice-helpers";
+import { computeInvoiceTotals, validateInvoiceAdjustment, findZeroBillingLines, timesheetMultipliersDiffer } from "@/app/lib/invoice-totals";
 import { getPublicBaseUrl } from "@/app/lib/public-url";
+import { isFlagOff } from "@/app/lib/db-flags";
+import { AppError, publicErrorMessage } from "@/app/lib/errors";
+import { buildEmailLogoHtml } from "@/app/lib/email-html";
+import { escapeLike } from "@/app/lib/sql-like";
+import { attachmentUrlError } from "@/app/lib/upload-url";
 
 export async function GET(request) {
     const session = await verifySession();
@@ -44,7 +50,7 @@ export async function GET(request) {
         const whereParams = [];
         if (search) {
             whereClauses.push("(i.invoiceNumber LIKE ? OR c.companyName LIKE ? OR p.name LIKE ?)");
-            const s = `%${search}%`;
+            const s = `%${escapeLike(search)}%`;
             whereParams.push(s, s, s);
         }
         const whereStr = whereClauses.length ? "WHERE " + whereClauses.join(" AND ") : "";
@@ -59,7 +65,7 @@ export async function GET(request) {
         }
 
         const [invoices] = await dbTenant(
-            `SELECT ${selectCols} ${joins} ${whereStr} ORDER BY i.createdAt DESC${limitStr}`,
+            `SELECT ${selectCols} ${joins} ${whereStr} ORDER BY i.createdAt DESC, i.id DESC${limitStr}`,
             whereParams
         );
 
@@ -117,7 +123,8 @@ export async function GET(request) {
 
 export async function POST(request) {
     const session = await verifySession();
-    const canEdit = session ? await verifySessionPermission(session, "Invoices", "Edit") : false;
+    // Creating needs "Add" (what the New page gates on) or "Edit" (the original requirement, kept).
+    const canEdit = session ? ((await verifySessionPermission(session, "Invoices", "Add")) || (await verifySessionPermission(session, "Invoices", "Edit"))) : false;
     if (!session || !canEdit) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -133,6 +140,12 @@ export async function POST(request) {
             attachmentPath, attachmentName, isSignedTimesheet, signatureDate,
             terms, showOperatorInPdf, groupDetourInPdf
         } = body;
+
+        {
+            const attachErr = attachmentUrlError(attachmentPath, null, "Attachment")
+                || attachmentUrlError(lpoAttachmentPath, null, "LPO attachment");
+            if (attachErr) return NextResponse.json({ error: attachErr }, { status: 400 });
+        }
 
         // Accepts either the new `timesheetIds` array (multi-timesheet invoice — same
         // customer+project, several approved timesheets combined into one invoice) or the
@@ -188,12 +201,18 @@ export async function POST(request) {
         if (timesheets.some((t) => t.customerId !== timesheet.customerId || t.projectId !== timesheet.projectId)) {
             return NextResponse.json({ error: "All selected timesheets must belong to the same customer and project" }, { status: 400 });
         }
+        // A combined invoice prices every line with the primary timesheet's overtime/holiday
+        // multipliers; mixing timesheets frozen with different multipliers would silently
+        // re-price the others, so ask for separate invoices instead.
+        if (timesheetMultipliersDiffer(timesheets)) {
+            return NextResponse.json({ error: "The selected timesheets use different overtime/holiday multipliers and cannot be combined into one invoice. Create separate invoices." }, { status: 400 });
+        }
 
         // Fetch Company Settings
         const [settingsRows] = await dbTenant("SELECT enableVat, vatPercentage, fullDayHours FROM `company_settings` LIMIT 1");
         const companySettings = settingsRows[0];
         let fullDayHours = Number(companySettings?.fullDayHours || 8);
-        if (timesheet.project_fullDayHours !== null && timesheet.project_fullDayHours !== undefined) {
+        if (Number(timesheet.project_fullDayHours) > 0) {
             fullDayHours = Number(timesheet.project_fullDayHours);
         }
 
@@ -252,9 +271,17 @@ export async function POST(request) {
         // 3. VAT logic
         const useVat = applyVat === undefined ? !!companySettings?.enableVat : Boolean(applyVat && companySettings?.enableVat);
         const vatPercentage = useVat ? (Number(companySettings?.vatPercentage) || 0) : 0;
-        const subtotal = totalInvoiceAmount;
-        const vatAmount = useVat ? (subtotal * vatPercentage / 100) : 0;
-        const grandTotal = subtotal + vatAmount + Number(adjustmentAmount || 0);
+        // Money maths in one place: lines rounded to the 2dp they are stored at, subtotal = sum of
+        // those lines, VAT rounded, adjustment added after VAT (unchanged order). Rejects an
+        // adjustment that makes the total negative.
+        const totals = computeInvoiceTotals({ lineTotals: invoiceItemsData.map((it) => it.total), vatEnabled: useVat, vatPercentage, adjustmentAmount });
+        invoiceItemsData.forEach((it, idx) => { it.total = totals.lines[idx]; });
+        const adjustmentError = validateInvoiceAdjustment(adjustmentAmount, totals.grandTotal);
+        if (adjustmentError) return NextResponse.json({ error: adjustmentError }, { status: 400 });
+        const warnings = findZeroBillingLines(invoiceItemsData);
+        const subtotal = totals.subtotal;
+        const vatAmount = totals.vatAmount;
+        const grandTotal = totals.grandTotal;
 
         // Invoice period spans every selected timesheet's own period.
         const periodStart = timesheets.reduce((min, t) => (new Date(t.periodStart) < new Date(min) ? t.periodStart : min), timesheet.periodStart);
@@ -266,7 +293,7 @@ export async function POST(request) {
             // concurrent invoice-create requests can't both grab the same timesheet.
             const [fresh] = await tx.execute(`SELECT id, status FROM \`timesheets\` WHERE id IN (${placeholders}) FOR UPDATE`, ids);
             if (fresh.length !== ids.length || fresh.some((t) => t.status === "INVOICED")) {
-                throw new Error("One or more selected timesheets is already invoiced");
+                throw new AppError("One or more selected timesheets is already invoiced", 409);
             }
 
             const [invSettings] = await tx.execute("SELECT * FROM `invoice_settings` LIMIT 1");
@@ -326,7 +353,7 @@ export async function POST(request) {
                 `, [newInvoiceId, item.description, item.quantity, item.unitPrice, item.total, item.regularHours, item.overtimeHours, item.holidayHours, item.billedHours ?? null, item.days || 0, item.blockType || null, item.vehicleId || null, item.detourBlockId || null, item.blockType === "LABOUR" ? (item.labourMode === "PERSON" ? "PERSON" : "QUANTITY") : null]);
             }
 
-            if (invSettings[0]?.lockTimesheetOnCreate !== false) {
+            if (!isFlagOff(invSettings[0]?.lockTimesheetOnCreate)) {
                 await tx.execute(`UPDATE \`timesheets\` SET status = 'INVOICED', updatedAt = NOW() WHERE id IN (${placeholders})`, ids);
             }
 
@@ -338,11 +365,18 @@ export async function POST(request) {
         const baseUrl = getPublicBaseUrl(request);
         sendInvoiceNotification(invoiceId, session, baseUrl).catch(err => console.error("Notification failed:", err));
 
-        return NextResponse.json({ success: true, invoiceId });
+        return NextResponse.json({ success: true, invoiceId, warnings });
     }
     catch (error) {
+        if (error?.code === "ER_DUP_ENTRY" || error?.errno === 1062) {
+            // invoice_timesheets/invoices UNIQUE(timesheetId): a racing second submit of the same timesheet(s).
+            const numberClash = String(error?.sqlMessage || error?.message || "").includes("invoiceNumber");
+            return NextResponse.json({ error: numberClash
+                ? "That invoice number was just taken by another invoice. Please try again."
+                : "One or more selected timesheets is already invoiced (or this invoice was just created). Reload and check the invoice list." }, { status: 409 });
+        }
         console.error("Failed to create invoice:", error);
-        return NextResponse.json({ error: error.message }, { status: 500 });
+        return NextResponse.json({ error: publicErrorMessage(error, "Failed to create invoice") }, { status: error instanceof AppError ? error.status : 500 });
     }
 }
 
@@ -475,14 +509,18 @@ async function sendInvoiceNotification(invoiceId, actingUser, baseUrl) {
     } catch (e) {
         console.error("PDF attachment failed:", e);
     }
+    // Without the invoice PDF there is nothing meaningful to send: skip the (best-effort) e-mail
+    // rather than mailing the customer an invoice notice with no invoice attached.
+    if (!attachments.some((a) => a.filename === `${invoice.invoiceNumber}.pdf`)) {
+        console.error(`Invoice ${invoice.invoiceNumber}: PDF missing, automatic customer e-mail NOT sent.`);
+        return;
+    }
 
     const [senderRows] = await dbTenant("SELECT name, phone FROM `users` WHERE id = ? LIMIT 1", [actingUser?.userId]);
     const sender = senderRows?.[0] || {};
     const logoUrl = companySettings.pdfLogoUrl || brandingRows[0]?.logoUrl || "";
     const absoluteLogoUrl = !logoUrl ? "" : /^https?:\/\//i.test(logoUrl) ? logoUrl : (baseUrl ? `${baseUrl}${logoUrl.startsWith("/") ? "" : "/"}${logoUrl}` : "");
-    const logoHtml = absoluteLogoUrl
-        ? `<img src="${absoluteLogoUrl}" alt="${appName}" style="height:42px; width:auto; object-fit:contain;" />`
-        : `<div style="display:flex; align-items:center; gap:10px;"><div style="width:42px; height:42px; border-radius:12px; background:#4f46e5; display:flex; align-items:center; justify-content:center; color:#fff; font-weight:700; font-size:16px;">${appInitials}</div><div style="font-size:18px; font-weight:700; color:#0f172a;">${appName}</div></div>`;
+    const logoHtml = buildEmailLogoHtml({ absoluteLogoUrl, appName, appInitials });
 
     const { sendMail } = await import("@/app/lib/email");
     await sendMail({

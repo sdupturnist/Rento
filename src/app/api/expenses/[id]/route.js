@@ -4,6 +4,8 @@ import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { deleteFilesByUrl } from "@/app/lib/storage";
+import { expenseInputError } from "@/app/lib/field-limits";
+import { attachmentUrlError } from "@/app/lib/upload-url";
 
 export async function GET(request, { params }) {
     try {
@@ -87,6 +89,8 @@ export async function PUT(request, { params }) {
                 return NextResponse.json({ message: "Amount must be a positive number" }, { status: 400 });
             }
         }
+        const inputError = expenseInputError({ amount, description, attachmentUrl });
+        if (inputError) return NextResponse.json({ message: inputError }, { status: 400 });
 
         const fields = [];
         const values = [];
@@ -105,6 +109,8 @@ export async function PUT(request, { params }) {
             fields.push("attachmentUrl = ?"); values.push(attachmentUrl);
             const [oldRows] = await dbTenant("SELECT attachmentUrl FROM `expenses` WHERE id = ? LIMIT 1", [id]);
             oldAttachmentUrl = oldRows?.[0]?.attachmentUrl || null;
+            const urlErr = attachmentUrlError(attachmentUrl, oldAttachmentUrl);
+            if (urlErr) return NextResponse.json({ message: urlErr }, { status: 400 });
         }
         fields.push("updatedAt = NOW()");
 

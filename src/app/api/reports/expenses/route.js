@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { dbTenant } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
+import { expenseMonthKey } from "@/app/lib/report-dates";
 
 export async function GET(request) {
     try {
@@ -64,6 +65,7 @@ export async function GET(request) {
         let totalAmount = 0;
         const byType = {};
         const byMonth = {};
+        const byStatus = {};
 
         const formatted = (expenses || []).map(exp => {
             const amt = parseFloat(exp.amount) || 0;
@@ -72,9 +74,10 @@ export async function GET(request) {
             const typeName = exp.expenseType_name || "Unknown";
             byType[typeName] = (byType[typeName] || 0) + amt;
 
-            const dStr = exp.date instanceof Date ? exp.date.toISOString() : String(exp.date);
-            const monthStr = dStr.substring(0, 7);
+            const monthStr = expenseMonthKey(exp.date);
             byMonth[monthStr] = (byMonth[monthStr] || 0) + amt;
+            const st = exp.status || "UNKNOWN";
+            byStatus[st] = (byStatus[st] || 0) + amt;
 
             return {
                 ...exp,
@@ -92,6 +95,9 @@ export async function GET(request) {
             summary: {
                 totalAmount,
                 byType: Object.entries(byType).map(([name, amount]) => ({ name, amount })),
+                // Totals above include DRAFT as well as CONFIRMED expenses (use the Status filter to
+                // narrow); this split makes that visible.
+                byStatus: Object.entries(byStatus).map(([status, amount]) => ({ status, amount })),
                 byMonth: Object.entries(byMonth).map(([month, amount]) => ({ month, amount })).sort((a, b) => a.month.localeCompare(b.month))
             }
         });

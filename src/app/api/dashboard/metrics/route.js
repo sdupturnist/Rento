@@ -54,6 +54,7 @@ export async function GET() {
             dbTenant(
                 `SELECT COUNT(*) as cnt FROM \`vehicles\` v
                  WHERE v.status = 'ACTIVE'
+                 AND (v.registrationExpiry IS NULL OR v.registrationExpiry >= ?)
                  AND NOT EXISTS (
                      SELECT 1 FROM \`assignment_blocks\` ab
                      JOIN \`assignments\` a ON a.id = ab.assignmentId
@@ -62,7 +63,7 @@ export async function GET() {
                      AND a.status = 'ACTIVE'
                      AND ab.startDate <= ? AND ab.endDate >= ?
                  )`,
-                [fmt(thirtyDaysFromNow), fmt(startOfDay)]
+                [fmt(today), fmt(thirtyDaysFromNow), fmt(startOfDay)]
              ),
 
             // Active assignments (currently running)
@@ -77,7 +78,7 @@ export async function GET() {
 
             // Vehicles with assignments (for utilization graph + snapshot)
             dbTenant(
-                `SELECT v.id, v.vehicleCode, v.status,
+                `SELECT v.id, v.vehicleCode, v.status, v.registrationExpiry,
                         vt.name as vehicleTypeName,
                         ab.id as blockId, ab.startDate, ab.endDate,
                         a.id as assignmentId,
@@ -92,15 +93,15 @@ export async function GET() {
                  LEFT JOIN \`customers\` c ON c.id = a.customerId
                  LEFT JOIN \`projects\` p ON p.id = a.projectId
                  WHERE v.status IN ('ACTIVE','UNDER_MAINTENANCE','EXPIRED_REGISTRATION')
-                 ORDER BY ab.startDate ASC
-                 LIMIT 50`,
+                 ORDER BY ab.startDate ASC, v.id ASC
+                 LIMIT 5000`,
                 [fmt(startOfDay)]
             ),
 
-            // Revenue this month (all non-cancelled invoices in current month)
+            // Revenue this month (issued invoices only: DRAFT and CANCELLED excluded, same as the VAT report)
             dbTenant(
                 `SELECT COALESCE(SUM(grandTotal), 0) as total FROM \`invoices\`
-                 WHERE status != 'CANCELLED' AND \`date\` >= ? AND \`date\` <= ?`,
+                 WHERE status NOT IN ('DRAFT', 'CANCELLED') AND \`date\` >= ? AND \`date\` <= ?`,
                 [fmt(startOfMonth), fmt(endOfMonth)]
             ),
 
@@ -122,7 +123,7 @@ export async function GET() {
                 `SELECT c.companyName, COALESCE(SUM(i.grandTotal), 0) as total
                  FROM \`invoices\` i
                  LEFT JOIN \`customers\` c ON c.id = i.customerId
-                 WHERE i.status != 'CANCELLED' AND i.\`date\` >= ? AND i.\`date\` <= ?
+                 WHERE i.status NOT IN ('DRAFT', 'CANCELLED') AND i.\`date\` >= ? AND i.\`date\` <= ?
                  AND i.customerId IS NOT NULL
                  GROUP BY i.customerId, c.companyName
                  ORDER BY total DESC
@@ -184,7 +185,8 @@ export async function GET() {
                     id: v.id,
                     vehicleCode: v.vehicleCode,
                     type: v.vehicleTypeName || "-",
-                    status: v.status,
+                    // Same derived status the vehicles list shows for an expired registration.
+                    status: v.registrationExpiry && new Date(v.registrationExpiry) < today ? "EXPIRED_REGISTRATION" : v.status,
                     assignment: isCurrentlyAssigned ? {
                         customerName: v.customerName,
                         projectName: v.projectName || "-",

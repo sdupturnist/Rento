@@ -4,6 +4,7 @@ import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { differenceInDays } from "date-fns";
 import { getLabourSettingsStrict } from "@/app/lib/labour-mode";
+import { parsePaging } from "@/app/lib/paging";
 
 export async function GET(request) {
     try {
@@ -18,8 +19,7 @@ export async function GET(request) {
         }
 
         const { searchParams } = new URL(request.url);
-        const page = parseInt(searchParams.get("page") || "1") || 1;
-        const perPage = parseInt(searchParams.get("perPage") || "50") || 50;
+        const { page, perPage } = parsePaging(searchParams, { defaultPerPage: 50, maxPerPage: 200 });
         const labourId = searchParams.get("labourId");
         const dateFrom = searchParams.get("dateFrom");
         const dateTo = searchParams.get("dateTo");
@@ -48,6 +48,7 @@ export async function GET(request) {
         const [labourers] = await dbTenant(`
             SELECT o.id, o.labourType FROM \`labours\` o
             ${whereClause}
+            ORDER BY o.id ASC
             LIMIT ${Number(perPage)} OFFSET ${Number(offset)}
         `, params);
 

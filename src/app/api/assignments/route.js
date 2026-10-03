@@ -19,6 +19,10 @@ import {
 import { isValidShiftDuration, isValidShiftTimeString } from "@/app/lib/shift-utils";
 import { ensureAssignmentBlockShiftColumns } from "@/app/lib/assignment-block-columns";
 import { isSafeUploadUrl } from "@/app/lib/file-storage";
+import { zodErrorBody } from "@/app/lib/zod-response";
+import { endsBeforeStartDay } from "@/app/lib/field-limits";
+import { parsePaging } from "@/app/lib/paging";
+import { escapeLike } from "@/app/lib/sql-like";
 
 const attachmentSchema = z.object({
     name: z.string().min(1),
@@ -79,6 +83,9 @@ const blockSchema = z.object({
 }).refine(b => !b.isTimedShift || isValidShiftDuration(b.shiftDurationHours), {
     message: "Shift duration must be greater than 0 and at most 24 hours.",
     path: ["shiftDurationHours"],
+}).refine(b => !endsBeforeStartDay(b.startDate, b.endDate), {
+    message: "Block end date cannot be before its start date",
+    path: ["endDate"],
 });
 
 const createAssignmentSchema = z.object({
@@ -98,6 +105,9 @@ const createAssignmentSchema = z.object({
 }).refine(d => d.isInternal || (d.projectId != null && d.projectId > 0), {
     message: "Project is required for non-internal assignments",
     path: ["projectId"],
+}).refine(d => !endsBeforeStartDay(d.startDate, d.endDate), {
+    message: "End date cannot be before start date",
+    path: ["endDate"],
 });
 
 export async function GET(request) {
@@ -107,8 +117,7 @@ export async function GET(request) {
     if (!canView) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
     const { searchParams } = new URL(request.url);
-    const page = parseInt(searchParams.get("page") || "1") || 1;
-    const perPage = parseInt(searchParams.get("perPage") || "10") || 10;
+    const { page, perPage } = parsePaging(searchParams, { defaultPerPage: 10 });
     const status = searchParams.get("status");
     const search = searchParams.get("search");
     const customerId = searchParams.get("customerId");
@@ -156,7 +165,7 @@ export async function GET(request) {
     }
     if (search) {
         whereClause += " AND (a.assignmentCode LIKE ? OR c.companyName LIKE ? OR p.name LIKE ?)";
-        const s = `%${search}%`;
+        const s = `%${escapeLike(search)}%`;
         params.push(s, s, s);
     }
 
@@ -298,7 +307,8 @@ function enrichBlock(b) {
 export async function POST(request) {
     const session = await getSession();
     if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
-    const canEdit = await verifySessionPermission(session, "Assignment", "Edit");
+    // Creating needs "Add" (what the New page gates on) or "Edit" (the original requirement, kept).
+    const canEdit = ((await verifySessionPermission(session, "Assignment", "Add")) || (await verifySessionPermission(session, "Assignment", "Edit")));
     if (!canEdit) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
     try {
@@ -344,6 +354,18 @@ export async function POST(request) {
             // inside this transaction so concurrent bookings can't double-allocate
             // the same vehicle/operator/material/labour on the same date (TOCTOU).
             await lockAssignmentResources(tx, parsed.blocks);
+
+            // Double-click / double-submit guard (the first request's commit is visible here
+            // because the resource row locks above serialise same-resource creates), and the
+            // same "expired registration" rule the vehicle pickers already apply in the UI.
+            const { assertNoRecentDuplicateAssignment, assertVehiclesRegistrationValid } = await import("@/app/lib/duplicate-guards");
+            await assertNoRecentDuplicateAssignment(tx, parsed);
+            await assertVehiclesRegistrationValid(tx, parsed.blocks.flatMap(b =>
+                b.blockType === "DETOUR"
+                    ? (b.detourChildren || []).map(c => c.vehicleId)
+                    : [b.vehicleId]
+            ));
+
             await validateAssignmentBlocks(parsed.blocks, null, tx);
 
             const { code } = await reserveSequentialCode(tx, {
@@ -440,7 +462,7 @@ export async function POST(request) {
         return NextResponse.json({ id: assignmentId, success: true }, { status: 201 });
     } catch (error) {
         if (error instanceof z.ZodError) {
-            return NextResponse.json({ message: "Validation error", errors: error.issues }, { status: 400 });
+            return NextResponse.json(zodErrorBody(error, "Validation error"), { status: 400 });
         }
         if (error instanceof AppError) {
             return NextResponse.json({ message: error.message }, { status: error.status });
