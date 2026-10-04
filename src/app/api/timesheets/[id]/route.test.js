@@ -37,3 +37,47 @@ describe("PATCH /api/timesheets/[id] unapprove", () => {
         expect(unapproveLog[3]).toContain("/uploads/signed-scan.pdf");
     });
 });
+
+describe("PATCH /api/timesheets/[id] display-only changes on an APPROVED timesheet", () => {
+    const call = (body) => PATCH({ json: async () => body }, { params: Promise.resolve({ id: "3" }) });
+    const stored = (status, approved) => dbTenant.mockImplementation(async (sql) => {
+        if (/^SELECT status, approvedAt, attachmentPath/.test(sql)) {
+            return [[{ status, approvedAt: approved ? new Date() : null, attachmentPath: null }]];
+        }
+        if (/^SELECT \*/.test(sql)) return [[{ id: 3 }]];
+        return [{ affectedRows: 1 }];
+    });
+
+    it("lets the view mode be changed (it changes how the timesheet is shown, not its data)", async () => {
+        stored("DRAFT", true);
+        for (const viewMode of ["DETAILED", "GROUP_BY_RESOURCE", "GROUP_BY_DETOUR"]) {
+            const res = await call({ action: "update-view-mode", viewMode });
+            expect(res.status).toBe(200);
+        }
+        expect(dbTenant.mock.calls.some(([sql]) => /SET viewMode = \?/.test(sql))).toBe(true);
+    });
+
+    it("lets the PDF include-options be changed", async () => {
+        stored("DRAFT", true);
+        const res = await call({ action: "update-pdf-preferences", includeVehicleDetailsInPdf: true, includeOperatorInPdf: false, includeShiftTimeInPdf: true, includeBilledHoursInPdf: false });
+        expect(res.status).toBe(200);
+        expect(dbTenant.mock.calls.some(([sql]) => /includeVehicleDetailsInPdf = \?/.test(sql))).toBe(true);
+    });
+
+    it("still refuses to change the DATA of an approved timesheet (status, notes)", async () => {
+        stored("DRAFT", true);
+        expect((await call({ status: "DRAFT" })).status).toBe(403);
+        expect((await call({ action: "update-notes", notes: "x" })).status).toBe(403);
+    });
+
+    it("rejects an unknown view mode", async () => {
+        stored("DRAFT", true);
+        expect((await call({ action: "update-view-mode", viewMode: "EVIL" })).status).toBe(400);
+    });
+
+    it("an INVOICED timesheet stays fully locked, view mode included", async () => {
+        stored("INVOICED", true);
+        expect((await call({ action: "update-view-mode", viewMode: "DETAILED" })).status).toBe(403);
+        expect((await call({ action: "update-pdf-preferences" })).status).toBe(403);
+    });
+});

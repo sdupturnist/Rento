@@ -8,6 +8,9 @@ import { ensureTimesheetColumns } from "@/app/lib/timesheet-schema";
 import { deleteFilesByUrl } from "@/app/lib/storage";
 import { attachmentUrlError } from "@/app/lib/upload-url";
 
+// Same values the timesheet screen's "View mode" selector offers.
+const TIMESHEET_VIEW_MODES = ["DETAILED", "GROUP_BY_RESOURCE", "GROUP_BY_DETOUR"];
+
 export async function GET(request, props) {
     const params = await props.params;
     const session = await verifySession();
@@ -188,8 +191,15 @@ export async function PATCH(request, props) {
         if (freshTimesheet.status === "INVOICED") {
             return NextResponse.json({ error: "Cannot modify or unapprove an invoiced timesheet. You must delete the invoice first." }, { status: 403 });
         }
-        if (freshTimesheet.approvedAt && action !== "unapprove" && status !== "EXPORTED") {
+        // Approval freezes the timesheet's DATA. Choosing HOW it is displayed/printed (view mode and the
+        // PDF include-options) changes no hours, rates or amounts, so it stays allowed after approval
+        // (an invoiced timesheet is still fully locked above).
+        const isDisplayOnlyAction = action === "update-view-mode" || action === "update-pdf-preferences";
+        if (freshTimesheet.approvedAt && action !== "unapprove" && status !== "EXPORTED" && !isDisplayOnlyAction) {
             return NextResponse.json({ error: "Cannot modify approved timesheet." }, { status: 403 });
+        }
+        if (action === "update-view-mode" && !TIMESHEET_VIEW_MODES.includes(viewMode || "DETAILED")) {
+            return NextResponse.json({ error: "Invalid view mode." }, { status: 400 });
         }
 
         if (action === "approve") {
