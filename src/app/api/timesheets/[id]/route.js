@@ -144,6 +144,19 @@ export async function DELETE(request, props) {
             return NextResponse.json({ error: "Cannot delete approved or invoiced timesheet." }, { status: 403 });
         }
 
+        const [invRows] = await dbTenant(
+            `SELECT DISTINCT i.invoiceNumber FROM \`invoices\` i
+             LEFT JOIN \`invoice_timesheets\` it ON it.invoiceId = i.id
+             WHERE i.timesheetId = ? OR it.timesheetId = ? LIMIT 5`,
+            [id, id]
+        );
+        if (invRows && invRows.length > 0) {
+            return NextResponse.json(
+                { error: `Cannot delete — this timesheet is on invoice ${invRows.map(r => r.invoiceNumber).join(", ")}. Delete the invoice first.` },
+                { status: 403 }
+            );
+        }
+
         await withTenantTransaction(async (tx) => {
             await tx.execute("DELETE FROM `timesheet_lines` WHERE timesheetId = ?", [id]);
             await tx.execute("DELETE FROM `timesheets` WHERE id = ?", [id]);

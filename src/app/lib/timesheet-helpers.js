@@ -372,9 +372,11 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
  * originally pulling DTLs in. Once that timesheet is approved (or invoiced),
  * its DTLs must be locked — editing/deleting them afterward would silently
  * desync the already-approved/billed totals from the source data.
+ * `anyStatus: true` also matches DRAFT timesheets (used for deletes: a log that has been pulled
+ * into any timesheet can't be deleted until that timesheet is deleted first).
  * Used by: api/time-logs/route.js (bulk DELETE), api/time-logs/[id]/route.js (PUT, DELETE)
  */
-export async function findBlockingTimesheet(dtl) {
+export async function findBlockingTimesheet(dtl, { anyStatus = false } = {}) {
     const [rows] = await dbTenant(`
         SELECT id, timesheetCode, status, approvedAt
         FROM \`timesheets\`
@@ -382,7 +384,7 @@ export async function findBlockingTimesheet(dtl) {
           AND customerId <=> ?
           AND projectId <=> ?
           AND periodStart <= ? AND periodEnd >= ?
-          AND (approvedAt IS NOT NULL OR status = 'INVOICED')
+          ${anyStatus ? "" : "AND (approvedAt IS NOT NULL OR status = 'INVOICED')"}
         LIMIT 1
     `, [dtl.isInternal ? 1 : 0, dtl.customerId, dtl.projectId, dtl.date, dtl.date]);
     return rows?.[0] || null;
@@ -457,4 +459,10 @@ export function findZeroBilledResources(lines) {
     return [...totals.values()]
         .filter((e) => Math.round(e.amount * 100) === 0)
         .map((e) => `${e.name} (${e.blockType.toLowerCase()}) bills 0 on this timesheet - its rate is 0 or missing.`);
+}
+
+/** Wording for the "log is in a timesheet" refusal. */
+export function describeBlockingTimesheet(ts) {
+    const kind = ts.status === "INVOICED" ? "an invoiced" : ts.approvedAt ? "an approved" : "a";
+    return `${kind} timesheet (${ts.timesheetCode})`;
 }

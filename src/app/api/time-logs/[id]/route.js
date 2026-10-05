@@ -5,7 +5,7 @@ import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { toLocalDateStr } from "@/app/lib/date-utils";
-import { findBlockingTimesheet } from "@/app/lib/timesheet-helpers";
+import { findBlockingTimesheet, describeBlockingTimesheet } from "@/app/lib/timesheet-helpers";
 import { isDateWithinRange } from "@/app/lib/booking-guards";
 import { computeShiftStartAt, computeShiftEndAt, formatShiftLabel, isValidShiftTimeString } from "@/app/lib/shift-utils";
 import { ensureDailyTimeLogColumns } from "@/app/lib/daily-time-log-columns";
@@ -382,10 +382,10 @@ export async function DELETE(request, { params }) {
         if (!existing || existing.length === 0)
             return NextResponse.json({ message: "Time log not found" }, { status: 404 });
 
-        const blockingTimesheet = await findBlockingTimesheet(existing[0]);
+        const blockingTimesheet = await findBlockingTimesheet(existing[0], { anyStatus: true });
         if (blockingTimesheet) {
             return NextResponse.json(
-                { message: `Cannot delete — this log is part of ${blockingTimesheet.status === "INVOICED" ? "an invoiced" : "an approved"} timesheet (${blockingTimesheet.timesheetCode}).` },
+                { message: `Cannot delete — this log is part of ${describeBlockingTimesheet(blockingTimesheet)}. Delete that timesheet first.` },
                 { status: 403 }
             );
         }

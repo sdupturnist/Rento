@@ -259,6 +259,23 @@ export async function PUT(request, { params }) {
             );
         }
 
+        // Customer / project / internal flag are frozen once any time log exists: logs copy them at
+        // creation and timesheets/invoices group by them, so changing the header would split the
+        // assignment's billing across two customers/projects.
+        const scopeChanged =
+            Number(existingAssignment.customerId ?? 0) !== Number(data.customerId ?? 0) ||
+            Number(existingAssignment.projectId ?? 0) !== Number(data.projectId ?? 0) ||
+            (existingAssignment.isInternal ? 1 : 0) !== (data.isInternal ? 1 : 0);
+        if (scopeChanged) {
+            const [[logCount]] = await dbTenant(`SELECT COUNT(*) AS cnt FROM \`daily_time_logs\` WHERE assignmentId = ?`, [id]);
+            if (Number(logCount?.cnt) > 0) {
+                return NextResponse.json(
+                    { message: "Cannot change the customer or project: this assignment already has time logs. Delete its time logs first (or create a new assignment)." },
+                    { status: 409 }
+                );
+            }
+        }
+
         // Fetch all existing blocks (both top-level and children)
         const [existBlocks] = await dbTenant(`SELECT * FROM \`assignment_blocks\` WHERE assignmentId = ?`, [id]);
         const existingBlocks = existBlocks || [];
@@ -336,7 +353,7 @@ export async function PUT(request, { params }) {
                 const removedIds = existingBlocks.filter(b => blocksToDelete.includes(b.id) || blocksToDelete.includes(b.detourBlockId)).map(b => b.id);
                 const lockedCodes = await findLockedLogTimesheetsForBlocks(tx, removedIds);
                 if (lockedCodes.length > 0) {
-                    throw new AppError(`Cannot remove a block whose time logs are part of approved/invoiced timesheet(s) ${lockedCodes.join(", ")}.`, 409);
+                    throw new AppError(`Cannot remove a block whose time logs are part of timesheet(s) ${lockedCodes.join(", ")}.`, 409);
                 }
             }
 
@@ -407,7 +424,7 @@ export async function PUT(request, { params }) {
                         const childrenToDelete = existingChildren.filter(c => !incomingChildIds.includes(c.id));
                         const lockedChildCodes = await findLockedLogTimesheetsForBlocks(tx, childrenToDelete.map(c => c.id));
                         if (lockedChildCodes.length > 0) {
-                            throw new AppError(`Cannot remove a detour slot whose time logs are part of approved/invoiced timesheet(s) ${lockedChildCodes.join(", ")}.`, 409);
+                            throw new AppError(`Cannot remove a detour slot whose time logs are part of timesheet(s) ${lockedChildCodes.join(", ")}.`, 409);
                         }
 
                         for (const child of childrenToDelete) {

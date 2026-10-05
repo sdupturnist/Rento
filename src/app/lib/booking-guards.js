@@ -11,14 +11,14 @@ import { toLocalDateStr } from "@/app/lib/date-utils";
  * the same matching findBlockingTimesheet() (timesheet-helpers.js) and generate/route.js use.
  * LOCKED_LOG_SQL is that rule as an EXISTS fragment so it can be dropped into DELETE/SELECT.
  */
-export function lockedLogSql(alias = "l") {
+export function lockedLogSql(alias = "l", { anyStatus = false } = {}) {
     return `EXISTS (
         SELECT 1 FROM \`timesheets\` lt
         WHERE lt.isInternal = IFNULL(${alias}.isInternal, 0)
           AND lt.customerId <=> ${alias}.customerId
           AND lt.projectId <=> ${alias}.projectId
           AND DATE(lt.periodStart) <= DATE(${alias}.date) AND DATE(lt.periodEnd) >= DATE(${alias}.date)
-          AND (lt.approvedAt IS NOT NULL OR lt.status = 'INVOICED')
+          ${anyStatus ? "" : "AND (lt.approvedAt IS NOT NULL OR lt.status = 'INVOICED')"}
     )`;
 }
 
@@ -131,7 +131,7 @@ export async function getAssignmentDeleteBlocker(assignmentId, status, executor 
 }
 
 /** Timesheet codes that freeze any time log belonging to the given assignment blocks (empty = safe to delete them). */
-export async function findLockedLogTimesheetsForBlocks(executor, blockIds) {
+export async function findLockedLogTimesheetsForBlocks(executor, blockIds, { anyStatus = true } = {}) {
     if (!blockIds || blockIds.length === 0) return [];
     const ph = blockIds.map(() => "?").join(",");
     const [rows] = await executor.execute(
@@ -140,7 +140,7 @@ export async function findLockedLogTimesheetsForBlocks(executor, blockIds) {
          JOIN \`timesheets\` t ON t.isInternal = IFNULL(l.isInternal, 0)
           AND t.customerId <=> l.customerId AND t.projectId <=> l.projectId
           AND DATE(t.periodStart) <= DATE(l.date) AND DATE(t.periodEnd) >= DATE(l.date)
-          AND (t.approvedAt IS NOT NULL OR t.status = 'INVOICED')
+          ${anyStatus ? "" : "AND (t.approvedAt IS NOT NULL OR t.status = 'INVOICED')"}
          WHERE l.assignmentBlockId IN (${ph})
          LIMIT 10`,
         blockIds
@@ -164,7 +164,7 @@ export async function trimAutoLogsOutsideRanges(assignmentId, assignmentStart, a
                 (b.id IS NOT NULL AND (DATE(l.date) < DATE(b.startDate) OR DATE(l.date) > DATE(b.endDate)))
              OR (b.id IS NULL AND (DATE(l.date) < DATE(?) OR DATE(l.date) > DATE(?)))
            )
-           AND NOT ${lockedLogSql("l")}`,
+           AND NOT ${lockedLogSql("l", { anyStatus: true })}`,
         [assignmentId, assignmentStart, assignmentEnd]
     );
 }

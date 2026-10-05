@@ -6,7 +6,7 @@ import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { toLocalDateStr } from "@/app/lib/date-utils";
 import { ensureDailyTimeLogColumns } from "@/app/lib/daily-time-log-columns";
-import { findBlockingTimesheet } from "@/app/lib/timesheet-helpers";
+import { findBlockingTimesheet, describeBlockingTimesheet } from "@/app/lib/timesheet-helpers";
 import { computeShiftStartAt, computeShiftEndAt, formatShiftLabel, isValidShiftTimeString } from "@/app/lib/shift-utils";
 import { checkTimeLogShiftConflict, checkFutureBlockShiftConflict } from "@/app/lib/availability";
 import { splitOperatorHours, splitLabourHours } from "@/app/lib/hour-split";
@@ -518,10 +518,10 @@ export async function DELETE(request) {
         const placeholders = ids.map(() => "?").join(",");
         const [logsToDelete] = await dbTenant(`SELECT * FROM \`daily_time_logs\` WHERE id IN (${placeholders})`, ids);
         for (const log of logsToDelete) {
-            const blockingTimesheet = await findBlockingTimesheet(log);
+            const blockingTimesheet = await findBlockingTimesheet(log, { anyStatus: true });
             if (blockingTimesheet) {
                 return NextResponse.json(
-                    { message: `Cannot delete — one or more selected logs are part of ${blockingTimesheet.status === "INVOICED" ? "an invoiced" : "an approved"} timesheet (${blockingTimesheet.timesheetCode}). Deselect it and try again.` },
+                    { message: `Cannot delete — one or more selected logs are part of ${describeBlockingTimesheet(blockingTimesheet)}. Deselect it (or delete that timesheet first) and try again.` },
                     { status: 403 }
                 );
             }
