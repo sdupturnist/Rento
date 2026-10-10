@@ -11,6 +11,7 @@ import {
     getAssignmentDeleteBlocker,
     lockedLogSql,
 } from "./booking-guards";
+import { timesheetCoversAssignmentSql } from "./timesheet-helpers";
 
 describe("isDateWithinRange", () => {
     it("is inclusive on both ends", () => {
@@ -113,6 +114,10 @@ describe("lockedLogSql", () => {
     it("only matches approved/invoiced timesheets by default, any timesheet with anyStatus", () => {
         expect(lockedLogSql("l")).toMatch(/approvedAt IS NOT NULL/);
         expect(lockedLogSql("l", { anyStatus: true })).not.toMatch(/approvedAt/);
+    });
+    it("only locks a log through a timesheet that covers the log's own assignment (or an unlinked legacy one)", () => {
+        const sql = lockedLogSql("l");
+        expect(sql).toContain(timesheetCoversAssignmentSql("lt", "l.assignmentId"));
     });
 });
 

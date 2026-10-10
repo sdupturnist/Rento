@@ -169,36 +169,41 @@ export async function getTimesheetById(id) {
     const [settingsRows] = await dbTenant(`SELECT * FROM \`company_settings\` LIMIT 1`, []);
     const companySettings = settingsRows?.[0] || null;
 
-    // Outdated check — use isInternal flag or customerId
+    // Outdated check — use isInternal flag or customerId. Several timesheets can share one
+    // customer/project/period, so when this timesheet is linked to specific assignments only
+    // changes to THOSE assignments make it outdated (legacy unlinked timesheets stay scope-wide).
     let isOutdated = false;
+    const assignmentIds = assignments.map((a) => a.id);
+    const dtlScope = assignmentIds.length ? ` AND assignmentId IN (${assignmentIds.map(() => "?").join(",")})` : "";
+    const blockScope = assignmentIds.length ? ` AND ab.assignmentId IN (${assignmentIds.map(() => "?").join(",")})` : "";
     try {
         if (ts.isInternal) {
             const [dtlRows] = await dbTenant(`
                 SELECT updatedAt FROM \`daily_time_logs\`
-                WHERE isInternal = 1 AND date BETWEEN ? AND ? AND updatedAt > ?
+                WHERE isInternal = 1 AND date BETWEEN ? AND ? AND updatedAt > ?${dtlScope}
                 ORDER BY updatedAt DESC LIMIT 1
-            `, [ts.periodStart, ts.periodEnd, ts.generatedAt]);
+            `, [ts.periodStart, ts.periodEnd, ts.generatedAt, ...assignmentIds]);
             const [blockRows] = await dbTenant(`
                 SELECT ab.updatedAt FROM \`assignment_blocks\` ab
                 JOIN \`assignments\` a ON a.id = ab.assignmentId
-                WHERE a.isInternal = 1 AND ab.startDate <= ? AND ab.endDate >= ? AND ab.updatedAt > ?
+                WHERE a.isInternal = 1 AND ab.startDate <= ? AND ab.endDate >= ? AND ab.updatedAt > ?${blockScope}
                 LIMIT 1
-            `, [ts.periodEnd, ts.periodStart, ts.generatedAt]);
+            `, [ts.periodEnd, ts.periodStart, ts.generatedAt, ...assignmentIds]);
             isOutdated = (dtlRows?.length ?? 0) > 0 || (blockRows?.length ?? 0) > 0;
         } else {
             const [dtlRows] = await dbTenant(`
                 SELECT updatedAt FROM \`daily_time_logs\`
                 WHERE customerId = ? AND (projectId = ? OR (projectId IS NULL AND ? IS NULL))
-                  AND date BETWEEN ? AND ? AND updatedAt > ?
+                  AND date BETWEEN ? AND ? AND updatedAt > ?${dtlScope}
                 ORDER BY updatedAt DESC LIMIT 1
-            `, [ts.customerId, ts.projectId || null, ts.projectId || null, ts.periodStart, ts.periodEnd, ts.generatedAt]);
+            `, [ts.customerId, ts.projectId || null, ts.projectId || null, ts.periodStart, ts.periodEnd, ts.generatedAt, ...assignmentIds]);
             const [blockRows] = await dbTenant(`
                 SELECT ab.updatedAt FROM \`assignment_blocks\` ab
                 JOIN \`assignments\` a ON a.id = ab.assignmentId
                 WHERE a.customerId = ? AND (a.projectId = ? OR (a.projectId IS NULL AND ? IS NULL))
-                  AND ab.startDate <= ? AND ab.endDate >= ? AND ab.updatedAt > ?
+                  AND ab.startDate <= ? AND ab.endDate >= ? AND ab.updatedAt > ?${blockScope}
                 LIMIT 1
-            `, [ts.customerId, ts.projectId || null, ts.projectId || null, ts.periodEnd, ts.periodStart, ts.generatedAt]);
+            `, [ts.customerId, ts.projectId || null, ts.projectId || null, ts.periodEnd, ts.periodStart, ts.generatedAt, ...assignmentIds]);
             isOutdated = (dtlRows?.length ?? 0) > 0 || (blockRows?.length ?? 0) > 0;
         }
     } catch (_) {}

@@ -1076,7 +1076,7 @@ CREATE TABLE IF NOT EXISTS `timesheets` (
   `labourOtEnabled` tinyint(1) DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `Timesheet_timesheetCode_key` (`timesheetCode`),
-  UNIQUE KEY `Timesheet_customerId_projectId_periodStart_periodEnd_key` (`customerId`,`projectId`,`periodStart`,`periodEnd`),
+  KEY `Timesheet_customerId_projectId_periodStart_periodEnd_idx` (`customerId`,`projectId`,`periodStart`,`periodEnd`),
   KEY `Timesheet_projectId_fkey` (`projectId`),
   KEY `Timesheet_approvedBy_fkey` (`approvedBy`),
   KEY `timesheets_period_idx` (`periodStart`,`periodEnd`),

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { aggregateLogsIntoLines } from "./timesheet-helpers";
+import { aggregateLogsIntoLines, timesheetCoversAssignmentSql } from "./timesheet-helpers";
 
 describe("timesheet helpers - aggregateLogsIntoLines", () => {
     const defaultSettings = {
@@ -534,5 +534,16 @@ describe("timesheet helpers - aggregateLogsIntoLines", () => {
             ], defaultSettings);
             expect(lines).toHaveLength(2);
         });
+    });
+});
+
+describe("timesheetCoversAssignmentSql", () => {
+    it("covers a log when the timesheet is linked to its assignment, or has no links at all (legacy)", () => {
+        const sql = timesheetCoversAssignmentSql("t", "l.assignmentId");
+        expect(sql).toMatch(/NOT EXISTS \(SELECT 1 FROM `timesheet_assignments` cov0 WHERE cov0\.timesheetId = t\.id\)/);
+        expect(sql).toMatch(/cov1\.timesheetId = t\.id AND cov1\.assignmentId = l\.assignmentId/);
+    });
+    it("accepts a bind placeholder for the assignment", () => {
+        expect(timesheetCoversAssignmentSql("t", "?")).toMatch(/cov1\.assignmentId = \?/);
     });
 });

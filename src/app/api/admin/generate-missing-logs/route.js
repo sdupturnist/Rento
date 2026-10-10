@@ -9,6 +9,7 @@ import { computeShiftStartAt, computeShiftEndAt } from "@/app/lib/shift-utils";
 import { checkTimeLogShiftConflict } from "@/app/lib/availability";
 import { splitOperatorHours, splitLabourHours } from "@/app/lib/hour-split";
 import { getLabourSettingsStrict } from "@/app/lib/labour-mode";
+import { timesheetCoversAssignmentSql } from "@/app/lib/timesheet-helpers";
 
 export async function POST(request) {
     const session = await getSession();
@@ -76,11 +77,12 @@ export async function POST(request) {
                 // Approved / invoiced timesheet periods for this assignment's scope are frozen:
                 // never backfill a day inside one (the manual time-log POST enforces the same lock).
                 const [lockedPeriods] = await tx.execute(
-                    `SELECT DATE_FORMAT(periodStart, '%Y-%m-%d') AS startStr, DATE_FORMAT(periodEnd, '%Y-%m-%d') AS endStr
-                     FROM \`timesheets\`
-                     WHERE isInternal = ? AND customerId <=> ? AND projectId <=> ?
-                       AND (approvedAt IS NOT NULL OR status = 'INVOICED')`,
-                    [assignment.isInternal ? 1 : 0, assignment.customerId ?? null, assignment.projectId ?? null]
+                    `SELECT DATE_FORMAT(t.periodStart, '%Y-%m-%d') AS startStr, DATE_FORMAT(t.periodEnd, '%Y-%m-%d') AS endStr
+                     FROM \`timesheets\` t
+                     WHERE t.isInternal = ? AND t.customerId <=> ? AND t.projectId <=> ?
+                       AND ${timesheetCoversAssignmentSql("t", "?")}
+                       AND (t.approvedAt IS NOT NULL OR t.status = 'INVOICED')`,
+                    [assignment.isInternal ? 1 : 0, assignment.customerId ?? null, assignment.projectId ?? null, assignment.id]
                 );
                 const isLockedDay = (dateStr) => (lockedPeriods || []).some((p) => dateStr >= p.startStr && dateStr <= p.endStr);
 

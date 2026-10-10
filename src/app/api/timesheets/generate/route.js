@@ -235,14 +235,16 @@ export async function POST(request) {
             return NextResponse.json({ error: error.message }, { status: error.status });
         }
         if (error?.code === "ER_DUP_ENTRY" || error?.errno === 1062) {
-            // The database also has UNIQUE(customerId, projectId, periodStart, periodEnd): only one
-            // timesheet per customer+project+exact period, even for different assignments.
+            // Only reachable on a database that still has the old UNIQUE(customerId, projectId,
+            // periodStart, periodEnd) key, i.e. db_scripts/apply-timesheet-period-key.js has not been
+            // run yet. Assignments no longer need to be unique per period; the overlap check above
+            // already stops the same assignment being billed twice.
             const codeClash = String(error?.sqlMessage || error?.message || "").includes("timesheetCode");
             return NextResponse.json({
                 error: codeClash
                     ? "That timesheet number was just taken by another timesheet. Please try again."
-                    : "A timesheet already exists for this customer, project and exact period (the database allows only one per period). Open the existing timesheet, or generate this one for a different period.",
-                conflictType: codeClash ? "CODE" : "PERIOD_UNIQUE",
+                    : "The database still enforces the old one-timesheet-per-period rule. Ask your administrator to run: node db_scripts/apply-timesheet-period-key.js",
+                conflictType: codeClash ? "CODE" : "PERIOD_UNIQUE_LEGACY",
             }, { status: 409 });
         }
         console.error("Failed to generate timesheet:", error);

@@ -1,6 +1,7 @@
 import { dbTenant } from "@/app/lib/db";
 import { AppError } from "@/app/lib/errors";
 import { toLocalDateStr } from "@/app/lib/date-utils";
+import { timesheetCoversAssignmentSql } from "@/app/lib/timesheet-helpers";
 
 /**
  * Shared guards for assignment / time-log writes that must never touch data already frozen
@@ -18,6 +19,7 @@ export function lockedLogSql(alias = "l", { anyStatus = false } = {}) {
           AND lt.customerId <=> ${alias}.customerId
           AND lt.projectId <=> ${alias}.projectId
           AND DATE(lt.periodStart) <= DATE(${alias}.date) AND DATE(lt.periodEnd) >= DATE(${alias}.date)
+          AND ${timesheetCoversAssignmentSql("lt", `${alias}.assignmentId`)}
           ${anyStatus ? "" : "AND (lt.approvedAt IS NOT NULL OR lt.status = 'INVOICED')"}
     )`;
 }
@@ -104,6 +106,7 @@ export async function getAssignmentDeleteBlocker(assignmentId, status, executor 
          JOIN \`timesheets\` t ON t.isInternal = IFNULL(l.isInternal, 0)
           AND t.customerId <=> l.customerId AND t.projectId <=> l.projectId
           AND DATE(t.periodStart) <= DATE(l.date) AND DATE(t.periodEnd) >= DATE(l.date)
+          AND ${timesheetCoversAssignmentSql("t", "l.assignmentId")}
           AND (t.approvedAt IS NOT NULL OR t.status = 'INVOICED')
          WHERE l.assignmentId = ?
          LIMIT 10`,
@@ -140,6 +143,7 @@ export async function findLockedLogTimesheetsForBlocks(executor, blockIds, { any
          JOIN \`timesheets\` t ON t.isInternal = IFNULL(l.isInternal, 0)
           AND t.customerId <=> l.customerId AND t.projectId <=> l.projectId
           AND DATE(t.periodStart) <= DATE(l.date) AND DATE(t.periodEnd) >= DATE(l.date)
+          AND ${timesheetCoversAssignmentSql("t", "l.assignmentId")}
           ${anyStatus ? "" : "AND (t.approvedAt IS NOT NULL OR t.status = 'INVOICED')"}
          WHERE l.assignmentBlockId IN (${ph})
          LIMIT 10`,

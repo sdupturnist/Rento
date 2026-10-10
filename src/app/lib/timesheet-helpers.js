@@ -378,16 +378,32 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
  */
 export async function findBlockingTimesheet(dtl, { anyStatus = false } = {}) {
     const [rows] = await dbTenant(`
-        SELECT id, timesheetCode, status, approvedAt
-        FROM \`timesheets\`
-        WHERE isInternal = ?
-          AND customerId <=> ?
-          AND projectId <=> ?
-          AND periodStart <= ? AND periodEnd >= ?
-          ${anyStatus ? "" : "AND (approvedAt IS NOT NULL OR status = 'INVOICED')"}
+        SELECT t.id, t.timesheetCode, t.status, t.approvedAt
+        FROM \`timesheets\` t
+        WHERE t.isInternal = ?
+          AND t.customerId <=> ?
+          AND t.projectId <=> ?
+          AND t.periodStart <= ? AND t.periodEnd >= ?
+          AND ${timesheetCoversAssignmentSql("t", "?")}
+          ${anyStatus ? "" : "AND (t.approvedAt IS NOT NULL OR t.status = 'INVOICED')"}
         LIMIT 1
-    `, [dtl.isInternal ? 1 : 0, dtl.customerId, dtl.projectId, dtl.date, dtl.date]);
+    `, [dtl.isInternal ? 1 : 0, dtl.customerId, dtl.projectId, dtl.date, dtl.date, dtl.assignmentId ?? null]);
     return rows?.[0] || null;
+}
+
+/**
+ * Several timesheets may share one customer + project + period (one per assignment, or any split
+ * of the assignments), so "scope + date" alone no longer says which timesheet a log belongs to.
+ * A timesheet covers an assignment when it is linked to it in `timesheet_assignments`; an older
+ * timesheet with NO links at all keeps the legacy scope-only meaning (it covers everything in its
+ * scope and period). `tsAlias` is the timesheets alias, `assignmentExpr` an SQL expression (column
+ * such as "l.assignmentId", or "?") for the log's assignment.
+ */
+export function timesheetCoversAssignmentSql(tsAlias, assignmentExpr) {
+    return `(
+        NOT EXISTS (SELECT 1 FROM \`timesheet_assignments\` cov0 WHERE cov0.timesheetId = ${tsAlias}.id)
+        OR EXISTS (SELECT 1 FROM \`timesheet_assignments\` cov1 WHERE cov1.timesheetId = ${tsAlias}.id AND cov1.assignmentId = ${assignmentExpr})
+    )`;
 }
 
 /**

@@ -230,6 +230,7 @@ export async function POST(request) {
             isInternal: assignment.isInternal,
             customerId: assignment.customerId ?? null,
             projectId: assignment.projectId ?? null,
+            assignmentId: assignment.id,
             date: logDateStr,
         });
         if (periodLock) {
