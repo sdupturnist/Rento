@@ -109,12 +109,20 @@ function normalizeEntity(entityType) {
 
 }
 
-function buildEntityLabel(entityType, entityId) {
-    const entity = normalizeEntity(entityType);
-    return Number(entityId) > 0 ? `${entity} #${entityId}` : entity;
+// Shows the business code (e.g. VEH-1001) when known, else the raw database id ("#66").
+function entityRef(entityType, entityId, codes) {
+    if (!(Number(entityId) > 0)) return "";
+    const code = codes?.get(`${String(entityType || "").toUpperCase()}:${Number(entityId)}`);
+    return code || `#${entityId}`;
 }
 
-function simplifyAutoDescription(description, entityType, action, entityId) {
+function buildEntityLabel(entityType, entityId, codes) {
+    const entity = normalizeEntity(entityType);
+    const ref = entityRef(entityType, entityId, codes);
+    return ref ? `${entity} ${ref}` : entity;
+}
+
+function simplifyAutoDescription(description, entityType, action, entityId, codes) {
     const raw = String(description || "").trim();
     if (!raw) return "";
 
@@ -130,34 +138,34 @@ function simplifyAutoDescription(description, entityType, action, entityId) {
     if (readableAction === "Created") {
         return hasMany
             ? `The system created ${lowerEntity}.`
-            : `The system created ${lowerEntity}${Number(entityId) > 0 ? ` #${entityId}` : ""}.`;
+            : `The system created ${lowerEntity}${Number(entityId) > 0 ? ` ${entityRef(entityType, entityId, codes)}` : ""}.`;
     }
 
     if (readableAction === "Updated") {
         return hasMany
             ? `The system updated ${lowerEntity}.`
-            : `The system updated ${lowerEntity}${Number(entityId) > 0 ? ` #${entityId}` : ""}.`;
+            : `The system updated ${lowerEntity}${Number(entityId) > 0 ? ` ${entityRef(entityType, entityId, codes)}` : ""}.`;
     }
 
     if (readableAction === "Deleted") {
         return hasMany
             ? `The system deleted ${lowerEntity}.`
-            : `The system deleted ${lowerEntity}${Number(entityId) > 0 ? ` #${entityId}` : ""}.`;
+            : `The system deleted ${lowerEntity}${Number(entityId) > 0 ? ` ${entityRef(entityType, entityId, codes)}` : ""}.`;
     }
 
     if (readableAction === "Saved") {
-        return `The system saved ${lowerEntity}${Number(entityId) > 0 ? ` #${entityId}` : ""}.`;
+        return `The system saved ${lowerEntity}${Number(entityId) > 0 ? ` ${entityRef(entityType, entityId, codes)}` : ""}.`;
     }
 
-    return `The system recorded an action for ${lowerEntity}${Number(entityId) > 0 && !hasMany ? ` #${entityId}` : ""}.`;
+    return `The system recorded an action for ${lowerEntity}${Number(entityId) > 0 && !hasMany ? ` ${entityRef(entityType, entityId, codes)}` : ""}.`;
 }
 
-function simplifyManualDescription(description, entityType, action, entityId) {
+function simplifyManualDescription(description, entityType, action, entityId, codes) {
     const raw = String(description || "").trim();
     if (!raw) return "";
 
     if (raw.startsWith("{") || raw.startsWith("[")) {
-        return `A ${normalizeAction(action).toLowerCase()} action was recorded for ${normalizeEntity(entityType).toLowerCase()}${Number(entityId) > 0 ? ` #${entityId}` : ""}.`;
+        return `A ${normalizeAction(action).toLowerCase()} action was recorded for ${normalizeEntity(entityType).toLowerCase()}${Number(entityId) > 0 ? ` ${entityRef(entityType, entityId, codes)}` : ""}.`;
     }
 
     return raw
@@ -167,12 +175,12 @@ function simplifyManualDescription(description, entityType, action, entityId) {
         .replace(/^Deleted\b/i, "Deleted");
 }
 
-export function formatAuditLog(log) {
+export function formatAuditLog(log, codes) {
     const displayAction = normalizeAction(log.action);
-    const displayEntity = buildEntityLabel(log.entityType, log.entityId);
+    const displayEntity = buildEntityLabel(log.entityType, log.entityId, codes);
     const displayDescription =
-        simplifyAutoDescription(log.description, log.entityType, log.action, log.entityId) ||
-        simplifyManualDescription(log.description, log.entityType, log.action, log.entityId) ||
+        simplifyAutoDescription(log.description, log.entityType, log.action, log.entityId, codes) ||
+        simplifyManualDescription(log.description, log.entityType, log.action, log.entityId, codes) ||
         "An activity was recorded.";
 
     return {

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { formatAuditLog } from "@/app/lib/audit-log-format";
+import { resolveEntityCodes } from "@/app/lib/audit-entity-codes";
 import { readLogPage } from "@/app/lib/audit-reader";
 import { entityActivityDir } from "@/app/lib/log-paths";
 export async function GET(req) {
@@ -33,7 +34,8 @@ export async function GET(req) {
             user: entry.actor?.email ? { email: entry.actor.email, name: entry.actor.email } : null,
             userId: entry.actor?.userId ?? null,
         }));
-        return NextResponse.json(logs.map(formatAuditLog));
+        const codes = await resolveEntityCodes(logs);
+        return NextResponse.json(logs.map((log) => formatAuditLog(log, codes)));
     }
     catch (error) {
         console.error("Error fetching logs:", error);

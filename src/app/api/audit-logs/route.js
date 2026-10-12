@@ -3,6 +3,7 @@ import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { formatAuditLog } from "@/app/lib/audit-log-format";
 import { readLogPage, countLogEntries } from "@/app/lib/audit-reader";
+import { resolveEntityCodes } from "@/app/lib/audit-entity-codes";
 import { tenantAuditDir } from "@/app/lib/log-paths";
 export async function GET(request) {
     const session = await getSession();
@@ -42,8 +43,9 @@ export async function GET(request) {
             user: entry.actor?.email ? { email: entry.actor.email, name: entry.actor.email } : null,
             userId: entry.actor?.userId ?? null,
         }));
+        const codes = await resolveEntityCodes(logs);
         return NextResponse.json({
-            data: logs.map(formatAuditLog),
+            data: logs.map((log) => formatAuditLog(log, codes)),
             meta: {
                 total,
                 page,
