@@ -99,6 +99,33 @@ export async function getTimesheets(filters = {}) {
         }
     }
 
+    // The invoice each INVOICED timesheet belongs to — via the invoice_timesheets link
+    // table, falling back to the legacy single invoices.timesheetId for older invoices.
+    // Best-effort: a failure here must never break the Timesheets list itself.
+    const invoiceMap = {};
+    const invoicedIds = (timesheets || []).filter((ts) => ts.status === "INVOICED").map((ts) => ts.id);
+    if (invoicedIds.length > 0) {
+        const placeholders = invoicedIds.map(() => "?").join(",");
+        try {
+            const [linked] = await dbTenant(`
+                SELECT it.timesheetId, i.id, i.invoiceNumber, i.status
+                FROM \`invoice_timesheets\` it
+                JOIN \`invoices\` i ON i.id = it.invoiceId
+                WHERE it.timesheetId IN (${placeholders})
+            `, invoicedIds);
+            for (const r of linked || []) invoiceMap[r.timesheetId] = { id: r.id, invoiceNumber: r.invoiceNumber, status: r.status };
+        } catch (e) { /* link table not created yet — legacy lookup below covers it */ }
+        try {
+            const [legacy] = await dbTenant(`
+                SELECT id, invoiceNumber, status, timesheetId FROM \`invoices\`
+                WHERE timesheetId IN (${placeholders})
+            `, invoicedIds);
+            for (const r of legacy || []) {
+                if (!invoiceMap[r.timesheetId]) invoiceMap[r.timesheetId] = { id: r.id, invoiceNumber: r.invoiceNumber, status: r.status };
+            }
+        } catch (e) { console.error("Failed to resolve timesheet invoices", e); }
+    }
+
     const enriched = (timesheets || []).map((ts) => {
         const a = aggMap[ts.id] || {};
         return {
@@ -111,6 +138,7 @@ export async function getTimesheets(filters = {}) {
             totalAmount: Number(a.totalAmount || 0),
             assignmentCodes: assignmentCodesMap[ts.id] || null,
             assignments: assignmentsMap[ts.id] || [],
+            invoice: invoiceMap[ts.id] || null,
         };
     });
 

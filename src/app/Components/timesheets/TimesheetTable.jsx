@@ -8,7 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/app/Components/ui/badge";
 import { StatusBadge } from "@/app/Components/common/StatusBadge";
 import { Button } from "@/app/Components/ui/button";
-import { Trash2, Eye } from "lucide-react";
+import { Trash2, Eye, FileText } from "lucide-react";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, } from "@/app/Components/ui/alert-dialog";
@@ -17,6 +17,26 @@ import { PaginationControls } from "@/app/Components/common/PaginationControls";
 import { AssignmentQuickViewDialog } from "@/app/Components/assignments/AssignmentQuickViewDialog";
 import { CustomerLink } from "@/app/Components/customers/CustomerLink";
 import { ProjectLink } from "@/app/Components/projects/ProjectLink";
+import { InvoiceQuickViewDialog } from "@/app/Components/invoices/InvoiceQuickViewDialog";
+
+/** The invoice a timesheet was billed on, as a small chip under the Invoiced badge.
+ * Opens the invoice quick-view popup. Plain text when the user can't view invoices. */
+function InvoiceChip({ invoice, canViewInvoice, onSelect }) {
+    if (!invoice) return null;
+    const content = (<>
+        <FileText className="h-3 w-3" />
+        <span className="font-mono">{invoice.invoiceNumber}</span>
+    </>);
+    if (!canViewInvoice) {
+        return <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">{content}</span>;
+    }
+    return (
+        <button type="button" onClick={() => onSelect(invoice.id)} title="View invoice details"
+            className="inline-flex items-center gap-1 rounded-md px-1 -mx-1 text-[11px] text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/10 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {content}
+        </button>
+    );
+}
 
 /** Renders each linked assignment's code as its own clickable link (comma-separated),
  * opening the assignment quick-view popup instead of navigating away. */
@@ -41,7 +61,9 @@ export function TimesheetTable({ data, total, page, pageSize, filterParams = {} 
     const canView = can("Timesheet", "View");
     const canEdit = can("Timesheet", "Edit");
     const canDelete = can("Timesheet", "Delete");
+    const canViewInvoice = can("Invoices", "View");
     const [quickViewAssignmentId, setQuickViewAssignmentId] = useState(null);
+    const [quickViewInvoiceId, setQuickViewInvoiceId] = useState(null);
 
     const handleDelete = async () => {
         if (!deleteId)
@@ -120,7 +142,10 @@ export function TimesheetTable({ data, total, page, pageSize, filterParams = {} 
                             </div>
                             <div className="flex flex-col gap-1 items-end shrink-0">
                                 {item.status === "INVOICED" ? (
-                                    <StatusBadge status="INVOICED" />
+                                    <>
+                                        <StatusBadge status="INVOICED" />
+                                        <InvoiceChip invoice={item.invoice} canViewInvoice={canViewInvoice} onSelect={setQuickViewInvoiceId} />
+                                    </>
                                 ) : item.approvedAt ? (
                                     <Badge variant="outline" className="bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 border-emerald-200 dark:border-emerald-500/30 font-medium text-[10px] py-0 px-1">
                                         Approved
@@ -249,7 +274,10 @@ export function TimesheetTable({ data, total, page, pageSize, filterParams = {} 
                         <TableCell>
                             <div className="flex flex-col gap-1 items-start">
                                 {item.status === "INVOICED" ? (
-                                    <StatusBadge status="INVOICED" />
+                                    <>
+                                        <StatusBadge status="INVOICED" />
+                                        <InvoiceChip invoice={item.invoice} canViewInvoice={canViewInvoice} onSelect={setQuickViewInvoiceId} />
+                                    </>
                                 ) : item.approvedAt ? (
                                     <Badge variant="outline" className="bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 border-emerald-200 dark:border-emerald-500/30 font-medium">
                                         Approved
@@ -304,6 +332,11 @@ export function TimesheetTable({ data, total, page, pageSize, filterParams = {} 
                 </AlertDialogFooter>
             </AlertDialogContent>
         </AlertDialog>
+        <InvoiceQuickViewDialog
+            invoiceId={quickViewInvoiceId}
+            open={!!quickViewInvoiceId}
+            onOpenChange={(open) => !open && setQuickViewInvoiceId(null)}
+        />
         <AssignmentQuickViewDialog
             assignmentId={quickViewAssignmentId}
             open={!!quickViewAssignmentId}
