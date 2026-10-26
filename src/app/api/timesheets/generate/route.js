@@ -12,6 +12,8 @@ import { ensureDailyTimeLogColumns } from "@/app/lib/daily-time-log-columns";
 import { ensureTimesheetLineColumns } from "@/app/lib/timesheet-line-columns";
 import { getLabourSettingsStrict } from "@/app/lib/labour-mode";
 import { AppError } from "@/app/lib/errors";
+import { resolveDayHourLimits } from "@/app/lib/hour-split";
+import { normalizeMonthlyRateBasis } from "@/app/lib/rent-type-snapshot";
 
 // Thrown inside the creating transaction when the locked re-check finds an overlapping timesheet.
 class TimesheetOverlapError extends Error {
@@ -109,20 +111,22 @@ export async function POST(request) {
         // 2. Fetch Settings
         const [settingsRows] = await dbTenant("SELECT * FROM `company_settings` LIMIT 1");
         const companySettings = settingsRows?.[0] || {};
-        let fullDayHours = Number(companySettings.fullDayHours || 8);
-        let overtimeStartsAfter = Number(companySettings.overtimeStartsAfter ?? fullDayHours);
         const overtimeMultiplier = Number(companySettings.overtimeMultiplier || 1.5);
         const holidayMultiplier = Number(companySettings.holidayMultiplier || 2.0);
         const weekendTreatedAs = companySettings.weekendTreatedAs || "OVERTIME";
+        const monthlyRateBasis = normalizeMonthlyRateBasis(companySettings.monthlyRateBasis);
 
+        // Same resolution as the log generators: project value (> 0) over company value; a project 0 means "not set".
+        let projLimits = {};
         if (projectId) {
             const [[proj]] = await dbTenant("SELECT fullDayHours, overtimeStartsAfter FROM `projects` WHERE id = ? LIMIT 1", [projectId]);
-            if (proj) {
-                if (Number(proj.fullDayHours) > 0) fullDayHours = Number(proj.fullDayHours); // a stored 0 is ignored (would give Infinity rates)
-                if (proj.overtimeStartsAfter !== null) overtimeStartsAfter = Number(proj.overtimeStartsAfter);
-                else if (Number(proj.fullDayHours) > 0) overtimeStartsAfter = Number(proj.fullDayHours);
-            }
+            if (proj) projLimits = { projectFullDayHours: proj.fullDayHours, projectOvertimeStartsAfter: proj.overtimeStartsAfter };
         }
+        const { fullDayLimit: fullDayHours, otLimit: overtimeStartsAfter } = resolveDayHourLimits({
+            ...projLimits,
+            globalFullDayHours: Number(companySettings.fullDayHours || 8),
+            globalOvertimeStartsAfter: companySettings.overtimeStartsAfter,
+        });
 
         // 3. Fetch Daily Logs — filtered by selected assignmentIds
         const { sql: logQuery, params: logParams } = buildDTLQuery({
@@ -139,7 +143,7 @@ export async function POST(request) {
         // 4. Aggregation — one line per resource per day (Detailed mode)
         // The labour OT switch is snapshotted onto the timesheet header below.
         const { labourOtEnabled } = await getLabourSettingsStrict();
-        const linesToCreate = aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter, overtimeMultiplier, holidayMultiplier, weekendTreatedAs, labourOtEnabled });
+        const linesToCreate = aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter, overtimeMultiplier, holidayMultiplier, weekendTreatedAs, labourOtEnabled, monthlyRateBasis });
 
         // Fetch project LPO to carry forward to timesheet
         let projectLpo = { lpoNumber: null, lpoAttachmentPath: null, lpoAttachmentName: null };
@@ -209,7 +213,8 @@ export async function POST(request) {
             ]);
 
             const tsId = tsRes.insertId;
-            await tx.execute("UPDATE `timesheets` SET labourOtEnabled = ? WHERE id = ?", [labourOtEnabled ? 1 : 0, tsId]);
+            // Billing basis frozen with the lines: invoices price from these, never the live settings.
+            await tx.execute("UPDATE `timesheets` SET labourOtEnabled = ?, fullDayHoursSnapshot = ?, monthlyRateBasisSnapshot = ? WHERE id = ?", [labourOtEnabled ? 1 : 0, fullDayHours, monthlyRateBasis, tsId]);
 
             // Insert assignment mappings
             for (const assignId of selectedIds) {

@@ -8,6 +8,7 @@ import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { reserveSequentialCode } from "@/app/lib/sequential-code";
 import { AppError } from "@/app/lib/errors";
+import { assertPlannedOvertimeFits } from "@/app/lib/booking-guards";
 import {
     checkVehicleAvailability,
     checkOperatorAvailability,
@@ -318,6 +319,8 @@ export async function POST(request) {
 
         const body = await request.json();
         const parsed = createAssignmentSchema.parse(body);
+
+        await assertPlannedOvertimeFits(parsed.blocks, parsed.projectId);
 
         // Maintenance check for VEHICLE blocks
         const vehicleIds = parsed.blocks

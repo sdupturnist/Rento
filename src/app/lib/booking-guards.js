@@ -2,6 +2,7 @@ import { dbTenant } from "@/app/lib/db";
 import { AppError } from "@/app/lib/errors";
 import { toLocalDateStr } from "@/app/lib/date-utils";
 import { timesheetCoversAssignmentSql } from "@/app/lib/timesheet-helpers";
+import { resolveDayHourLimits, findPlannedOvertimeOverflow } from "@/app/lib/hour-split";
 
 /**
  * Shared guards for assignment / time-log writes that must never touch data already frozen
@@ -214,4 +215,23 @@ export async function moveLogsToSplitBlock(tx, { fromBlockId, toBlockId, fromDat
          WHERE assignmentBlockId = ? AND DATE(date) >= DATE(?)`,
         [toBlockId, ...setParams, fromBlockId, fromDate]
     );
+}
+
+/**
+ * Throws AppError(400) when a block's full day (project value, else company value) plus its planned
+ * overtime would exceed 24 hours - the auto generators would otherwise book an impossible day.
+ */
+export async function assertPlannedOvertimeFits(blocks, projectId, executor = dbTenant) {
+    const run = (sql, params) => (typeof executor === "function" ? executor(sql, params) : executor.execute(sql, params));
+    const [[company]] = await run("SELECT fullDayHours, overtimeStartsAfter FROM `company_settings` LIMIT 1", []);
+    let proj = null;
+    if (projectId) [[proj]] = await run("SELECT fullDayHours, overtimeStartsAfter FROM `projects` WHERE id = ? LIMIT 1", [projectId]);
+    const { fullDayLimit } = resolveDayHourLimits({
+        projectFullDayHours: proj?.fullDayHours,
+        projectOvertimeStartsAfter: proj?.overtimeStartsAfter,
+        globalFullDayHours: Number(company?.fullDayHours || 8),
+        globalOvertimeStartsAfter: company?.overtimeStartsAfter,
+    });
+    const message = findPlannedOvertimeOverflow(blocks, fullDayLimit);
+    if (message) throw new AppError(message, 400);
 }

@@ -9,6 +9,8 @@ import { ensureTimesheetLineColumns } from "@/app/lib/timesheet-line-columns";
 import { ensureTimesheetColumns } from "@/app/lib/timesheet-schema";
 import { getLabourSettingsStrict } from "@/app/lib/labour-mode";
 import { isFlagOff } from "@/app/lib/db-flags";
+import { resolveDayHourLimits } from "@/app/lib/hour-split";
+import { normalizeMonthlyRateBasis } from "@/app/lib/rent-type-snapshot";
 
 export async function POST(request, props) {
     const params = await props.params;
@@ -38,20 +40,22 @@ export async function POST(request, props) {
 
         const [settingsRows] = await dbTenant("SELECT * FROM `company_settings` LIMIT 1");
         const companySettings = settingsRows?.[0] || {};
-        let fullDayHours = Number(companySettings.fullDayHours || 8);
-        let overtimeStartsAfter = Number(companySettings.overtimeStartsAfter ?? fullDayHours);
         const overtimeMultiplier = Number(companySettings.overtimeMultiplier || 1.5);
         const holidayMultiplier = Number(companySettings.holidayMultiplier || 2.0);
         const weekendTreatedAs = companySettings.weekendTreatedAs || "OVERTIME";
+        const monthlyRateBasis = normalizeMonthlyRateBasis(companySettings.monthlyRateBasis);
 
+        // Same resolution as the log generators: project value (> 0) over company value; a project 0 means "not set".
+        let projLimits = {};
         if (timesheet.projectId) {
             const [[proj]] = await dbTenant("SELECT fullDayHours, overtimeStartsAfter FROM `projects` WHERE id = ? LIMIT 1", [timesheet.projectId]);
-            if (proj) {
-                if (Number(proj.fullDayHours) > 0) fullDayHours = Number(proj.fullDayHours); // a stored 0 is ignored (would give Infinity rates)
-                if (proj.overtimeStartsAfter !== null) overtimeStartsAfter = Number(proj.overtimeStartsAfter);
-                else if (Number(proj.fullDayHours) > 0) overtimeStartsAfter = Number(proj.fullDayHours);
-            }
+            if (proj) projLimits = { projectFullDayHours: proj.fullDayHours, projectOvertimeStartsAfter: proj.overtimeStartsAfter };
         }
+        const { fullDayLimit: fullDayHours, otLimit: overtimeStartsAfter } = resolveDayHourLimits({
+            ...projLimits,
+            globalFullDayHours: Number(companySettings.fullDayHours || 8),
+            globalOvertimeStartsAfter: companySettings.overtimeStartsAfter,
+        });
 
         const isInternal = !!timesheet.isInternal;
 
@@ -87,7 +91,7 @@ export async function POST(request, props) {
         const labourOtEnabled = timesheet.labourOtEnabled === null || timesheet.labourOtEnabled === undefined
             ? (await getLabourSettingsStrict()).labourOtEnabled
             : Number(timesheet.labourOtEnabled) !== 0;
-        const linesToCreate = aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter, overtimeMultiplier, holidayMultiplier, weekendTreatedAs, labourOtEnabled });
+        const linesToCreate = aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter, overtimeMultiplier, holidayMultiplier, weekendTreatedAs, labourOtEnabled, monthlyRateBasis });
 
         // Fetch project LPO to carry forward to timesheet during regeneration
         let projectLpo = { lpoNumber: null, lpoAttachmentPath: null, lpoAttachmentName: null };
@@ -113,7 +117,8 @@ export async function POST(request, props) {
                 Number(session.userId), id
             ]);
 
-            await tx.execute("UPDATE `timesheets` SET labourOtEnabled = ? WHERE id = ?", [labourOtEnabled ? 1 : 0, id]);
+            // Billing basis frozen with the lines: invoices price from these, never the live settings.
+            await tx.execute("UPDATE `timesheets` SET labourOtEnabled = ?, fullDayHoursSnapshot = ?, monthlyRateBasisSnapshot = ? WHERE id = ?", [labourOtEnabled ? 1 : 0, fullDayHours, monthlyRateBasis, id]);
             await insertTimesheetLines(tx, id, linesToCreate);
         });
 

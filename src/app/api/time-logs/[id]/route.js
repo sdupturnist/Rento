@@ -11,7 +11,7 @@ import { computeShiftStartAt, computeShiftEndAt, formatShiftLabel, isValidShiftT
 import { ensureDailyTimeLogColumns } from "@/app/lib/daily-time-log-columns";
 import { ensureAssignmentBlockShiftColumns } from "@/app/lib/assignment-block-columns";
 import { checkTimeLogShiftConflict, checkFutureBlockShiftConflict } from "@/app/lib/availability";
-import { splitOperatorHours, splitLabourHours } from "@/app/lib/hour-split";
+import { splitOperatorHours, splitLabourHours, resolveDayHourLimits, manualDayTreatment, isWeekendDate } from "@/app/lib/hour-split";
 import { getLabourSettingsStrict } from "@/app/lib/labour-mode";
 import { zodErrorBody } from "@/app/lib/zod-response";
 
@@ -164,36 +164,53 @@ export async function PUT(request, { params }) {
         let operatorHolidayHours = existingLog.operatorHolidayHours;
         let operatorIsHolidayFlag = existingLog.operatorIsHoliday;
         let operatorHoursChanged = false;
+        const dateMoved = data.date !== undefined && toLocalDateStr(data.date) !== toLocalDateStr(existingLog.date);
+        const newDateStr = data.date !== undefined ? toLocalDateStr(data.date) : null;
+        const needsHourRecalc = !isQtyBased && (data.workedHours !== undefined || data.isWeekend !== undefined || data.isHoliday !== undefined);
+        let newIsWeekend = !!existingLog.isWeekend;
+        let hoursChanged = false;
+        let recalculated = false;
 
         if (!isQtyBased) {
             worked = data.workedHours ?? existingLog.workedHours;
             if (worked > 24)
                 return NextResponse.json({ message: "Worked hours cannot exceed 24" }, { status: 400 });
 
-            const isWeekend = data.isWeekend !== undefined ? data.isWeekend : !!existingLog.isWeekend;
             const isHoliday = data.isHoliday !== undefined ? data.isHoliday : !!existingLog.isHoliday;
+            const needsCompany = needsHourRecalc || dateMoved;
+            const [csRows] = needsCompany ? await dbTenant("SELECT * FROM `company_settings` LIMIT 1") : [[]];
+            const company = csRows?.[0] || {};
+            // Moving the log to another day refreshes isWeekend from the company weekend days
+            // (unless the caller states it explicitly).
+            const isWeekend = data.isWeekend !== undefined ? data.isWeekend
+                : (dateMoved ? isWeekendDate(newDateStr, company.weekendDays) : !!existingLog.isWeekend);
+            newIsWeekend = isWeekend;
 
-            // Recalculate hour breakdown whenever workedHours, isWeekend, or isHoliday changes
-            if (data.workedHours !== undefined || data.isWeekend !== undefined || data.isHoliday !== undefined) {
-                // This editor's isWeekend/isHoliday checkboxes are a direct manual override of
-                // the day's treatment, not driven by the company's weekendTreatedAs setting —
-                // isHoliday always wins, then isWeekend, mapped onto the same three-way split
-                // every write path shares.
-                const overrideWeekendTreatedAs = isHoliday ? "HOLIDAY" : (isWeekend ? "OVERTIME" : "NORMAL");
+            // Recalculate the hour breakdown only when workedHours, the date, isWeekend or isHoliday
+            // actually DIFFER from the stored row: a remarks-only save (the edit form re-sends every
+            // field) must never touch stored hour buckets.
+            const hoursDiffer = data.workedHours !== undefined && Number(data.workedHours) !== Number(existingLog.workedHours);
+            const weekendDiffers = isWeekend !== !!existingLog.isWeekend;
+            const holidayDiffers = data.isHoliday !== undefined && !!data.isHoliday !== !!existingLog.isHoliday;
+            hoursChanged = hoursDiffer;
+            if (hoursDiffer || weekendDiffers || holidayDiffers || dateMoved) {
+                recalculated = true;
+                // Same treatment as the auto generator: a ticked holiday wins, a weekend day follows
+                // the company weekendTreatedAs (not always overtime), mapped onto the shared split.
+                const treatment = manualDayTreatment({ isWeekend, isHoliday }, company.weekendTreatedAs);
                 const needsOtLimit = blockType !== "VEHICLE" || existingLog.operatorId;
                 let otLimit = null;
                 if (needsOtLimit) {
-                    const [csRows] = await dbTenant("SELECT fullDayHours, overtimeStartsAfter FROM `company_settings` LIMIT 1");
-                    let fullDayHours = Number(csRows?.[0]?.fullDayHours || 8);
-                    otLimit = Number(csRows?.[0]?.overtimeStartsAfter ?? fullDayHours);
-
+                    let projLimits = {};
                     if (existingLog.projectId) {
                         const [[proj]] = await dbTenant("SELECT fullDayHours, overtimeStartsAfter FROM `projects` WHERE id = ? LIMIT 1", [existingLog.projectId]);
-                        if (proj) {
-                            if (proj.fullDayHours !== null) otLimit = Number(proj.fullDayHours);
-                            if (proj.overtimeStartsAfter !== null) otLimit = Number(proj.overtimeStartsAfter);
-                        }
+                        if (proj) projLimits = { projectFullDayHours: proj.fullDayHours, projectOvertimeStartsAfter: proj.overtimeStartsAfter };
                     }
+                    ({ otLimit } = resolveDayHourLimits({
+                        ...projLimits,
+                        globalFullDayHours: Number(company.fullDayHours || 8),
+                        globalOvertimeStartsAfter: company.overtimeStartsAfter,
+                    }));
                 }
 
                 if (blockType === "VEHICLE") {
@@ -205,7 +222,7 @@ export async function PUT(request, { params }) {
                     // A riding operator, however, DOES accrue real OT/holiday — store their
                     // split separately since the vehicle's own columns above stay flat.
                     if (existingLog.operatorId) {
-                        const opSplit = splitOperatorHours(worked, { isWeekend: isHoliday || isWeekend, weekendTreatedAs: overrideWeekendTreatedAs, otLimit });
+                        const opSplit = splitOperatorHours(worked, { ...treatment, otLimit });
                         operatorRegularHours = opSplit.regularHours;
                         operatorOvertimeHours = opSplit.overtimeHours;
                         operatorHolidayHours = opSplit.holidayHours;
@@ -214,12 +231,12 @@ export async function PUT(request, { params }) {
                     }
                 } else if (isPersonLabour) {
                     const { labourOtEnabled } = await getLabourSettingsStrict();
-                    const split = splitLabourHours(worked, { isWeekend: isHoliday || isWeekend, weekendTreatedAs: overrideWeekendTreatedAs, otLimit }, labourOtEnabled);
+                    const split = splitLabourHours(worked, { ...treatment, otLimit }, labourOtEnabled);
                     regularHours = split.regularHours;
                     overtimeHours = split.overtimeHours;
                     holidayHours = split.holidayHours;
                 } else {
-                    const opSplit = splitOperatorHours(worked, { isWeekend: isHoliday || isWeekend, weekendTreatedAs: overrideWeekendTreatedAs, otLimit });
+                    const opSplit = splitOperatorHours(worked, { ...treatment, otLimit });
                     regularHours = opSplit.regularHours;
                     overtimeHours = opSplit.overtimeHours;
                     holidayHours = opSplit.holidayHours;
@@ -229,8 +246,7 @@ export async function PUT(request, { params }) {
 
         const fields = [];
         const values = [];
-        const dateChanged = data.date !== undefined;
-        const newDateStr = dateChanged ? toLocalDateStr(data.date) : null;
+        const dateChanged = dateMoved; // a re-sent, unchanged date is not a change
         if (dateChanged) {
             fields.push("date = ?");
             values.push(`${newDateStr} 00:00:00`);
@@ -242,7 +258,7 @@ export async function PUT(request, { params }) {
         // independent of the underlying block — e.g. a one-off night shift on a block never
         // configured as timed, or a corrected start time for a day the shift started late.
         const shiftFieldsChanged = data.isTimedShift !== undefined || data.shiftStartTime !== undefined;
-        const durationChanged = data.workedHours !== undefined;
+        const durationChanged = hoursChanged;
         if (!isQtyBased && (dateChanged || shiftFieldsChanged || durationChanged)) {
             const newIsTimedShift = data.isTimedShift !== undefined ? !!data.isTimedShift : !!existingLog.isTimedShift;
             const effectiveDateStr = newDateStr || toLocalDateStr(existingLog.date);
@@ -329,17 +345,20 @@ export async function PUT(request, { params }) {
         if (data.workType !== undefined) { fields.push("workType = ?"); values.push(data.workType); }
         
         if (isQtyBased) {
-            if (data.quantity !== undefined) { fields.push("quantity = ?"); values.push(data.quantity); }
+            if (data.quantity !== undefined) {
+                if (!(Number(data.quantity) > 0)) return NextResponse.json({ message: "Quantity must be greater than 0." }, { status: 400 });
+                fields.push("quantity = ?"); values.push(data.quantity);
+            }
         } else {
-            if (data.workedHours !== undefined) {
+            if (hoursChanged) {
                 fields.push("workedHours = ?", "regularHours = ?", "overtimeHours = ?", "holidayHours = ?");
                 values.push(worked, regularHours, overtimeHours, holidayHours);
-            } else if (data.isWeekend !== undefined || data.isHoliday !== undefined) {
+            } else if (recalculated) {
                 fields.push("regularHours = ?", "overtimeHours = ?", "holidayHours = ?");
                 values.push(regularHours, overtimeHours, holidayHours);
             }
-            if (data.isWeekend !== undefined) { fields.push("isWeekend = ?"); values.push(data.isWeekend ? 1 : 0); }
-            if (data.isHoliday !== undefined) { fields.push("isHoliday = ?"); values.push(data.isHoliday ? 1 : 0); }
+            if (newIsWeekend !== !!existingLog.isWeekend) { fields.push("isWeekend = ?"); values.push(newIsWeekend ? 1 : 0); }
+            if (data.isHoliday !== undefined && !!data.isHoliday !== !!existingLog.isHoliday) { fields.push("isHoliday = ?"); values.push(data.isHoliday ? 1 : 0); }
             if (operatorHoursChanged) {
                 fields.push("operatorRegularHours = ?", "operatorOvertimeHours = ?", "operatorHolidayHours = ?", "operatorIsHoliday = ?");
                 values.push(operatorRegularHours, operatorOvertimeHours, operatorHolidayHours, operatorIsHolidayFlag);

@@ -7,7 +7,7 @@ import { format } from "date-fns";
 import { ensureInvoiceColumns, ensureInvoiceSettingsColumns, ensureInvoiceTimesheetsTable } from "@/app/lib/invoice-schema";
 import { ensureTimesheetLineColumns } from "@/app/lib/timesheet-line-columns";
 import { fetchInvoiceItems, computeInvoiceItemTotal, fetchAndAggregateTimesheetLines } from "@/app/lib/invoice-helpers";
-import { computeInvoiceTotals, validateInvoiceAdjustment, findZeroBillingLines, timesheetMultipliersDiffer } from "@/app/lib/invoice-totals";
+import { computeInvoiceTotals, validateInvoiceAdjustment, findZeroBillingLines, timesheetMultipliersDiffer, timesheetBillingBasisDiffers, findUnchangedLineTotals, resolveBillingFullDayHours, resolveBillingMonthlyBasis } from "@/app/lib/invoice-totals";
 import { getPublicBaseUrl } from "@/app/lib/public-url";
 import { isFlagOff } from "@/app/lib/db-flags";
 import { AppError, publicErrorMessage } from "@/app/lib/errors";
@@ -208,13 +208,18 @@ export async function POST(request) {
             return NextResponse.json({ error: "The selected timesheets use different overtime/holiday multipliers and cannot be combined into one invoice. Create separate invoices." }, { status: 400 });
         }
 
-        // Fetch Company Settings
-        const [settingsRows] = await dbTenant("SELECT enableVat, vatPercentage, fullDayHours FROM `company_settings` LIMIT 1");
-        const companySettings = settingsRows[0];
-        let fullDayHours = Number(companySettings?.fullDayHours || 8);
-        if (Number(timesheet.project_fullDayHours) > 0) {
-            fullDayHours = Number(timesheet.project_fullDayHours);
+        // A combined invoice prices every line with the primary timesheet's frozen billing basis.
+        if (timesheetBillingBasisDiffers(timesheets)) {
+            return NextResponse.json({ error: "The selected timesheets were generated with different full-day hours or monthly-rate basis and cannot be combined into one invoice. Create separate invoices." }, { status: 400 });
         }
+
+        // Fetch Company Settings (SELECT * so a database that has not yet got monthlyRateBasis still works)
+        const [settingsRows] = await dbTenant("SELECT * FROM `company_settings` LIMIT 1");
+        const companySettings = settingsRows[0];
+        // The timesheet's own frozen full-day hours and monthly-rate basis (so unitPrice x qty keeps
+        // matching its amounts after settings change); legacy timesheets fall back to the live values.
+        const fullDayHours = resolveBillingFullDayHours(timesheet, companySettings?.fullDayHours);
+        const monthlyRateBasis = resolveBillingMonthlyBasis(timesheet, companySettings?.monthlyRateBasis);
 
         let invoiceItemsData = [];
         let totalInvoiceAmount = 0;
@@ -224,7 +229,12 @@ export async function POST(request) {
         const holidayMultiplier = Number(timesheet.holidayMultiplier || 2.0);
 
         if (body.items && Array.isArray(body.items) && body.items.length > 0) {
-            for (const item of body.items) {
+            // A line posted exactly as previewed keeps the previewed total (sum of the timesheet's own daily
+            // amounts) instead of being re-multiplied from the rounded unit price; edited/new lines are recomputed.
+            await ensureTimesheetLineColumns();
+            const previewed = (await fetchAndAggregateTimesheetLines(ids, { fullDayHours, overtimeMultiplier, holidayMultiplier, monthlyRateBasis }))?.invoiceItemsData || [];
+            const unchangedTotals = findUnchangedLineTotals(body.items, previewed, 0.0001);
+            for (const [itemIdx, item] of body.items.entries()) {
                 const qty = Number(item.quantity || 0);
                 const price = Number(item.unitPrice || 0);
                 const billedHoursRaw = item.billedHours != null ? Number(item.billedHours) : null;
@@ -236,7 +246,7 @@ export async function POST(request) {
                 // — a blind quantity*price here silently dropped the days factor for BUNDLE/
                 // MATERIAL/LABOUR and the OT/holiday multipliers for OPERATOR, since only
                 // VEHICLE's day-rate-floor case was ever special-cased.
-                const total = computeInvoiceItemTotal(
+                const total = unchangedTotals[itemIdx] ?? computeInvoiceItemTotal(
                     { ...item, quantity: qty, unitPrice: price, billedHours },
                     { overtimeMultiplier, holidayMultiplier }
                 );
@@ -263,7 +273,7 @@ export async function POST(request) {
             // per-resource(+rate), never per-timesheet, so this naturally combines multiple
             // periods for the same vehicle/operator into one correctly-priced line. See
             // fetchAndAggregateTimesheetLines's own doc comment for why this is safe.
-            const aggregated = await fetchAndAggregateTimesheetLines(ids, { fullDayHours, overtimeMultiplier, holidayMultiplier });
+            const aggregated = await fetchAndAggregateTimesheetLines(ids, { fullDayHours, overtimeMultiplier, holidayMultiplier, monthlyRateBasis });
             invoiceItemsData = aggregated.invoiceItemsData;
             totalInvoiceAmount = aggregated.totalInvoiceAmount;
         }

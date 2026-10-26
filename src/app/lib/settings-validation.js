@@ -120,6 +120,7 @@ export const companyBillingFields = {
     overtimeMultiplier: numberField("Overtime multiplier", { min: LIMITS.multiplierMin, max: LIMITS.multiplierMax, optional: true }),
     holidayMultiplier: numberField("Holiday multiplier", { min: LIMITS.multiplierMin, max: LIMITS.multiplierMax, optional: true }),
     weekendMultiplier: numberField("Weekend multiplier", { min: LIMITS.multiplierMin, max: LIMITS.multiplierMax, optional: true }),
+    monthlyRateBasis: z.enum(["FIXED_30", "CALENDAR_MONTH"], { error: "Monthly rate basis must be FIXED_30 or CALENDAR_MONTH" }).optional(),
     enableVat: strictBool.nullish().transform((v) => v ?? undefined),
     vatPercentage: numberField("VAT percentage", { min: 0, max: LIMITS.vatMax, optional: true }),
 };

@@ -21,7 +21,7 @@ export async function ensureTimesheetLineColumns() {
          FROM INFORMATION_SCHEMA.COLUMNS
          WHERE TABLE_SCHEMA = DATABASE()
            AND TABLE_NAME = 'timesheet_lines'
-           AND COLUMN_NAME IN ('assignmentBlockId', 'billedHours', 'labourMode', 'rentTypeSnapshot')`
+           AND COLUMN_NAME IN ('assignmentBlockId', 'billedHours', 'labourMode', 'rentTypeSnapshot', 'bundleBillingSnapshot', 'bundlePriceSnapshot')`
     );
     const existingColumns = new Set((rows || []).map((row) => row.COLUMN_NAME));
 
@@ -39,5 +39,12 @@ export async function ensureTimesheetLineColumns() {
     // over from the daily_time_logs row so invoices don't re-read the vehicle's current type.
     if (!existingColumns.has("rentTypeSnapshot")) {
         await pool.query("ALTER TABLE `timesheet_lines` ADD COLUMN `rentTypeSnapshot` VARCHAR(10) NULL");
+    }
+    // Bundle Package pricing frozen at generation; invoices read these, not the live block/template.
+    if (!existingColumns.has("bundleBillingSnapshot")) {
+        await pool.query("ALTER TABLE `timesheet_lines` ADD COLUMN `bundleBillingSnapshot` TINYINT(1) NULL");
+    }
+    if (!existingColumns.has("bundlePriceSnapshot")) {
+        await pool.query("ALTER TABLE `timesheet_lines` ADD COLUMN `bundlePriceSnapshot` DECIMAL(12,4) NULL");
     }
 }

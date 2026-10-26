@@ -2,7 +2,8 @@ import { dbTenant } from "@/app/lib/db";
 import { format } from "date-fns";
 import { formatShiftLabel } from "@/app/lib/shift-utils";
 import { splitOperatorHours, splitLabourHours, positiveFullDayHours } from "@/app/lib/hour-split";
-import { effectiveRentType, toHourlyRate } from "@/app/lib/rent-type-snapshot";
+import { effectiveRentType, toHourlyRate, normalizeMonthlyRateBasis } from "@/app/lib/rent-type-snapshot";
+import { getStoredHourBuckets } from "@/app/lib/report-snapshots";
 
 /**
  * Appended to a grouping key for a timed-shift DTL row so two different
@@ -40,6 +41,33 @@ function appendShiftLabel(baseName, log) {
 }
 
 /**
+ * Bundle Package ("detour") pricing frozen onto a timesheet line at generation: whether the
+ * parent block bills as one bundle and the per-day package price (block price, else template
+ * default). Invoices read these, never the live block/template. NULL for non-bundle logs.
+ */
+function bundleSnapshot(log) {
+    if (!log.detourBlockId) return { bundleBillingSnapshot: null, bundlePriceSnapshot: null };
+    const price = log.detour_bundlePrice != null ? Number(log.detour_bundlePrice)
+        : (log.detour_bundleCostPerDay != null ? Number(log.detour_bundleCostPerDay) : null);
+    return { bundleBillingSnapshot: log.detour_bundleBilling ? 1 : 0, bundlePriceSnapshot: price };
+}
+
+/**
+ * Hour buckets to BILL for an operator-style log (riding operator, standalone OPERATOR block,
+ * person labour): the buckets stored on the DTL when it was written, so a later change of the
+ * company's OT / weekend settings never re-prices an existing log. Only a legacy row without
+ * stored buckets falls back to re-splitting the worked hours with `resplit()`.
+ *
+ * Same rule the operator / labour-person reports use (getStoredHourBuckets), so billing and
+ * reports agree. Riding operator: operatorRegularHours/OvertimeHours/HolidayHours (NULL on legacy
+ * rows). Otherwise regularHours/overtimeHours/holidayHours - NOT NULL columns defaulting to 0, so
+ * an all-zero set on a log with worked hours can only be a legacy row and also falls back.
+ */
+function storedOperatorBuckets(log, riding, resplit) {
+    return getStoredHourBuckets({ ...log, workedHours: Number(log.workedHours || 0) }, { ridingOperator: riding }) || resplit();
+}
+
+/**
  * Fetch timesheet_lines with all resource JOINs for a given timesheet ID.
  * Used by: [id]/route.js (GET), [id]/send/route.js, generate/route.js (notification)
  */
@@ -74,7 +102,8 @@ export function buildDTLQuery({ isInternal, customerId, projectId, periodStart, 
             o.hourlyRate, o.name as operator_name,
             mat.costPerDay as material_costPerDay, mat.name as material_name,
             lab.costPerDay as labour_costPerDay, lab.hourlyRate as labour_hourlyRate, lab.labourType as labour_type_name,
-            ab.billingCycle as block_billingCycle, a.billingCycle as assignment_billingCycle
+            ab.billingCycle as block_billingCycle, a.billingCycle as assignment_billingCycle,
+            pb.bundleBilling as detour_bundleBilling, pb.bundlePrice as detour_bundlePrice, pdst.bundleCostPerDay as detour_bundleCostPerDay
         FROM \`daily_time_logs\` l
         JOIN \`assignments\` a ON a.id = l.assignmentId
         LEFT JOIN \`vehicles\` v ON v.id = l.vehicleId
@@ -82,6 +111,8 @@ export function buildDTLQuery({ isInternal, customerId, projectId, periodStart, 
         LEFT JOIN \`materials\` mat ON mat.id = l.materialId
         LEFT JOIN \`labours\` lab ON lab.id = l.labourTypeId
         LEFT JOIN \`assignment_blocks\` ab ON ab.id = l.assignmentBlockId
+        LEFT JOIN \`assignment_blocks\` pb ON pb.id = l.detourBlockId
+        LEFT JOIN \`detour_service_templates\` pdst ON pdst.id = pb.detourTemplateId
         WHERE l.date >= ? AND l.date <= ?
           AND l.isBillable = 1
           AND a.status IN ('ACTIVE', 'COMPLETED')
@@ -117,10 +148,11 @@ export function buildDTLQuery({ isInternal, customerId, projectId, periodStart, 
  * `labourMode` snapshot, never a live setting). When false their would-be overtime hours are
  * billed as regular hours; holiday hours keep the holiday multiplier.
  */
-export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter, overtimeMultiplier, holidayMultiplier, weekendTreatedAs = "OVERTIME", labourOtEnabled = true }) {
+export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter, overtimeMultiplier, holidayMultiplier, weekendTreatedAs = "OVERTIME", labourOtEnabled = true, monthlyRateBasis = "FIXED_30" }) {
     const groupedLines = new Map();
     fullDayHours = positiveFullDayHours(fullDayHours); // stored 0/NaN would turn rates into Infinity/NaN
     const otStarts = overtimeStartsAfter ?? fullDayHours;
+    monthlyRateBasis = normalizeMonthlyRateBasis(monthlyRateBasis);
 
     for (const log of logs) {
         const blockType = log.blockType || "VEHICLE";
@@ -144,6 +176,7 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
                     regularHours: 0, overtimeHours: 0, holidayHours: 0, billedHours: 0,
                     quantity: 0, calculatedAmount: 0,
                     detourBlockId: log.detourBlockId ?? null,
+                    ...bundleSnapshot(log),
                     assignmentBlockId: log.assignmentBlockId ?? null,
                     resourceNameSnapshot: appendShiftLabel(log.vehicle_regNo ?? log.resourceNameSnapshot ?? null, log),
                     rateSnapshot: log.rateSnapshot ?? log.baseRentAmount ?? null,
@@ -168,7 +201,7 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
             // live-joined rate only for DTL rows created before rateSnapshot/operatorRateSnapshot
             // existed on this row.
             const rawRate = Number(log.rateSnapshot ?? log.baseRentAmount ?? 0);
-            const vHourlyRate = toHourlyRate(rawRate, effectiveRentType({ rateSnapshot: log.rateSnapshot, rentTypeSnapshot: log.rentTypeSnapshot, currentRentType: log.baseRentType }), fullDayHours);
+            const vHourlyRate = toHourlyRate(rawRate, effectiveRentType({ rateSnapshot: log.rateSnapshot, rentTypeSnapshot: log.rentTypeSnapshot, currentRentType: log.baseRentType }), fullDayHours, { monthlyRateBasis, date: log.date });
             const totalHrs = logRegular + logOvertime + logHoliday;
             // Block override wins if set; otherwise the assignment's own billingCycle is the
             // real default (what the "Default (DAILY)" placeholder on the block's override
@@ -215,6 +248,7 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
                     regularHours: 0, overtimeHours: 0, holidayHours: 0,
                     quantity: 0, calculatedAmount: 0,
                     detourBlockId: log.detourBlockId ?? null,
+                    ...bundleSnapshot(log),
                     assignmentBlockId: log.assignmentBlockId ?? null,
                     resourceNameSnapshot: appendShiftLabel(`${operatorName}${vehicleReg}`, log),
                     // operatorRateSnapshot is captured for VEHICLE+operator blocks; falls back to
@@ -224,11 +258,11 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
             }
 
             const operatorEntry = groupedLines.get(operatorKey);
-            const { regularHours: opRegular, overtimeHours: opOvertime, holidayHours: opHoliday } = splitOperatorHours(worked, {
+            const { regularHours: opRegular, overtimeHours: opOvertime, holidayHours: opHoliday } = storedOperatorBuckets(log, true, () => splitOperatorHours(worked, {
                 isWeekend: !!(log.isHoliday || log.isWeekend),
                 weekendTreatedAs: log.isHoliday ? "HOLIDAY" : weekendTreatedAs,
                 otLimit: otStarts,
-            });
+            }));
             operatorEntry.regularHours += opRegular;
             operatorEntry.overtimeHours += opOvertime;
             operatorEntry.holidayHours += opHoliday;
@@ -275,6 +309,7 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
                     quantity: isPersonLabour ? 1 : 0, calculatedAmount: 0,
                     labourMode: blockType === "LABOUR" ? (isPersonLabour ? "PERSON" : "QUANTITY") : null,
                     detourBlockId: log.detourBlockId ?? null,
+                    ...bundleSnapshot(log),
                     assignmentBlockId: log.assignmentBlockId ?? null,
                     resourceNameSnapshot,
                     rateSnapshot: rateSnapshot ?? null,
@@ -287,11 +322,17 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
 
             if (isPersonLabour) {
                 // Person labour: hours-based exactly like an operator, with the OT switch.
-                const { regularHours: pReg, overtimeHours: pOt, holidayHours: pHol } = splitLabourHours(worked, {
-                    isWeekend: !!(log.isHoliday || log.isWeekend),
-                    weekendTreatedAs: log.isHoliday ? "HOLIDAY" : weekendTreatedAs,
-                    otLimit: otStarts,
-                }, labourOtEnabled);
+                // Stored buckets win; the timesheet's labour OT switch still folds OT into regular.
+                const stored = storedOperatorBuckets(log, false, () => null);
+                const { regularHours: pReg, overtimeHours: pOt, holidayHours: pHol } = stored
+                    ? (labourOtEnabled === false || labourOtEnabled === 0
+                        ? { ...stored, regularHours: stored.regularHours + stored.overtimeHours, overtimeHours: 0 }
+                        : stored)
+                    : splitLabourHours(worked, {
+                        isWeekend: !!(log.isHoliday || log.isWeekend),
+                        weekendTreatedAs: log.isHoliday ? "HOLIDAY" : weekendTreatedAs,
+                        otLimit: otStarts,
+                    }, labourOtEnabled);
                 entry.regularHours += pReg;
                 entry.overtimeHours += pOt;
                 entry.holidayHours += pHol;
@@ -306,11 +347,11 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
             } else {
                 let logRegular = 0, logOvertime = 0, logHoliday = 0;
                 if (blockType === "OPERATOR") {
-                    ({ regularHours: logRegular, overtimeHours: logOvertime, holidayHours: logHoliday } = splitOperatorHours(worked, {
+                    ({ regularHours: logRegular, overtimeHours: logOvertime, holidayHours: logHoliday } = storedOperatorBuckets(log, false, () => splitOperatorHours(worked, {
                         isWeekend: !!(log.isHoliday || log.isWeekend),
                         weekendTreatedAs: log.isHoliday ? "HOLIDAY" : weekendTreatedAs,
                         otLimit: otStarts,
-                    }));
+                    })));
                 } else {
                     // VEHICLE: weekday and weekend behave identically — no overtime, just worked hours x rate
                     if (log.isHoliday) logHoliday = worked;
@@ -322,7 +363,7 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
 
                 if (blockType === "VEHICLE") {
                     const rawRate = Number(log.rateSnapshot ?? log.baseRentAmount ?? 0);
-                    const vHourlyRate = toHourlyRate(rawRate, effectiveRentType({ rateSnapshot: log.rateSnapshot, rentTypeSnapshot: log.rentTypeSnapshot, currentRentType: log.baseRentType }), fullDayHours);
+                    const vHourlyRate = toHourlyRate(rawRate, effectiveRentType({ rateSnapshot: log.rateSnapshot, rentTypeSnapshot: log.rentTypeSnapshot, currentRentType: log.baseRentType }), fullDayHours, { monthlyRateBasis, date: log.date });
                     const totalHrs = logRegular + logOvertime + logHoliday;
                     // Block override wins if set; otherwise the assignment's own billingCycle is
                     // the real default (what the "Default (DAILY)" placeholder on the block's
@@ -421,8 +462,9 @@ export async function insertTimesheetLines(tx, timesheetId, lines) {
                 regularHours, overtimeHours, holidayHours, totalHours, billedHours,
                 quantity, calculatedAmount,
                 detourBlockId, assignmentBlockId, resourceNameSnapshot, rateSnapshot, labourMode, rentTypeSnapshot,
+                bundleBillingSnapshot, bundlePriceSnapshot,
                 createdAt, updatedAt
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
         `, [
             timesheetId, line.date,
             line.blockType, line.isBillable,
@@ -431,6 +473,7 @@ export async function insertTimesheetLines(tx, timesheetId, lines) {
             line.quantity || null, line.calculatedAmount,
             line.detourBlockId, line.assignmentBlockId ?? null, line.resourceNameSnapshot, line.rateSnapshot,
             line.labourMode ?? null, line.rentTypeSnapshot ?? null,
+            line.bundleBillingSnapshot ?? null, line.bundlePriceSnapshot ?? null,
         ]);
     }
 }

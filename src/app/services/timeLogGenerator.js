@@ -4,7 +4,7 @@ import { toLocalDateStr } from "@/app/lib/date-utils";
 import { ensureDailyTimeLogColumns } from "@/app/lib/daily-time-log-columns";
 import { computeShiftStartAt, computeShiftEndAt } from "@/app/lib/shift-utils";
 import { checkTimeLogShiftConflict } from "@/app/lib/availability";
-import { splitOperatorHours, splitLabourHours } from "@/app/lib/hour-split";
+import { splitOperatorHours, splitLabourHours, resolveDayHourLimits, clampWorkedHours } from "@/app/lib/hour-split";
 import { getLabourSettingsStrict } from "@/app/lib/labour-mode";
 
 export async function generateDailyTimeLogs(params = new Date()) {
@@ -69,9 +69,13 @@ export async function generateDailyTimeLogs(params = new Date()) {
                 );
                 const proj = projRows?.[0];
                 if (proj) {
-                    if (proj.fullDayHours !== null) fullDayLimit = Number(proj.fullDayHours);
-                    if (proj.overtimeStartsAfter !== null) otLimit = Number(proj.overtimeStartsAfter);
-                    else if (proj.fullDayHours !== null) otLimit = Number(proj.fullDayHours);
+                    // A project value <= 0 means "not set" (resolveDayHourLimits), never 0 hours.
+                    ({ fullDayLimit, otLimit } = resolveDayHourLimits({
+                        projectFullDayHours: proj.fullDayHours,
+                        projectOvertimeStartsAfter: proj.overtimeStartsAfter,
+                        globalFullDayHours,
+                        globalOvertimeStartsAfter: overtimeStartsAfter,
+                    }));
                 }
             }
 
@@ -150,8 +154,7 @@ export async function generateDailyTimeLogs(params = new Date()) {
                         workedHours = Number(shiftDurationHours || 0);
                     } else {
                         workType = "Full Day";
-                        const plannedOT = Number(plannedOvertimeHours || 0);
-                        workedHours = fullDayLimit + plannedOT;
+                        workedHours = clampWorkedHours(fullDayLimit, plannedOvertimeHours); // never more than 24h
                     }
                     // VEHICLE: weekday and weekend behave identically — no overtime, just worked hours x rate
                     regularHours = workedHours;
@@ -187,8 +190,7 @@ export async function generateDailyTimeLogs(params = new Date()) {
                         workedHours = Number(shiftDurationHours || 0);
                     } else {
                         workType = block.workType || "Full Day";
-                        const plannedOT = Number(plannedOvertimeHours || 0);
-                        workedHours = fullDayLimit + plannedOT;
+                        workedHours = clampWorkedHours(fullDayLimit, plannedOvertimeHours); // never more than 24h
                     }
                     const opSplit = splitOperatorHours(workedHours, { isWeekend: isWknd, weekendTreatedAs, otLimit });
                     regularHours = opSplit.regularHours;
@@ -236,7 +238,7 @@ export async function generateDailyTimeLogs(params = new Date()) {
                             workedHours = Number(shiftDurationHours || 0);
                         } else {
                             // Planned OT is ignored (not cleared) while the labour OT switch is off.
-                            workedHours = fullDayLimit + (labourOtEnabled ? Number(plannedOvertimeHours || 0) : 0);
+                            workedHours = clampWorkedHours(fullDayLimit, labourOtEnabled ? plannedOvertimeHours : 0);
                         }
                         const split = splitLabourHours(workedHours, { isWeekend: isWknd, weekendTreatedAs, otLimit }, labourOtEnabled);
                         regularHours = split.regularHours;

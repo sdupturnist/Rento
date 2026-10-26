@@ -8,8 +8,9 @@ import { ensureTimesheetLineColumns } from "@/app/lib/timesheet-line-columns";
 import { getLabourSettingsStrict } from "@/app/lib/labour-mode";
 import { estimatePersonLabourHours } from "@/app/lib/labour-preview";
 import { resolveDayHourLimits } from "@/app/lib/hour-split";
+import { monthlyDivisor } from "@/app/lib/rent-type-snapshot";
 import { zodErrorBody } from "@/app/lib/zod-response";
-import { findZeroBillingLines, timesheetMultipliersDiffer } from "@/app/lib/invoice-totals";
+import { findZeroBillingLines, timesheetMultipliersDiffer, timesheetBillingBasisDiffers, resolveBillingFullDayHours, resolveBillingMonthlyBasis } from "@/app/lib/invoice-totals";
 
 function cleanDescription(desc) {
     if (!desc) return "";
@@ -72,17 +73,16 @@ export async function GET(request) {
         const timesheet = timesheets[0]; // primary — LPO/multiplier settings carry over from this one
 
         // Fetch Company Settings
-        const [settingsRows] = await dbTenant("SELECT enableVat, vatPercentage, fullDayHours FROM `company_settings` LIMIT 1");
+        const [settingsRows] = await dbTenant("SELECT * FROM `company_settings` LIMIT 1");
         const companySettings = settingsRows[0];
-        let fullDayHours = Number(companySettings?.fullDayHours || 8);
-        if (Number(timesheet.project_fullDayHours) > 0) {
-            fullDayHours = Number(timesheet.project_fullDayHours);
-        }
+        // Billing basis frozen on the timesheet at generation; legacy timesheets use the live values.
+        const fullDayHours = resolveBillingFullDayHours(timesheet, companySettings?.fullDayHours);
+        const monthlyRateBasis = resolveBillingMonthlyBasis(timesheet, companySettings?.monthlyRateBasis);
         const overtimeMultiplier = Number(timesheet.overtimeMultiplier || 1.5);
         const holidayMultiplier = Number(timesheet.holidayMultiplier || 2.0);
 
         const { fetchAndAggregateTimesheetLines } = await import("@/app/lib/invoice-helpers");
-        const { invoiceItemsData: items, totalInvoiceAmount } = await fetchAndAggregateTimesheetLines(ids, { fullDayHours, overtimeMultiplier, holidayMultiplier });
+        const { invoiceItemsData: items, totalInvoiceAmount } = await fetchAndAggregateTimesheetLines(ids, { fullDayHours, overtimeMultiplier, holidayMultiplier, monthlyRateBasis });
 
         const useVat = !!companySettings?.enableVat;
         const vatPercentage = useVat ? (Number(companySettings?.vatPercentage) || 0) : 0;
@@ -99,6 +99,10 @@ export async function GET(request) {
         const warnings = findZeroBillingLines(items);
         if (timesheetMultipliersDiffer(timesheets)) {
             warnings.push("The selected timesheets use different overtime/holiday multipliers and cannot be combined into one invoice.");
+        }
+
+        if (timesheetBillingBasisDiffers(timesheets)) {
+            warnings.push("The selected timesheets were generated with different full-day hours or monthly-rate basis and cannot be combined into one invoice.");
         }
 
         return NextResponse.json({
@@ -273,7 +277,7 @@ export async function POST(request) {
                     // this assignment's time logs are cycled and is a different concept that can
                     // legitimately disagree with the vehicle's own rate unit.
                     const unitPrice = block.baseRentType === "DAILY" ? rentAmount / fullDayHours
-                                   : (block.baseRentType === "MONTHLY" ? rentAmount / 30 / fullDayHours : rentAmount);
+                                   : (block.baseRentType === "MONTHLY" ? rentAmount / monthlyDivisor(companySettings.monthlyRateBasis, effectiveStart) / fullDayHours : rentAmount); // projection: live basis, month of the block start
                     const regularHours = days * fullDayHours;
                     const overtimeHours = days * (block.plannedOvertimeHours || 0);
                     const qty = regularHours + overtimeHours;

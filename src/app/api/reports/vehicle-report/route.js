@@ -4,7 +4,7 @@ import { dbTenant } from "@/app/lib/db";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { ensureDailyTimeLogColumns } from "@/app/lib/daily-time-log-columns";
-import { effectiveRentType, toHourlyRate } from "@/app/lib/rent-type-snapshot";
+import { effectiveRentType, toHourlyRate, normalizeMonthlyRateBasis } from "@/app/lib/rent-type-snapshot";
 
 export async function GET(request) {
     try {
@@ -61,7 +61,9 @@ export async function GET(request) {
         // the "short day still bills a full day" DAILY-cycle billing rule below — same company-wide
         // default every other billing route falls back to, with a per-project override
         // (projFullDayHours) taking priority per row.
-        const [[companySettingsRow]] = await dbTenant("SELECT fullDayHours FROM `company_settings` LIMIT 1");
+        const [[companySettingsRow]] = await dbTenant("SELECT * FROM `company_settings` LIMIT 1");
+        // This report prices raw logs (no timesheet to read a frozen basis from), so it uses the live basis.
+        const monthlyRateBasis = normalizeMonthlyRateBasis(companySettingsRow?.monthlyRateBasis);
         const globalFullDayHours = Number(companySettingsRow?.fullDayHours || 8);
 
         const vehicle = {
@@ -117,7 +119,7 @@ export async function GET(request) {
             const rawRate = Number(r.rateSnapshot ?? baseRentAmount);
             // The unit rateSnapshot was captured in (rentTypeSnapshot); falls back to the vehicle's
             // CURRENT baseRentType only for rows that predate the column.
-            const vHourlyRate = toHourlyRate(rawRate, effectiveRentType({ rateSnapshot: r.rateSnapshot, rentTypeSnapshot: r.rentTypeSnapshot, currentRentType: baseRentType }), fullDayHours);
+            const vHourlyRate = toHourlyRate(rawRate, effectiveRentType({ rateSnapshot: r.rateSnapshot, rentTypeSnapshot: r.rentTypeSnapshot, currentRentType: baseRentType }), fullDayHours, { monthlyRateBasis, date: r.date });
 
             // Block override wins if set; otherwise the assignment's own billingCycle, else the
             // vehicle's master-record default.

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { normalizeProjectOtStart } from "@/app/lib/hour-split";
 import { dbTenant, withTenantTransaction } from "@/app/lib/db";
 import { z } from "zod";
 import { getSession } from "@/app/lib/auth";
@@ -128,7 +129,7 @@ export async function POST(request) {
                 [code, data.name, data.description || null, data.location || null, data.billingCycle, data.customerId,
                  data.lpoNumber || null, data.lpoAttachmentPath || null, data.lpoAttachmentName || null,
                  data.fullDayHours !== undefined ? data.fullDayHours : null,
-                 data.overtimeStartsAfter !== undefined ? data.overtimeStartsAfter : null]
+                 normalizeProjectOtStart(data.overtimeStartsAfter)]
             );
             return result.insertId;
         });

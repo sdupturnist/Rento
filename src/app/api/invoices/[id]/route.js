@@ -8,7 +8,7 @@ import { ensureInvoiceColumns, ensureInvoiceTimesheetsTable } from "@/app/lib/in
 import { fetchInvoiceItems, computeInvoiceItemTotal } from "@/app/lib/invoice-helpers";
 import { deleteFilesByUrl } from "@/app/lib/storage";
 import { AppError, publicErrorMessage } from "@/app/lib/errors";
-import { roundMoney, computeInvoiceTotals, validateInvoiceAdjustment } from "@/app/lib/invoice-totals";
+import { roundMoney, computeInvoiceTotals, validateInvoiceAdjustment, findUnchangedLineTotals, invoiceLockedMessage } from "@/app/lib/invoice-totals";
 import { attachmentUrlError } from "@/app/lib/upload-url";
 
 export async function GET(request, { params }) {
@@ -106,8 +106,9 @@ export async function DELETE(request, { params }) {
         return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
     }
     try {
+        await ensureInvoiceColumns(request);
         const [rows] = await dbTenant(`
-            SELECT i.id, i.timesheetId, i.invoiceNumber, i.attachmentPath, i.lpoAttachmentPath, t.timesheetCode
+            SELECT i.id, i.timesheetId, i.invoiceNumber, i.status, i.sentAt, i.attachmentPath, i.lpoAttachmentPath, t.timesheetCode
             FROM \`invoices\` i
             LEFT JOIN \`timesheets\` t ON t.id = i.timesheetId
             WHERE i.id = ? LIMIT 1
@@ -117,6 +118,8 @@ export async function DELETE(request, { params }) {
             return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
         }
         const invoice = rows[0];
+        const lockedMsg = invoiceLockedMessage(invoice, "deleted");
+        if (lockedMsg) return NextResponse.json({ error: lockedMsg }, { status: 409 });
 
         // Every linked timesheet needs unlocking, not just the primary one on
         // invoice.timesheetId — falls back to the single legacy id for an invoice created
@@ -303,6 +306,8 @@ export async function PUT(request, { params }) {
         if (!invoice) {
             return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
         }
+        const lockedMsg = invoiceLockedMessage(invoice, "edited");
+        if (lockedMsg) return NextResponse.json({ error: lockedMsg }, { status: 409 });
         const attachErr = attachmentUrlError(attachmentPath, invoice.attachmentPath, "Attachment")
             || attachmentUrlError(lpoAttachmentPath, invoice.lpoAttachmentPath, "LPO attachment");
         if (attachErr) return NextResponse.json({ error: attachErr }, { status: 400 });
@@ -331,12 +336,17 @@ export async function PUT(request, { params }) {
                         holidayMultiplier = Number(tsm[0].holidayMultiplier || 2.0);
                     }
                 }
+                // Lines saved back exactly as stored (quantity/price/hours unchanged) keep their stored total:
+                // re-multiplying the rounded unit price would drift the total on a no-op save.
+                const [storedItems] = await tx.execute("SELECT * FROM `invoice_items` WHERE invoiceId = ? ORDER BY id ASC", [id]);
+                const unchangedTotals = findUnchangedLineTotals(items, storedItems || [], 0.00005);
+
                 // Delete existing items
                 await tx.execute("DELETE FROM `invoice_items` WHERE invoiceId = ?", [id]);
 
                 // Insert new/updated items
                 subtotal = 0;
-                for (const item of items) {
+                for (const [itemIdx, item] of items.entries()) {
                     const qty = Number(item.quantity || 0);
                     const price = Number(item.unitPrice || 0);
                     const billedHours = item.billedHours != null ? Number(item.billedHours) : null;
@@ -347,7 +357,7 @@ export async function PUT(request, { params }) {
                     // Same per-blockType formula as create (invoices/route.js), so an edit-save
                     // recalculates exactly the way the invoice was first saved.
                     const itemLabourMode = item.blockType === "LABOUR" ? (item.labourMode === "PERSON" ? "PERSON" : "QUANTITY") : null;
-                    const total = roundMoney(computeInvoiceItemTotal(
+                    const total = roundMoney(unchangedTotals[itemIdx] ?? computeInvoiceItemTotal(
                         { ...item, quantity: qty, unitPrice: price, billedHours, labourMode: itemLabourMode },
                         { overtimeMultiplier, holidayMultiplier }
                     ));

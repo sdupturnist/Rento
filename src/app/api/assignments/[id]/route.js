@@ -2,7 +2,7 @@ import { resolveBlockQuantity } from "@/app/lib/labour-mode";
 import { NextResponse } from "next/server";
 import { dbTenant, withTenantTransaction } from "@/app/lib/db";
 import { resolveBundlePrice } from "@/app/lib/bundle-price";
-import { getAssignmentDeleteBlocker, findLockedLogTimesheetsForBlocks, trimAutoLogsOutsideRanges } from "@/app/lib/booking-guards";
+import { getAssignmentDeleteBlocker, findLockedLogTimesheetsForBlocks, trimAutoLogsOutsideRanges, assertPlannedOvertimeFits } from "@/app/lib/booking-guards";
 import { z } from "zod";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
@@ -215,6 +215,8 @@ export async function PUT(request, { params }) {
                 enableAutoTimeLogs: block.enableAutoTimeLogs,
             })),
         };
+
+        await assertPlannedOvertimeFits(data.blocks, data.projectId);
 
         // --- Block: Vehicle Under Maintenance ---
         const vehicleIds = data.blocks.flatMap(b =>

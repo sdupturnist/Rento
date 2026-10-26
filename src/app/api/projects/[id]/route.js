@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { normalizeProjectOtStart } from "@/app/lib/hour-split";
 import { dbTenant } from "@/app/lib/db";
 import { z } from "zod";
 import { getSession } from "@/app/lib/auth";
@@ -79,7 +80,7 @@ export async function PUT(request, { params }) {
         `, [data.name, data.description || null, data.location || null, data.billingCycle, data.customerId, data.status || null,
             data.lpoNumber || null, data.lpoAttachmentPath || null, data.lpoAttachmentName || null,
             data.fullDayHours !== undefined ? data.fullDayHours : null,
-            data.overtimeStartsAfter !== undefined ? data.overtimeStartsAfter : null, id]);
+            normalizeProjectOtStart(data.overtimeStartsAfter), id]);
 
         if (oldLpoAttachmentPath && oldLpoAttachmentPath !== (data.lpoAttachmentPath || null)) {
             await deleteFilesByUrl([oldLpoAttachmentPath]);
@@ -159,7 +160,7 @@ export async function PATCH(request, { params }) {
         if (data.lpoAttachmentPath !== undefined) { fields.push("lpoAttachmentPath = ?"); values.push(data.lpoAttachmentPath || null); }
         if (data.lpoAttachmentName !== undefined) { fields.push("lpoAttachmentName = ?"); values.push(data.lpoAttachmentName || null); }
         if (data.fullDayHours !== undefined) { fields.push("fullDayHours = ?"); values.push(data.fullDayHours); }
-        if (data.overtimeStartsAfter !== undefined) { fields.push("overtimeStartsAfter = ?"); values.push(data.overtimeStartsAfter); }
+        if (data.overtimeStartsAfter !== undefined) { fields.push("overtimeStartsAfter = ?"); values.push(normalizeProjectOtStart(data.overtimeStartsAfter)); }
         fields.push("updatedAt = NOW()");
 
         let oldLpoAttachmentPath = null;

@@ -1,5 +1,5 @@
 import { dbTenant } from "@/app/lib/db";
-import { effectiveRentType } from "@/app/lib/rent-type-snapshot";
+import { effectiveRentType, monthlyDivisor, normalizeMonthlyRateBasis } from "@/app/lib/rent-type-snapshot";
 import { positiveFullDayHours } from "@/app/lib/hour-split";
 
 function cleanDescription(desc) {
@@ -29,7 +29,8 @@ export { computeInvoiceItemTotal } from "@/app/lib/invoice-totals";
  * calculatedAmount (already day-rate-floored per day by aggregateLogsIntoLines) is summed
  * regardless of which timesheet it came from, so combining periods is cost-neutral.
  */
-export async function fetchAndAggregateTimesheetLines(timesheetIds, { fullDayHours: rawFullDayHours, overtimeMultiplier, holidayMultiplier }) {
+export async function fetchAndAggregateTimesheetLines(timesheetIds, { fullDayHours: rawFullDayHours, overtimeMultiplier, holidayMultiplier, monthlyRateBasis: rawMonthlyRateBasis }) {
+    const monthlyRateBasis = normalizeMonthlyRateBasis(rawMonthlyRateBasis);
     const fullDayHours = positiveFullDayHours(rawFullDayHours); // a stored 0/NaN must not give Infinity prices
     const ids = Array.isArray(timesheetIds) ? timesheetIds : [timesheetIds];
     const placeholders = ids.map(() => "?").join(",");
@@ -39,7 +40,7 @@ export async function fetchAndAggregateTimesheetLines(timesheetIds, { fullDayHou
                o.name as operatorName, o.operatorCode, o.hourlyRate as operatorHourlyRate,
                mat.name as materialName,
                lab.labourType as labourTypeName, lab.hourlyRate as labourHourlyRate,
-               ab.bundleBilling, ab.bundlePrice, dst.name as detourTemplateName, dst.bundleCostPerDay
+               ab.bundleBilling as liveBundleBilling, ab.bundlePrice as liveBundlePrice, dst.name as detourTemplateName, dst.bundleCostPerDay
         FROM \`timesheet_lines\` l
         LEFT JOIN \`vehicles\` v ON l.vehicleId = v.id
         LEFT JOIN \`vehicle_types\` vt ON v.typeId = vt.id
@@ -55,7 +56,12 @@ export async function fetchAndAggregateTimesheetLines(timesheetIds, { fullDayHou
     const groups = {};
     for (const line of lines) {
         const bt = line.blockType || "VEHICLE";
-        const isBundled = line.detourBlockId && line.bundleBilling;
+        // Bundle billing/price are frozen on the line at timesheet generation; only a legacy line
+        // (NULL snapshot) falls back to the live block/template.
+        const bundleBilling = line.bundleBillingSnapshot != null ? !!line.bundleBillingSnapshot : !!line.liveBundleBilling;
+        const lineBundlePrice = line.bundlePriceSnapshot != null ? Number(line.bundlePriceSnapshot)
+            : (line.liveBundlePrice != null ? Number(line.liveBundlePrice) : (line.bundleCostPerDay != null ? Number(line.bundleCostPerDay) : 0));
+        const isBundled = line.detourBlockId && bundleBilling;
 
         // A group's unitPrice/baseRentType are only ever taken from the FIRST line seen for
         // that key (below) — folding rateSnapshot into VEHICLE/OPERATOR keys means a mid-period
@@ -67,7 +73,7 @@ export async function fetchAndAggregateTimesheetLines(timesheetIds, { fullDayHou
         const lineRentType = effectiveRentType({ rateSnapshot: line.rateSnapshot, rentTypeSnapshot: line.rentTypeSnapshot, currentRentType: line.baseRentType });
         let key, description;
         if (isBundled) {
-            key = `BUNDLE-${line.detourBlockId}`;
+            key = `BUNDLE-${line.detourBlockId}-${lineBundlePrice}`;
             description = line.detourTemplateName || "Detour Service";
         } else if (bt === "VEHICLE" || !line.blockType) {
             const vc = line.vehicleCode || line.resourceNameSnapshot || "N/A";
@@ -77,14 +83,15 @@ export async function fetchAndAggregateTimesheetLines(timesheetIds, { fullDayHou
             key = `OP-${line.operatorId}-${rateKey}`;
             description = `Operator: ${line.operatorName || line.resourceNameSnapshot || "N/A"}`;
         } else if (bt === "MATERIAL") {
-            key = `MAT-${line.materialId}`;
+            // The rate is part of the key: a mid-timesheet price change gets its own invoice line.
+            key = `MAT-${line.materialId}-${rateKey}`;
             description = `Material: ${line.materialName || line.resourceNameSnapshot || "N/A"}`;
         } else if (bt === "LABOUR" && line.labourMode === "PERSON") {
             // Person-mode labour: one line per person per rate, hours-based like OP-.
             key = `LABP-${line.labourTypeId}-${rateKey}`;
             description = `Labour: ${line.labourTypeName || line.resourceNameSnapshot || "N/A"}`;
         } else if (bt === "LABOUR") {
-            key = `LAB-${line.labourTypeId}`;
+            key = `LAB-${line.labourTypeId}-${rateKey}`;
             description = `Labour: ${line.labourTypeName || line.resourceNameSnapshot || "N/A"}`;
         } else {
             key = `OTHER-${line.id}`;
@@ -111,8 +118,7 @@ export async function fetchAndAggregateTimesheetLines(timesheetIds, { fullDayHou
                 operatorHourlyRate: Number(line.operatorHourlyRate || 0),
                 labourHourlyRate: Number(line.labourHourlyRate || 0),
                 labourMode: bt === "LABOUR" ? (line.labourMode === "PERSON" ? "PERSON" : "QUANTITY") : null,
-                bundlePrice: line.bundlePrice != null ? Number(line.bundlePrice) : null,
-                bundleCostPerDay: Number(line.bundleCostPerDay || 0),
+                bundlePrice: lineBundlePrice,
                 regularHours: 0, overtimeHours: 0, holidayHours: 0, billedHours: 0,
                 quantity: 0,
                 totalAmount: 0,
@@ -159,7 +165,7 @@ export async function fetchAndAggregateTimesheetLines(timesheetIds, { fullDayHou
 
         if (bt === "BUNDLE") {
             const days = daysCount > 0 ? daysCount : 1;
-            const price = g.bundlePrice !== null ? g.bundlePrice : g.bundleCostPerDay;
+            const price = g.bundlePrice;
             const total = days * price;
             invoiceItemsData.push({
                 description: desc, blockType: bt, vehicleId: g.vehicleId, detourBlockId: g.detourBlockId,
@@ -187,8 +193,10 @@ export async function fetchAndAggregateTimesheetLines(timesheetIds, { fullDayHou
         } else if (bt === "MATERIAL" || bt === "LABOUR") {
             const days = daysCount > 0 ? daysCount : 1;
             const qty = days > 0 ? g.quantity / days : g.quantity || 1;
-            const price = basePrice;
-            const total = qty * days * price;
+            // Total = the sum of the stored line amounts (never re-multiplied from the averaged qty);
+            // a legacy NULL-rate line derives its unit price from that total instead of showing 0.
+            const total = g.totalAmount;
+            const price = g.rateSnapshot != null ? basePrice : (qty * days > 0 ? total / (qty * days) : 0);
             invoiceItemsData.push({
                 description: desc, blockType: bt, labourMode: bt === "LABOUR" ? "QUANTITY" : undefined, vehicleId: g.vehicleId, detourBlockId: g.detourBlockId,
                 quantity: parseFloat(qty.toFixed(4)), days: days,
@@ -198,9 +206,16 @@ export async function fetchAndAggregateTimesheetLines(timesheetIds, { fullDayHou
             totalInvoiceAmount += total;
         } else if (bt === "VEHICLE") {
             const days = daysCount > 0 ? daysCount : 1;
-            const unitPrice = g.baseRentType === "DAILY" ? basePrice / fullDayHours
-                           : (g.baseRentType === "MONTHLY" ? basePrice / 30 / fullDayHours : basePrice);
             const qty = g.regularHours + g.overtimeHours + g.holidayHours;
+            let unitPrice;
+            if (g.baseRentType === "DAILY") unitPrice = basePrice / fullDayHours;
+            else if (g.baseRentType === "MONTHLY") {
+                // FIXED_30: rate / 30; CALENDAR_MONTH: the divisor differs per day, so show the
+                // effective hourly price (total / billed hours) - the total itself stays the sum of the daily amounts.
+                unitPrice = monthlyRateBasis === "CALENDAR_MONTH" && g.billedHours > 0
+                    ? g.totalAmount / g.billedHours
+                    : basePrice / monthlyDivisor(monthlyRateBasis, [...g.dates].sort()[0]) / fullDayHours;
+            } else unitPrice = basePrice;
             // Use g.totalAmount (the sum of each day's own calculatedAmount, already computed
             // per-day by aggregateLogsIntoLines) rather than re-deriving it from a whole-group
             // regularHours floor here — a single floor across the whole period silently drops

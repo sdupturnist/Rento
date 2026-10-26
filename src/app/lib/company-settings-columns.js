@@ -18,7 +18,7 @@ export async function ensureCompanySettingsColumns(request) {
              'enableVat', 'vatPercentage', 'taxNumber',
              'weekendDays', 'weekendTreatedAs', 'fullDayHours',
              'overtimeStartsAfter', 'overtimeMultiplier', 'holidayMultiplier', 'weekendMultiplier',
-             'companyEmail', 'weekStartsOn', 'phoneCountryCode'
+             'companyEmail', 'weekStartsOn', 'phoneCountryCode', 'monthlyRateBasis'
            )`
     );
 
@@ -74,5 +74,8 @@ export async function ensureCompanySettingsColumns(request) {
     }
     if (!existingColumns.has("phoneCountryCode")) {
         await pool.query("ALTER TABLE `company_settings` ADD COLUMN `phoneCountryCode` VARCHAR(10) NOT NULL DEFAULT '+971'");
+    }
+    if (!existingColumns.has("monthlyRateBasis")) {
+        await pool.query("ALTER TABLE `company_settings` ADD COLUMN `monthlyRateBasis` VARCHAR(20) NOT NULL DEFAULT 'FIXED_30'");
     }
 }

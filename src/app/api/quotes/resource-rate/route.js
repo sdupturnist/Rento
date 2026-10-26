@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { dbTenant } from "@/app/lib/db";
 import { verifySession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
+import { monthlyDivisor } from "@/app/lib/rent-type-snapshot";
 
 /**
  * GET /api/quotes/resource-rate?type=VEHICLE|OPERATOR|MATERIAL|LABOUR|DETOUR&id=N&projectId=N
@@ -44,8 +45,10 @@ export async function GET(request) {
         }
 
         let fullDayHours = 8;
-        const [companyRows] = await dbTenant("SELECT fullDayHours FROM `company_settings` LIMIT 1");
+        const [companyRows] = await dbTenant("SELECT * FROM `company_settings` LIMIT 1");
         if (companyRows?.[0]?.fullDayHours) fullDayHours = Number(companyRows[0].fullDayHours);
+        // A quote is forward-looking, so it uses the live basis (FIXED_30, or the month of today for CALENDAR_MONTH).
+        const monthlyDiv = monthlyDivisor(companyRows?.[0]?.monthlyRateBasis, new Date());
         if (projectId) {
             const [projectRows] = await dbTenant("SELECT fullDayHours FROM `projects` WHERE id = ? LIMIT 1", [projectId]);
             if (Number(projectRows?.[0]?.fullDayHours) > 0) {
@@ -66,7 +69,7 @@ export async function GET(request) {
             const rawRate = Number(v.baseRentAmount || 0);
             const hourlyRate = v.baseRentType === "HOURLY" ? rawRate
                 : v.baseRentType === "DAILY" ? rawRate / fullDayHours
-                : rawRate / 30 / fullDayHours; // MONTHLY
+                : rawRate / monthlyDiv / fullDayHours; // MONTHLY
             const dailyRate = Math.round(hourlyRate * fullDayHours * 100) / 100;
 
             return NextResponse.json({

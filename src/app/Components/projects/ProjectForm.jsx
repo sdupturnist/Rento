@@ -3,7 +3,7 @@ import { useRef, useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { Receipt, FolderKanban, FileText, Upload, Paperclip, X } from "lucide-react";
+import { Receipt, FolderKanban, FileText, Upload, Paperclip, X, AlertTriangle } from "lucide-react";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDescription, } from "@/app/Components/ui/form";
 import { Input } from "@/app/Components/ui/input";
 import { Textarea } from "@/app/Components/ui/textarea";
@@ -33,9 +33,16 @@ export function ProjectForm({ initialData }) {
     const lpoFileInputRef = useRef(null);
     const [clients, setClients] = useState([]);
     const [isSaving, setIsSaving] = useState(false);
+    const [companyFullDay, setCompanyFullDay] = useState(null);
+    // Last non-empty Full Day override, to move the OT override along with it when they were equal.
+    const lastFullDay = useRef(initialData?.fullDayHours != null ? String(initialData.fullDayHours) : "");
     const [lpoFile, setLpoFile] = useState(null);
     const [currentLpoPath, setCurrentLpoPath] = useState(initialData?.lpoAttachmentPath || null);
     const [currentLpoName, setCurrentLpoName] = useState(initialData?.lpoAttachmentName || null);
+
+    useEffect(() => {
+        fetch("/api/settings/company").then(r => r.json()).then(c => setCompanyFullDay(Number(c?.fullDayHours) || null)).catch(() => {});
+    }, []);
 
     const form = useForm({
         resolver: zodResolver(projectSchema),
@@ -84,6 +91,12 @@ export function ProjectForm({ initialData }) {
         };
         loadData();
     }, [initialData, form]);
+
+    // Effective full day = project override, else company value; the OT override only matters when set.
+    const watchedFd = form.watch("fullDayHours");
+    const watchedOt = form.watch("overtimeStartsAfter");
+    const effectiveFd = Number(watchedFd) > 0 ? Number(watchedFd) : companyFullDay;
+    const otBeforeFullDay = Number(watchedOt) > 0 && effectiveFd > 0 && Number(watchedOt) < effectiveFd;
 
     const onSubmit = async (data) => {
         setIsSaving(true);
@@ -253,7 +266,18 @@ export function ProjectForm({ initialData }) {
                             <FormItem>
                                 <FormLabel>Standard Full Day Override (Hours)</FormLabel>
                                 <FormControl>
-                                    <Input {...field} type="number" step="0.5" placeholder="e.g. 8 (Leave empty for default)" />
+                                    <Input {...field} type="number" step="0.5" placeholder="e.g. 8 (Leave empty for default)" onChange={(e) => {
+                                        field.onChange(e);
+                                        const next = e.target.value;
+                                        if (!(Number(next) > 0)) return;
+                                        // Moves the OT override along when it equalled the old Full Day, so raising the day
+                                        // to 10h does not leave overtime starting at 8h.
+                                        const ot = form.getValues("overtimeStartsAfter");
+                                        if (lastFullDay.current !== "" && ot !== "" && ot != null && Number(ot) === Number(lastFullDay.current)) {
+                                            form.setValue("overtimeStartsAfter", next, { shouldDirty: true });
+                                        }
+                                        lastFullDay.current = next;
+                                    }} />
                                 </FormControl>
                                 <FormDescription>Overrides the company default working hours per day.</FormDescription>
                                 <FormMessage />
@@ -266,7 +290,13 @@ export function ProjectForm({ initialData }) {
                                 <FormControl>
                                     <Input {...field} type="number" step="0.5" placeholder="e.g. 10 (Leave empty for default)" />
                                 </FormControl>
-                                <FormDescription>Overrides the hours after which operator overtime rates apply.</FormDescription>
+                                <FormDescription>Overrides the hours after which operator overtime rates apply. Empty or 0 means "not set" (it follows the full day).</FormDescription>
+                                {otBeforeFullDay && (
+                                    <div role="alert" className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 dark:bg-amber-500/10 dark:border-amber-500/30 p-2 text-xs text-amber-800 dark:text-amber-300">
+                                        <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                                        <span>Overtime starts after {Number(watchedOt)}h, before the {effectiveFd}h full day. Operator hours between {Number(watchedOt)}h and {effectiveFd}h will be billed as overtime every day.</span>
+                                    </div>
+                                )}
                                 <FormMessage />
                             </FormItem>
                         )} />

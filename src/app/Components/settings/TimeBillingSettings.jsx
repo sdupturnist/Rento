@@ -1,5 +1,5 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { Button } from "@/app/Components/ui/button";
 import { Input } from "@/app/Components/ui/input";
@@ -8,21 +8,26 @@ import { Label } from "@/app/Components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, } from "@/app/Components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/app/Components/ui/dialog";
 import { toast } from "sonner";
-import { Loader2, Play, CalendarPlus, Lock } from "lucide-react";
+import { Loader2, Play, CalendarPlus, Lock, AlertTriangle } from "lucide-react";
 import { useState } from "react";
 import { usePermissions } from "@/app/Components/auth/PermissionsProvider";
 export function TimeBillingSettings({ onDirtyStateChange }) {
     const [generating, setGenerating] = useState(false);
     const autoDailyEnabled = true;
-    const { register, handleSubmit, reset, control, formState: { isSubmitting, isDirty, errors } } = useForm({
+    const lastFullDay = useRef(8); // last valid Full Day value, to move "OT starts after" along with it
+    const { register, handleSubmit, reset, control, watch, getValues, setValue, formState: { isSubmitting, isDirty, errors } } = useForm({
         defaultValues: {
             fullDayHours: 8,
             overtimeStartsAfter: 8,
             overtimeMultiplier: 1.5,
             holidayMultiplier: 2.0,
             weekendTreatedAs: "OVERTIME",
+            monthlyRateBasis: "FIXED_30",
         }
     });
+    const watchedFullDay = Number(watch("fullDayHours"));
+    const watchedOtStarts = Number(watch("overtimeStartsAfter"));
+    const otBeforeFullDay = watchedFullDay > 0 && watchedOtStarts > 0 && watchedOtStarts < watchedFullDay;
     const sanitizeData = (data) => {
         return {
             fullDayHours: data.fullDayHours ?? 8,
@@ -30,13 +35,16 @@ export function TimeBillingSettings({ onDirtyStateChange }) {
             overtimeMultiplier: data.overtimeMultiplier ?? 1.5,
             holidayMultiplier: data.holidayMultiplier ?? 2.0,
             weekendTreatedAs: data.weekendTreatedAs ?? "OVERTIME",
+            monthlyRateBasis: data.monthlyRateBasis ?? "FIXED_30",
         };
     };
     useEffect(() => {
         fetch("/api/settings/company")
             .then(res => res.json())
             .then(data => {
-                reset(sanitizeData(data));
+                const clean = sanitizeData(data);
+                lastFullDay.current = Number(clean.fullDayHours) || 8;
+                reset(clean);
             })
             .catch(() => toast.error("Failed to load settings"));
     }, [reset]);
@@ -123,7 +131,9 @@ export function TimeBillingSettings({ onDirtyStateChange }) {
             if (res.ok) {
                 toast.success("Settings saved successfully");
                 const updated = await res.json();
-                reset(sanitizeData(updated));
+                const clean = sanitizeData(updated);
+                lastFullDay.current = Number(clean.fullDayHours) || 8;
+                reset(clean);
             }
             else {
                 const err = await res.json().catch(() => null);
@@ -266,7 +276,16 @@ export function TimeBillingSettings({ onDirtyStateChange }) {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div className="space-y-2">
                         <Label htmlFor="fullDayHours">Standard Full Day (Hours)</Label>
-                        <Input id="fullDayHours" type="number" step="0.5" min={0.5} max={24} {...register("fullDayHours", { required: "Standard full day hours is required", valueAsNumber: true, min: { value: 0.5, message: "Must be greater than 0" }, max: { value: 24, message: "Must be at most 24" } })} />
+                        <Input id="fullDayHours" type="number" step="0.5" min={0.5} max={24} {...register("fullDayHours", { required: "Standard full day hours is required", valueAsNumber: true, min: { value: 0.5, message: "Must be greater than 0" }, max: { value: 24, message: "Must be at most 24" }, onChange: (e) => {
+                            // Raising/lowering the Full Day moves "OT starts after" with it when it used to be the same
+                            // number - otherwise a 10h day silently books 2 unplanned overtime hours every day.
+                            const next = Number(e.target.value);
+                            if (!(next > 0)) return;
+                            if (Number(getValues("overtimeStartsAfter")) === lastFullDay.current) {
+                                setValue("overtimeStartsAfter", next, { shouldDirty: true, shouldValidate: true });
+                            }
+                            lastFullDay.current = next;
+                        } })} />
                         {errors.fullDayHours && <p className="text-xs text-destructive">{errors.fullDayHours.message}</p>}
                         <p className="text-xs text-muted-foreground">Standard working hours per day</p>
                     </div>
@@ -276,6 +295,12 @@ export function TimeBillingSettings({ onDirtyStateChange }) {
                         <Input id="overtimeStartsAfter" type="number" step="0.5" min={0.5} max={24} {...register("overtimeStartsAfter", { required: "Overtime start hours is required", valueAsNumber: true, min: { value: 0.5, message: "Must be greater than 0" }, max: { value: 24, message: "Must be at most 24" } })} />
                         {errors.overtimeStartsAfter && <p className="text-xs text-destructive">{errors.overtimeStartsAfter.message}</p>}
                         <p className="text-xs text-muted-foreground">Hours after which overtime rates apply</p>
+                        {otBeforeFullDay && (
+                            <div role="alert" className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 dark:bg-amber-500/10 dark:border-amber-500/30 p-2 text-xs text-amber-800 dark:text-amber-300">
+                                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                                <span>Overtime starts after {watchedOtStarts}h, which is before the {watchedFullDay}h full day. Operator hours between {watchedOtStarts}h and {watchedFullDay}h will be billed as overtime every day, even with no planned overtime. Set both to the same value unless that is intended.</span>
+                            </div>
+                        )}
                     </div>
                 </div>
 
@@ -308,6 +333,20 @@ export function TimeBillingSettings({ onDirtyStateChange }) {
                         </SelectContent>
                     </Select>)} />
                     <p className="text-xs text-muted-foreground">Determines which multiplier applies on weekends. Note: Weekend days are defined in Localization settings.</p>
+                </div>
+
+                <div className="space-y-2 max-w-md">
+                    <Label htmlFor="monthlyRateBasis">Monthly Rate Basis</Label>
+                    <Controller name="monthlyRateBasis" control={control} render={({ field }) => (<Select onValueChange={field.onChange} value={field.value}>
+                        <SelectTrigger id="monthlyRateBasis">
+                            <SelectValue placeholder="Select basis" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="FIXED_30">Fixed 30 days (rate / 30)</SelectItem>
+                            <SelectItem value="CALENDAR_MONTH">Calendar month (rate / days in that month)</SelectItem>
+                        </SelectContent>
+                    </Select>)} />
+                    <p className="text-xs text-muted-foreground">How a vehicle's MONTHLY rent is turned into a daily and hourly rate. "Fixed 30 days" divides by 30 in every month; "Calendar month" divides by the number of days in the month of each log (28-31). Each timesheet keeps the basis it was generated with, so changing this never re-prices existing timesheets or invoices.</p>
                 </div>
 
                 <div className="flex justify-end gap-4 pt-4">

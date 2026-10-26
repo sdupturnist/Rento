@@ -96,11 +96,13 @@ async function buildProjectReport(pid, startDate, endDate) {
     // VEHICLE row's day/month-rate `rateSnapshot` into an hourly-equivalent before multiplying
     // by workedHours, and to apply the OT/holiday premium to a riding operator's cost.
     const [[companySettingsRow]] = await dbTenant(
-        "SELECT fullDayHours, overtimeMultiplier, holidayMultiplier FROM `company_settings` LIMIT 1"
+        "SELECT * FROM `company_settings` LIMIT 1"
     );
     const fullDayHours = Number(projectRow.fullDayHours) > 0
         ? Number(projectRow.fullDayHours)
         : Number(companySettingsRow?.fullDayHours || 8);
+    // MONTHLY divisor for the log-based cost estimate (live company basis; no timesheet to read a frozen one from).
+    const monthlyDivisorSql = companySettingsRow?.monthlyRateBasis === "CALENDAR_MONTH" ? "DAY(LAST_DAY(dtl.date))" : "30";
     const overtimeMultiplier = Number(companySettingsRow?.overtimeMultiplier || 1.5);
     const holidayMultiplier = Number(companySettingsRow?.holidayMultiplier || 2.0);
 
@@ -197,7 +199,7 @@ async function buildProjectReport(pid, startDate, endDate) {
                    SUM(COALESCE(dtl.workedHours,0) * (CASE
                        WHEN dtl.blockType = 'VEHICLE' OR dtl.blockType IS NULL THEN (CASE (CASE WHEN dtl.rateSnapshot IS NOT NULL AND dtl.rentTypeSnapshot IS NOT NULL THEN dtl.rentTypeSnapshot ELSE v.baseRentType END)
                            WHEN 'DAILY' THEN COALESCE(dtl.rateSnapshot, v.baseRentAmount, 0) / ?
-                           WHEN 'MONTHLY' THEN COALESCE(dtl.rateSnapshot, v.baseRentAmount, 0) / 30 / ?
+                           WHEN 'MONTHLY' THEN COALESCE(dtl.rateSnapshot, v.baseRentAmount, 0) / ${monthlyDivisorSql} / ?
                            ELSE COALESCE(dtl.rateSnapshot, v.baseRentAmount, 0)
                        END)
                        ELSE COALESCE(dtl.rateSnapshot,0)
@@ -452,7 +454,7 @@ async function buildProjectReport(pid, startDate, endDate) {
     const invDateWhere = dateWhere.replace(/date_col/g, "i.date");
     const [invoiceRows] = await dbTenant(
         `
-        SELECT i.id, i.invoiceNumber, i.date, i.dueDate, i.status, i.grandTotal as totalAmount
+        SELECT i.id, i.invoiceNumber, i.date, i.dueDate, i.status, i.grandTotal as totalAmount, i.subtotal
         FROM \`invoices\` i
         WHERE i.projectId = ? ${invDateWhere}
         ORDER BY i.date DESC
@@ -521,7 +523,8 @@ async function buildProjectReport(pid, startDate, endDate) {
     }));
 
     // 6. Summary
-    const totalInvoiced = (invoiceRows || []).reduce((sum, i) => sum + parseFloat(i.totalAmount || 0), 0);
+    // Revenue is compared with cost, so it is the ex-VAT subtotal (VAT is the government's, not income).
+    const totalInvoiced = (invoiceRows || []).reduce((sum, i) => sum + parseFloat(i.subtotal ?? i.totalAmount ?? 0), 0);
     const totalExpenses = expenses.reduce((sum, e) => sum + e.amount, 0);
 
     return {

@@ -230,12 +230,16 @@ export function TimeLogForm({ initialData }) {
     }, [watchedBlockId, availableBlocks, initialData, fullDayHours, form]);
     useEffect(() => {
         if (watchedDate && weekendDays.length > 0) {
+            // Editing: keep the stored flag until the date is actually moved, so a remarks-only
+            // save never changes how the log's hours are split. (The server re-splits only when
+            // the flag or the hours really change; how a weekend day is billed follows the
+            // company "weekend treated as" setting, same as auto-generated logs.)
+            if (initialData && format(watchedDate, "yyyy-MM-dd") === format(new Date(initialData.date), "yyyy-MM-dd")) return;
             const dayName = format(watchedDate, "EEEE");
             const isWeekend = weekendDays.includes(dayName);
-            // Always enforce the company setting for weekend
             form.setValue("isWeekend", isWeekend);
         }
-    }, [watchedDate, weekendDays, form]);
+    }, [watchedDate, weekendDays, form, initialData]);
     const { mutate: saveTimeLog, isPending: loading } = useMutation({
         mutationFn: async (values) => {
             const url = initialData ? `/api/time-logs/${initialData.id}` : "/api/time-logs";

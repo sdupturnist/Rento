@@ -8,7 +8,7 @@ export async function ensureTimesheetColumns() {
          FROM INFORMATION_SCHEMA.COLUMNS
          WHERE TABLE_SCHEMA = DATABASE()
            AND TABLE_NAME = 'timesheets'
-           AND COLUMN_NAME IN ('includeVehicleDetailsInPdf', 'includeOperatorInPdf', 'includeShiftTimeInPdf', 'includeBilledHoursInPdf', 'isSignedTimesheet', 'signatureDate', 'attachmentPath', 'attachmentName', 'labourOtEnabled')`
+           AND COLUMN_NAME IN ('includeVehicleDetailsInPdf', 'includeOperatorInPdf', 'includeShiftTimeInPdf', 'includeBilledHoursInPdf', 'isSignedTimesheet', 'signatureDate', 'attachmentPath', 'attachmentName', 'labourOtEnabled', 'fullDayHoursSnapshot', 'monthlyRateBasisSnapshot')`
     );
     const existingColumns = new Set((rows || []).map((row) => row.COLUMN_NAME));
 
@@ -40,5 +40,13 @@ export async function ensureTimesheetColumns() {
     }
     if (!existingColumns.has("attachmentName")) {
         await pool.query("ALTER TABLE `timesheets` ADD COLUMN `attachmentName` VARCHAR(255) NULL");
+    }
+    // Billing basis frozen at generation (like labourOtEnabled): invoices and reports price from
+    // these, never from the live company/project settings. NULL on legacy timesheets.
+    if (!existingColumns.has("fullDayHoursSnapshot")) {
+        await pool.query("ALTER TABLE `timesheets` ADD COLUMN `fullDayHoursSnapshot` DOUBLE NULL");
+    }
+    if (!existingColumns.has("monthlyRateBasisSnapshot")) {
+        await pool.query("ALTER TABLE `timesheets` ADD COLUMN `monthlyRateBasisSnapshot` VARCHAR(20) NULL");
     }
 }

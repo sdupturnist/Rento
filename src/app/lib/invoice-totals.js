@@ -1,3 +1,6 @@
+import { positiveFullDayHours } from "@/app/lib/hour-split";
+import { normalizeMonthlyRateBasis } from "@/app/lib/rent-type-snapshot";
+
 /**
  * Recompute an invoice line's `total` server-side from its own quantity/hours
  * fields, using the same per-blockType formula the timesheet-derived preview
@@ -129,4 +132,86 @@ export function timesheetMultipliersDiffer(timesheets) {
         const [ot, hol] = norm(t);
         return Math.abs(ot - ot0) > 1e-9 || Math.abs(hol - hol0) > 1e-9;
     });
+}
+
+
+/**
+ * Full-day hours an invoice must price with: the one frozen on the timesheet when it was generated
+ * (timesheets.fullDayHoursSnapshot), else - legacy timesheets, NULL - the live project override /
+ * company value as before. Keeps unitPrice (= rate / fullDayHours) x qty consistent with the timesheet
+ * amounts after the company setting is changed.
+ */
+export function resolveBillingFullDayHours(timesheet, companyFullDayHours) {
+    const snap = Number(timesheet?.fullDayHoursSnapshot);
+    if (timesheet?.fullDayHoursSnapshot != null && Number.isFinite(snap) && snap > 0) return snap;
+    return positiveFullDayHours(timesheet?.project_fullDayHours, Number(companyFullDayHours || 8));
+}
+
+/**
+ * Monthly-rate basis (FIXED_30 / CALENDAR_MONTH) an invoice must use: the timesheet's frozen
+ * snapshot, else - legacy timesheets, NULL - the live company setting (default FIXED_30).
+ */
+export function resolveBillingMonthlyBasis(timesheet, companyMonthlyRateBasis) {
+    return normalizeMonthlyRateBasis(timesheet?.monthlyRateBasisSnapshot ?? companyMonthlyRateBasis);
+}
+
+/** Whether the selected timesheets were frozen with different full-day hours / monthly rate basis. */
+export function timesheetBillingBasisDiffers(timesheets) {
+    const list = timesheets || [];
+    if (list.length < 2) return false;
+    const fdh = list.map((t) => (t.fullDayHoursSnapshot != null ? Number(t.fullDayHoursSnapshot) : null)).filter((n) => n != null && n > 0);
+    const basis = list.map((t) => t.monthlyRateBasisSnapshot).filter((b) => b != null).map(normalizeMonthlyRateBasis);
+    return fdh.some((n) => Math.abs(n - fdh[0]) > 1e-9) || basis.some((b) => b !== basis[0]);
+}
+
+const lineKey = (it) => [it.blockType || "", it.vehicleId || 0, it.detourBlockId || 0, it.description || ""].join("|");
+const sameNum = (a, b, tol) => Math.abs(Number(a || 0) - Number(b || 0)) <= tol;
+
+/**
+ * Per posted line: the total the SAME line already had (previewed from the timesheet, or stored on the
+ * invoice being re-saved), or null when the line is new or was edited.
+ *
+ * A line is "unchanged" when an identical baseline line (same blockType/vehicle/detour/description,
+ * consumed in order) has the same quantity, unit price, hours and days. Those keep the baseline total
+ * instead of being recomputed from the (rounded) unit price: the timesheet-derived total is the sum of
+ * each day's own rounded amount, so e.g. 176h x 35.4167 differs from it by a few fils, and re-multiplying
+ * on a no-op re-save would drift the line. `tolerance` is the resolution of the baseline's
+ * quantity/unitPrice (0.0001 for a 4dp preview, 0.00005 for values read back from DECIMAL(14,4)
+ * columns, 0.005 if a database still has the old DECIMAL(10,2)). Only the server-held baseline total
+ * is ever reused - a client-posted total is never trusted.
+ */
+export function findUnchangedLineTotals(items, baselineItems, tolerance = 0.0001) {
+    const baselines = (baselineItems || []).map((b) => ({ b, used: false, key: lineKey(b), keyNoDesc: lineKey({ ...b, description: "" }) }));
+    const numericMatch = (b, it) =>
+        sameNum(b.quantity, it.quantity, tolerance)
+        && sameNum(b.unitPrice, it.unitPrice, tolerance)
+        && sameNum(b.regularHours, it.regularHours, 1e-6)
+        && sameNum(b.overtimeHours, it.overtimeHours, 1e-6)
+        && sameNum(b.holidayHours, it.holidayHours, 1e-6)
+        && sameNum(b.days, it.days, 1e-6)
+        && ((b.billedHours == null) === (it.billedHours == null))
+        && (b.billedHours == null || sameNum(b.billedHours, it.billedHours, 1e-6));
+    return (items || []).map((it) => {
+        const key = lineKey(it);
+        const keyNoDesc = lineKey({ ...it, description: "" });
+        // Same description first; then the same line with only its TEXT edited (a rename must not re-price it).
+        let hit = baselines.find((c) => !c.used && c.key === key && numericMatch(c.b, it));
+        if (!hit) hit = baselines.find((c) => !c.used && c.keyNoDesc === keyNoDesc && numericMatch(c.b, it));
+        if (!hit) return null;
+        hit.used = true;
+        const total = Number(hit.b.total);
+        return Number.isFinite(total) ? total : null;
+    });
+}
+
+/**
+ * Why an invoice can no longer be edited or deleted, or null when it still can: once an invoice
+ * has been e-mailed (sentAt set) or has a SENT / PAID / CANCELLED status the customer (or the
+ * books) already hold those numbers, so changing or deleting it would silently diverge from them.
+ */
+export function invoiceLockedMessage(invoice, action = "edited") {
+    const status = String(invoice?.status || "").toUpperCase();
+    if (!invoice?.sentAt && !["SENT", "PAID", "CANCELLED"].includes(status)) return null;
+    const why = invoice?.sentAt ? "has already been sent to the customer" : `is ${status}`;
+    return `Invoice ${invoice?.invoiceNumber || ""} ${why} and can no longer be ${action}. Issue a correction instead of changing it.`.replace(/\s{2,}/g, " ");
 }

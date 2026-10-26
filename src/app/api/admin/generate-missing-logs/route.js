@@ -7,7 +7,7 @@ import { ensureDailyTimeLogColumns } from "@/app/lib/daily-time-log-columns";
 import { format, min, startOfDay, addDays } from "date-fns";
 import { computeShiftStartAt, computeShiftEndAt } from "@/app/lib/shift-utils";
 import { checkTimeLogShiftConflict } from "@/app/lib/availability";
-import { splitOperatorHours, splitLabourHours } from "@/app/lib/hour-split";
+import { splitOperatorHours, splitLabourHours, resolveDayHourLimits, clampWorkedHours } from "@/app/lib/hour-split";
 import { getLabourSettingsStrict } from "@/app/lib/labour-mode";
 import { timesheetCoversAssignmentSql } from "@/app/lib/timesheet-helpers";
 
@@ -96,9 +96,13 @@ export async function POST(request) {
                 );
                 const proj = projRows?.[0];
                 if (proj) {
-                    if (proj.fullDayHours !== null) fullDayLimit = Number(proj.fullDayHours);
-                    if (proj.overtimeStartsAfter !== null) otLimit = Number(proj.overtimeStartsAfter);
-                    else if (proj.fullDayHours !== null) otLimit = Number(proj.fullDayHours);
+                    // Same as the generators: a project value <= 0 means "not set".
+                    ({ fullDayLimit, otLimit } = resolveDayHourLimits({
+                        projectFullDayHours: proj.fullDayHours,
+                        projectOvertimeStartsAfter: proj.overtimeStartsAfter,
+                        globalFullDayHours,
+                        globalOvertimeStartsAfter: overtimeStartsAfter,
+                    }));
                 }
             }
 
@@ -235,7 +239,7 @@ export async function POST(request) {
                         } else {
                             // Person labour ignores planned OT (kept in the block, not billed) while the labour OT switch is off.
                             const plannedOT = isPersonLabour && !labourOtEnabled ? 0 : Number(plannedOvertimeHours || 0);
-                            workedHours = fullDayLimit + plannedOT;
+                            workedHours = clampWorkedHours(fullDayLimit, plannedOT); // never more than 24h
                         }
                         let regularHours, overtimeHours, holidayHours = 0, isHolidayFlag = 0;
                         let operatorRegularHours = null, operatorOvertimeHours = null, operatorHolidayHours = null, operatorIsHolidayFlag = null;

@@ -29,11 +29,47 @@ export function effectiveRentType({ rateSnapshot, rentTypeSnapshot, currentRentT
     return currentRentType;
 }
 
-/** Convert a rate in `rentType` to an hourly-equivalent (unknown/NULL type behaves like MONTHLY, as before). */
-export function toHourlyRate(rate, rentType, fullDayHours) {
+export const MONTHLY_RATE_BASES = ["FIXED_30", "CALENDAR_MONTH"];
+
+export function normalizeMonthlyRateBasis(v) {
+    const u = typeof v === "string" ? v.trim().toUpperCase() : "";
+    return MONTHLY_RATE_BASES.includes(u) ? u : "FIXED_30";
+}
+
+/** Days in the calendar month of a log's date (Date or "YYYY-MM-DD..." string); 30 when unreadable. */
+export function daysInMonthOf(date) {
+    let y, m;
+    if (typeof date === "string" && /^\d{4}-\d{2}/.test(date)) {
+        y = Number(date.slice(0, 4));
+        m = Number(date.slice(5, 7));
+    } else {
+        const d = date instanceof Date ? date : new Date(date);
+        if (date == null || isNaN(d.getTime())) return 30;
+        // mysql2 returns DATE columns as local-midnight Dates: read with local accessors.
+        y = d.getFullYear();
+        m = d.getMonth() + 1;
+    }
+    return new Date(Date.UTC(y, m, 0)).getUTCDate();
+}
+
+/**
+ * Divisor that turns a MONTHLY rate into a daily one: 30 (FIXED_30, the historical rule) or the
+ * number of days in the month of `date` (CALENDAR_MONTH). A missing date falls back to 30.
+ */
+export function monthlyDivisor(monthlyRateBasis, date) {
+    if (normalizeMonthlyRateBasis(monthlyRateBasis) === "CALENDAR_MONTH" && date != null) return daysInMonthOf(date);
+    return 30;
+}
+
+/**
+ * Convert a rate in `rentType` to an hourly-equivalent (unknown/NULL type behaves like MONTHLY, as before).
+ * `opts.monthlyRateBasis` / `opts.date` only matter for MONTHLY: with CALENDAR_MONTH the rate is
+ * divided by the days in the month of `date` instead of 30.
+ */
+export function toHourlyRate(rate, rentType, fullDayHours, { monthlyRateBasis = "FIXED_30", date = null } = {}) {
     const r = Number(rate || 0);
     if (rentType === "HOURLY") return r;
     const fdh = positiveFullDayHours(fullDayHours); // a stored 0/NaN must not give Infinity
     if (rentType === "DAILY") return r / fdh;
-    return r / 30 / fdh;
+    return r / monthlyDivisor(monthlyRateBasis, date) / fdh;
 }

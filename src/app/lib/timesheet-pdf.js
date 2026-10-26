@@ -2,6 +2,7 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { format } from "date-fns";
 import { extractShiftLabel } from "@/app/lib/shift-utils";
+import { bundlePackageLabel } from "@/app/lib/bundle-label";
 
 function formatPDFDate(dateVal, formatType = "dd/MM/yyyy") {
     if (!dateVal) return "-";
@@ -300,7 +301,7 @@ function formatPDFRow(line, activeViewMode, includeVehicleDetails, includeShiftT
     if (line._isDetourGroup) {
         return [
             dateLabel,
-            line.detourTemplateName || "Detour Service",
+            [line.detourTemplateName || "Detour Service", bundlePackageLabel(line)].filter(Boolean).join("\n"),
             "DETOUR",
             "-", "-", "-",
             (new Set(line._dates).size || 1).toString()

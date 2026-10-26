@@ -1,5 +1,6 @@
 "use client";
 import { useState, useMemo, useRef } from "react";
+import { bundlePackageLabel } from "@/app/lib/bundle-label";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -806,6 +807,9 @@ export function TimesheetDetail({ timesheet }) {
                                         </TableCell>
                                         <TableCell className="text-sm font-medium">
                                             {line.detourTemplateName || "Detour Service"}
+                                            {bundlePackageLabel(line) && (
+                                                <div className="text-xs font-normal text-muted-foreground mt-0.5">{bundlePackageLabel(line)}</div>
+                                            )}
                                         </TableCell>
                                         <TableCell className="text-sm">—</TableCell>
                                         <TableCell className="text-right text-sm">—</TableCell>
