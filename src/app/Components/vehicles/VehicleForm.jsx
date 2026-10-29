@@ -18,6 +18,7 @@ import { useQueryClient, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { TermsFields } from "@/app/Components/owner-payouts/shared";
 import { Switch } from "@/app/Components/ui/switch";
+import { useOwnerModule } from "@/app/Components/owner-payouts/useOwnerModule";
 import { useUploadCleanup } from "@/app/lib/hooks/useUploadCleanup";
 import { MasterConfigNotice } from "@/app/Components/common/MasterConfigNotice";
 const vehicleSchema = z.object({
@@ -144,11 +145,13 @@ export function VehicleForm({ initialData }) {
         name: "documents",
     });
     const ownership = form.watch("ownership");
+    // Owner management is optional (Settings > Third-Party Owners): off = plain owner text fields, on = pick the owner from Owners & Suppliers.
+    const { enabled: ownersEnabled, isLoading: ownersLoading } = useOwnerModule();
     // Owners come from Owners & Suppliers; a 403 (no permission / plan without payouts) simply hides the picker.
     const { data: ownerData } = useQuery({
         queryKey: ["suppliers", "active"],
         queryFn: async () => { const r = await fetch("/api/suppliers/lookup?owners=1"); return r.ok ? r.json() : { suppliers: [] }; },
-        enabled: ownership === "THIRD_PARTY",
+        enabled: ownership === "THIRD_PARTY" && ownersEnabled,
     });
     const owners = ownerData?.suppliers || [];
     // Optional per-vehicle override: the payout terms and contract details for this one vehicle. Off = the owner's terms apply.
@@ -253,7 +256,7 @@ export function VehicleForm({ initialData }) {
         }
     }, [selectedBrandId, models]);
     const onSubmit = async (data) => {
-        if (data.ownership === "THIRD_PARTY" && owners.length > 0 && !data.supplierId) {
+        if (data.ownership === "THIRD_PARTY" && ownersEnabled && owners.length > 0 && !data.supplierId) {
             form.setError("supplierId", { message: "Select the third-party owner" });
             toast.error("Select the third-party owner");
             return;
@@ -618,8 +621,29 @@ export function VehicleForm({ initialData }) {
                     </div>
                 </FormCard>
 
-                {/* Third Party Section (Conditional): only WHO the owner is. Contact details and payout terms live in Owners & Suppliers. */}
-                {ownership === "THIRD_PARTY" && (<FormCard title="Third Party Owner" description="Choose the owner of this vehicle." icon={FileText} className="border-orange-200 bg-orange-50/30">
+                {/* Owner management OFF: the classic plain text fields for a third-party vehicle */}
+                {ownership === "THIRD_PARTY" && !ownersLoading && !ownersEnabled && (<FormCard title="Third Party Details" description="Owner and contract info." icon={FileText} className="border-orange-200 dark:border-orange-500/30 bg-orange-50/30 dark:bg-orange-500/10">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <FormField control={form.control} name="thirdPartyOwnerName" render={({ field }) => (<FormItem><FormLabel>Owner Name</FormLabel><FormControl><Input {...field} value={field.value ?? ""}/></FormControl><FormMessage /></FormItem>)}/>
+                            <FormField control={form.control} name="thirdPartyOwnerCompany" render={({ field }) => (<FormItem><FormLabel>Owner Company</FormLabel><FormControl><Input {...field} value={field.value ?? ""}/></FormControl><FormMessage /></FormItem>)}/>
+                            <FormField control={form.control} name="thirdPartyContact" render={({ field }) => (<FormItem><FormLabel>Contact Number</FormLabel><FormControl><Input {...field} value={field.value ?? ""}/></FormControl><FormMessage /></FormItem>)}/>
+                            <FormField control={form.control} name="thirdPartyEmail" render={({ field }) => (<FormItem><FormLabel>Email</FormLabel><FormControl><Input {...field} value={field.value ?? ""}/></FormControl><FormMessage /></FormItem>)}/>
+                            <FormField control={form.control} name="thirdPartyAgreementName" render={({ field }) => (<FormItem><FormLabel>Agreement Name</FormLabel><FormControl><Input {...field} value={field.value ?? ""}/></FormControl><FormMessage /></FormItem>)}/>
+                            <FormField control={form.control} name="thirdPartyContractStart" render={({ field }) => (<FormItem className="flex flex-col">
+                                    <FormLabel>Contract Start</FormLabel>
+                                    <FormattedDatePicker value={field.value || undefined} onChange={field.onChange}/>
+                                    <FormMessage />
+                                </FormItem>)}/>
+                            <FormField control={form.control} name="thirdPartyContractEnd" render={({ field }) => (<FormItem className="flex flex-col">
+                                    <FormLabel>Contract End</FormLabel>
+                                    <FormattedDatePicker value={field.value || undefined} onChange={field.onChange}/>
+                                    <FormMessage />
+                                </FormItem>)}/>
+                        </div>
+                    </FormCard>)}
+
+                {/* Owner management ON: only WHO the owner is. Contact details and payout terms live in Owners & Suppliers. */}
+                {ownership === "THIRD_PARTY" && ownersEnabled && (<FormCard title="Third Party Owner" description="Choose the owner of this vehicle." icon={FileText} className="border-orange-200 bg-orange-50/30">
                         {owners.length > 0 ? (
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                 <FormField control={form.control} name="supplierId" render={({ field }) => (<FormItem><FormLabel>Owner <span className="text-red-500">*</span></FormLabel>

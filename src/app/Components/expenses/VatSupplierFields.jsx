@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { FormCard } from "@/app/Components/ui/form-card";
 import { CurrencySymbol } from "@/app/Components/ui/CurrencySymbol";
 import { useSettings } from "@/app/Components/providers/SettingsProvider";
+import { useOwnerModule } from "@/app/Components/owner-payouts/useOwnerModule";
 
 const NONE = "none";
 const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
@@ -28,11 +29,14 @@ export function VatSupplierFields({ form, vatDefault = false, isEdit = false, on
     const { settings, currencySymbol } = useSettings();
     const vatEnabled = !!settings?.enableVat;
     const companyRate = Number(settings?.vatPercentage ?? 5);
+    // Owners & Suppliers is optional: without it there is no supplier list, so only the typed name and TRN are offered.
+    const { enabled: ownersEnabled } = useOwnerModule();
 
     const { data } = useQuery({
         queryKey: ["suppliers", "lookup"],
         queryFn: async () => { const r = await fetch("/api/suppliers/lookup"); return r.ok ? r.json() : { suppliers: [] }; },
         staleTime: 60 * 1000,
+        enabled: ownersEnabled,
     });
     const suppliers = useMemo(() => data?.suppliers || [], [data]);
     const pickable = useMemo(() => (onlySuppliers ? suppliers.filter((x) => !x.isVehicleOwner) : suppliers), [suppliers, onlySuppliers]);
@@ -74,6 +78,7 @@ export function VatSupplierFields({ form, vatDefault = false, isEdit = false, on
         // Deferred a tick: when the picker has just mounted, its option list is not registered yet and the Radix Select would
         // bounce an unknown value back to "None" (clearing the pre-selected owner). Waiting lets the options register first.
         const timer = setTimeout(() => {
+            if (!ownersEnabled) return;
             const current = form.getValues("supplierId");
             if (ownerSupplierId) {
                 if (!suppliers.length) return;
@@ -98,7 +103,7 @@ export function VatSupplierFields({ form, vatDefault = false, isEdit = false, on
             }
         }, 60);
         return () => clearTimeout(timer);
-    }, [onlySuppliers, ownerSupplierId, suppliers, form]);
+    }, [ownersEnabled, onlySuppliers, ownerSupplierId, suppliers, form]);
 
     const toggleVat = (on) => {
         touched.current = true;
@@ -126,7 +131,7 @@ export function VatSupplierFields({ form, vatDefault = false, isEdit = false, on
     return (
         <FormCard title="Supplier & VAT" description="Who was paid, and the VAT on the bill" icon={Percent}>
             <div className="grid gap-6">
-                <FormField control={form.control} name="supplierId" render={({ field }) => (
+                {ownersEnabled && <FormField control={form.control} name="supplierId" render={({ field }) => (
                     <FormItem>
                         <FormLabel>{ownerSupplierId ? "Supplier / vehicle owner (Optional)" : "Supplier (Optional)"}</FormLabel>
                         <Select value={field.value ? String(field.value) : NONE} onValueChange={pickSupplier}>
@@ -139,7 +144,7 @@ export function VatSupplierFields({ form, vatDefault = false, isEdit = false, on
                         <FormDescription>{ownerSupplierId ? "The vehicle's owner is pre-selected; choose someone else if another supplier did the work." : onlySuppliers ? "A workshop or vendor from Owners & Suppliers, or leave it and type the name and TRN below." : "Any supplier from Owners & Suppliers: a workshop, a vendor or a vehicle owner."}</FormDescription>
                         <FormMessage />
                     </FormItem>
-                )} />
+                )} />}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                     <FormField control={form.control} name="supplierName" render={({ field }) => (
                         <FormItem>

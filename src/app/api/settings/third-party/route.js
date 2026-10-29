@@ -5,6 +5,7 @@ import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { logActivity } from "@/app/lib/logger";
 import { zodErrorBody } from "@/app/lib/zod-response";
+import { ensureOwnerModuleColumn } from "@/app/lib/owner-module";
 
 // codePrefix 1-20 chars [A-Za-z0-9_-], next number >= 1, padding 1-10 (entity_code_settings.codePrefix is varchar(20)).
 const codeRule = z.object({
@@ -20,6 +21,7 @@ const CODE_TYPES = {
 };
 
 const schema = z.object({
+    ownersEnabled: z.boolean().optional(),
     defaultMethod: z.enum(["FIXED_RATE", "PERCENT_OF_BILLED", "FIXED_MONTHLY"]),
     defaultRateType: z.enum(["DAILY", "HOURLY"]),
     defaultRate: z.coerce.number().min(0).max(9999999999),
@@ -48,13 +50,14 @@ async function ensureCodeRow({ entityType, prefix, padding }) {
 }
 
 async function load() {
+    await ensureOwnerModuleColumn();
     const settings = await ensureSettings();
     const codes = {};
     for (const [key, spec] of Object.entries(CODE_TYPES)) {
         const row = await ensureCodeRow(spec);
         codes[key] = { codePrefix: row.codePrefix, startingNumber: row.startingNumber, numberPadding: row.numberPadding };
     }
-    return { ...settings, codes };
+    return { ...settings, ownersEnabled: !!settings.ownersEnabled, codes };
 }
 
 export async function GET() {
@@ -76,18 +79,19 @@ export async function POST(request) {
         if (!(await verifySessionPermission(session, "Settings", "Edit"))) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
         const data = schema.parse(await request.json());
 
+        await ensureOwnerModuleColumn();
         const existing = await ensureSettings();
         await dbTenant(
-            `UPDATE \`third_party_settings\` SET defaultMethod = ?, defaultRateType = ?, defaultRate = ?, defaultPercentage = ?, defaultMonthlyAmount = ?
+            `UPDATE \`third_party_settings\` SET defaultMethod = ?, defaultRateType = ?, defaultRate = ?, defaultPercentage = ?, defaultMonthlyAmount = ?${data.ownersEnabled === undefined ? "" : ", ownersEnabled = ?"}
              WHERE id = ?`,
-            [data.defaultMethod, data.defaultRateType, data.defaultRate, data.defaultPercentage, data.defaultMonthlyAmount, existing.id]
+            [data.defaultMethod, data.defaultRateType, data.defaultRate, data.defaultPercentage, data.defaultMonthlyAmount, ...(data.ownersEnabled === undefined ? [] : [data.ownersEnabled ? 1 : 0]), existing.id]
         );
         for (const [key, spec] of Object.entries(CODE_TYPES)) {
             const row = await ensureCodeRow(spec);
             const c = data.codes[key];
             await dbTenant("UPDATE `entity_code_settings` SET codePrefix = ?, startingNumber = ?, numberPadding = ? WHERE id = ?", [c.codePrefix, c.startingNumber, c.numberPadding, row.id]);
         }
-        await logActivity("SETTINGS", 0, "UPDATE", "Third-party vehicle payout settings updated");
+        await logActivity("SETTINGS", 0, "UPDATE", `Third-party owner settings updated (owner management ${data.ownersEnabled ? "on" : data.ownersEnabled === false ? "off" : "unchanged"})`);
         return NextResponse.json(await load());
     } catch (error) {
         if (error instanceof z.ZodError) return NextResponse.json(zodErrorBody(error, "Validation error"), { status: 400 });

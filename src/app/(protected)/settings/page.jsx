@@ -67,7 +67,7 @@ const NAV_GROUPS = [
             { value: "detour", label: "Detour Services" },
             { value: "maintenance", label: "Maintenance" },
             { value: "expense", label: "Expense" },
-            { value: "third-party", label: "Third-Party Payouts" },
+            { value: "third-party", label: "Third-Party Owners" },
         ],
     },
     {

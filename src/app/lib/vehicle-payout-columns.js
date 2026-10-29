@@ -1,5 +1,6 @@
 import { dbTenant } from "@/app/lib/db";
 import { z } from "zod";
+import { isOwnerModuleEnabled } from "@/app/lib/owner-module";
 
 // Owner link + optional payout-term overrides on a THIRD_PARTY vehicle (NULL = inherit owner / company default).
 // Added lazily so a vehicle save keeps working on a database the 3.34 migration has not reached yet.
@@ -69,6 +70,8 @@ export function payoutTermsValues(data) {
 // A vehicle with no owner link keeps whatever free-text owner details it already has.
 export async function applyOwnerSnapshot(data) {
     if (data.ownership !== "THIRD_PARTY" || !data.supplierId) return;
+    // With owner management off the owner fields are plain text the user edits on the vehicle itself: never overwrite them.
+    if (!(await isOwnerModuleEnabled())) return;
     const [rows] = await dbTenant("SELECT name, company, contact, email FROM `suppliers` WHERE id = ? LIMIT 1", [data.supplierId]);
     const owner = rows?.[0];
     if (!owner) return;

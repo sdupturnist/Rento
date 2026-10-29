@@ -5,12 +5,16 @@ import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { reserveSequentialCode } from "@/app/lib/sequential-code";
 import { resolveTerms, computeLine } from "@/app/lib/owner-payout-calc";
+import { isOwnerModuleEnabled } from "@/app/lib/owner-module";
 
 // Session + permission in one step. Returns { error: NextResponse } or { session }.
-// (No plan flag: RentO_HIGHWAY is a single standalone instance.)
+// (No plan flag: RentO_HIGHWAY is a single standalone instance; the on/off switch is Settings > Third-Party Owners.)
 export async function guardPayouts(moduleName, action) {
     const session = await getSession();
     if (!session) return { error: NextResponse.json({ message: "Unauthorized" }, { status: 401 }) };
+    if (!(await isOwnerModuleEnabled())) {
+        return { error: NextResponse.json({ message: "Owner management is switched off. Turn it on in Settings > Third-Party Owners." }, { status: 403 }) };
+    }
     if (!(await verifySessionPermission(session, moduleName, action))) {
         return { error: NextResponse.json({ message: "Forbidden" }, { status: 403 }) };
     }

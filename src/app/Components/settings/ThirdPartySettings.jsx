@@ -2,6 +2,8 @@
 import { useEffect, useState } from "react";
 import { Loader2, Truck } from "lucide-react";
 import { toast } from "sonner";
+import { useQueryClient } from "@tanstack/react-query";
+import { Switch } from "@/app/Components/ui/switch";
 import { Button } from "@/app/Components/ui/button";
 import { Input } from "@/app/Components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/app/Components/ui/card";
@@ -16,6 +18,7 @@ export function ThirdPartySettings({ onDirtyStateChange }) {
     const [data, setData] = useState(null);
     const [saved, setSaved] = useState(null);
     const [saving, setSaving] = useState(false);
+    const queryClient = useQueryClient();
 
     useEffect(() => {
         api("/api/settings/third-party").then((d) => { setData(d); setSaved(JSON.stringify(d)); }).catch((e) => toast.error(e.message));
@@ -33,11 +36,27 @@ export function ThirdPartySettings({ onDirtyStateChange }) {
         try {
             const d = await api("/api/settings/third-party", { method: "POST", body: data });
             setData(d); setSaved(JSON.stringify(d)); toast.success("Settings saved");
+            queryClient.invalidateQueries({ queryKey: ["owner-module"] }); // menus and forms pick up the switch straight away
         } catch (e) { toast.error(e.message); } finally { setSaving(false); }
     };
 
     return (
         <div className="space-y-6">
+            <Card>
+                <CardContent className="pt-6">
+                    <div className="flex items-center justify-between gap-4 rounded-lg border p-4">
+                        <div>
+                            <p className="font-medium">Enable owner management and payouts</p>
+                            <p className="text-xs text-muted-foreground mt-1">
+                                On: Owners &amp; Suppliers and Owner Payouts menus, an owner dropdown on third-party vehicles, and a supplier dropdown on expenses and maintenance.
+                                Off: a third-party vehicle just has plain owner text fields, as before.
+                            </p>
+                        </div>
+                        <Switch checked={!!data.ownersEnabled} onCheckedChange={(v) => set({ ownersEnabled: v })} disabled={!canEdit} />
+                    </div>
+                </CardContent>
+            </Card>
+            {data.ownersEnabled && (<>
             <Card>
                 <CardHeader>
                     <CardTitle className="text-base sm:text-lg font-bold flex items-center gap-2.5">
@@ -79,6 +98,7 @@ export function ThirdPartySettings({ onDirtyStateChange }) {
                     ))}
                 </CardContent>
             </Card>
+            </>)}
             <div className="flex justify-end">
                 <Button onClick={save} disabled={saving || !canEdit}>{saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{saving ? "Saving..." : dirty ? "Save Changes" : "Saved"}</Button>
             </div>

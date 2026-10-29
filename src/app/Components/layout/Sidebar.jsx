@@ -6,6 +6,7 @@ import { LayoutDashboard, Truck, Users, Briefcase, CalendarDays, FileText, BarCh
 import { cn } from "@/app/lib/utils";
 import { usePermissions } from "@/app/Components/auth/PermissionsProvider";
 import { SheetClose } from "@/app/Components/ui/sheet";
+import { useOwnerModule } from "@/app/Components/owner-payouts/useOwnerModule";
 export const navItems = [
     { name: "Dashboard", href: "/", icon: LayoutDashboard },
     { name: "Vehicles", href: "/vehicles", icon: Truck },
@@ -32,6 +33,7 @@ export const navItems = [
 export function SidebarNav({ onNavigate, mobile }) {
     const { can, hasRolePermission, loading } = usePermissions();
     const pathname = usePathname();
+    const { enabled: ownersEnabled } = useOwnerModule();
 
     const filteredItems = navItems.filter((item) => {
         switch (item.name) {
@@ -51,6 +53,10 @@ export function SidebarNav({ onNavigate, mobile }) {
                 return hasRolePermission("Settings", "View");
             case "Expenses":
                 return hasRolePermission("Expenses", "View");
+            // Owner management is optional (Settings > Third-Party Owners): its menus only exist while it is switched on.
+            case "Suppliers":
+            case "Owner Payouts":
+                return ownersEnabled && hasRolePermission(item.name, "View");
             default:
                 return hasRolePermission(item.name, "View");
         }

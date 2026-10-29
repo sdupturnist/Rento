@@ -1700,6 +1700,7 @@ CREATE TABLE IF NOT EXISTS `third_party_settings` (
   `defaultRate` decimal(12,2) NOT NULL DEFAULT '0.00',
   `defaultPercentage` decimal(6,2) NOT NULL DEFAULT '0.00',
   `defaultMonthlyAmount` decimal(12,2) NOT NULL DEFAULT '0.00',
+  `ownersEnabled` tinyint(1) NOT NULL DEFAULT '0',
   `updatedAt` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
