@@ -70,6 +70,14 @@ const REQUIRED_PERMISSIONS = [
     { module: "Audit Logs", action: "View" },
     { module: "Settings", action: "View" },
     { module: "Settings", action: "Edit" },
+    { module: "Suppliers", action: "View" },
+    { module: "Suppliers", action: "Add" },
+    { module: "Suppliers", action: "Edit" },
+    { module: "Suppliers", action: "Delete" },
+    { module: "Owner Payouts", action: "View" },
+    { module: "Owner Payouts", action: "Add" },
+    { module: "Owner Payouts", action: "Edit" },
+    { module: "Owner Payouts", action: "Delete" },
 ];
 
 // GET /api/permissions - List all permissions grouped by module
@@ -101,7 +109,7 @@ export async function GET() {
             "Dashboard", "Vehicles", "Operators", "Materials", "Labours", "Detour Services",
             "Customers", "Projects",
             "Assignment", "Daily Time Logs", "Timesheet", "Invoices", "Quotes", "Expenses",
-            "Maintenance", "Reports", "Users & Roles", "Audit Logs", "Settings"
+            "Maintenance", "Suppliers", "Owner Payouts", "Reports", "Users & Roles", "Audit Logs", "Settings"
         ];
 
         // Group permissions by module

@@ -6,6 +6,8 @@ import { logActivity } from "@/app/lib/logger";
 import { deleteFilesByUrl } from "@/app/lib/storage";
 import { expenseInputError } from "@/app/lib/field-limits";
 import { attachmentUrlError } from "@/app/lib/upload-url";
+import { ensureExpenseVatColumns } from "@/app/lib/expense-vat-columns";
+import { loadVatContext, buildVatColumns, buildSupplierColumns, vatInputError } from "@/app/lib/expense-vat";
 
 export async function GET(request, { params }) {
     try {
@@ -14,11 +16,12 @@ export async function GET(request, { params }) {
         const canView = await verifySessionPermission(session, "Expenses", "View");
         if (!canView) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
+        await ensureExpenseVatColumns();
         const id = parseInt((await params).id);
 
         const [rows] = await dbTenant(`
             SELECT e.*, 
-                   et.name as expenseType_name, 
+                   et.name as expenseType_name, pt.name as expenseType_parentName,
                    v.vehicleCode as vehicle_vehicleCode,
                    o.name as operator_name, o.operatorCode as operator_operatorCode,
                    lb.labourType as labour_name, lb.labourCode as labour_labourCode,
@@ -26,6 +29,7 @@ export async function GET(request, { params }) {
                    a.assignmentCode as assignment_assignmentCode
             FROM \`expenses\` e
             LEFT JOIN \`expense_types\` et ON et.id = e.expenseTypeId
+            LEFT JOIN \`expense_types\` pt ON pt.id = et.parentId
             LEFT JOIN \`vehicles\` v ON v.id = e.vehicleId
             LEFT JOIN \`operators\` o ON o.id = e.operatorId
             LEFT JOIN \`labours\` lb ON lb.id = e.labourId
@@ -39,7 +43,7 @@ export async function GET(request, { params }) {
         const e = rows[0];
         const expense = {
             ...e,
-            expenseType: { name: e.expenseType_name },
+            expenseType: { name: e.expenseType_name, parentName: e.expenseType_parentName },
             vehicle: e.vehicleId ? { vehicleCode: e.vehicle_vehicleCode } : null,
             operator: e.operatorId ? { name: e.operator_name, operatorCode: e.operator_operatorCode } : null,
             labour: e.labourId ? { name: e.labour_name, labourCode: e.labour_labourCode } : null,
@@ -61,6 +65,7 @@ export async function PUT(request, { params }) {
         const canEdit = await verifySessionPermission(session, "Expenses", "Edit");
         if (!canEdit) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
+        await ensureExpenseVatColumns();
         const id = parseInt((await params).id);
         const body = await request.json();
         const {
@@ -69,7 +74,7 @@ export async function PUT(request, { params }) {
             description, attachmentUrl
         } = body;
 
-        const [existingRows] = await dbTenant("SELECT status FROM `expenses` WHERE id = ? LIMIT 1", [id]);
+        const [existingRows] = await dbTenant("SELECT status, amount, vatApplicable, vatPercentage, vatAmount FROM `expenses` WHERE id = ? LIMIT 1", [id]);
         if (!existingRows || existingRows.length === 0) return NextResponse.json({ message: "Expense not found" }, { status: 404 });
         const existingStatus = existingRows[0].status;
 
@@ -77,7 +82,8 @@ export async function PUT(request, { params }) {
         // type, or associations would silently invalidate anything already treated as final
         // (reports/exports). Require reverting to Draft (in this same call or a prior one)
         // before any other field can change.
-        const otherFieldsChanged = [expenseTypeId, date, amount, vehicleId, operatorId, labourId, projectId, assignmentId, description, attachmentUrl]
+        const otherFieldsChanged = [expenseTypeId, date, amount, vehicleId, operatorId, labourId, projectId, assignmentId, description, attachmentUrl,
+            body.supplierId, body.supplierName, body.supplierTrn, body.vatApplicable, body.vatAmount]
             .some((v) => v !== undefined);
         if (existingStatus === "CONFIRMED" && otherFieldsChanged && status !== "DRAFT") {
             return NextResponse.json({ message: "Cannot edit a confirmed expense. Revert it to Draft first." }, { status: 400 });
@@ -89,8 +95,10 @@ export async function PUT(request, { params }) {
                 return NextResponse.json({ message: "Amount must be a positive number" }, { status: 400 });
             }
         }
-        const inputError = expenseInputError({ amount, description, attachmentUrl });
+        const inputError = expenseInputError({ amount, description, attachmentUrl }) || vatInputError(body);
         if (inputError) return NextResponse.json({ message: inputError }, { status: 400 });
+        const supplier = await buildSupplierColumns(body);
+        if (supplier.error) return NextResponse.json({ message: supplier.error }, { status: 400 });
 
         const fields = [];
         const values = [];
@@ -104,6 +112,14 @@ export async function PUT(request, { params }) {
         if (projectId !== undefined) { fields.push("projectId = ?"); values.push(projectId ? parseInt(projectId) : null); }
         if (assignmentId !== undefined) { fields.push("assignmentId = ?"); values.push(assignmentId ? parseInt(assignmentId) : null); }
         if (description !== undefined) { fields.push("description = ?"); values.push(description); }
+        // Amount, VAT and supplier travel together: any of them changing recomputes the stored VAT and gross total.
+        const touchesVat = amount !== undefined || ["vatApplicable", "vatAmount"].some((k) => body[k] !== undefined);
+        if (touchesVat) {
+            const vat = buildVatColumns({ amount: amount !== undefined ? parseFloat(amount) : undefined, body, existing: existingRows[0], ctx: await loadVatContext() });
+            fields.push("vatApplicable = ?", "vatPercentage = ?", "vatAmount = ?", "totalAmount = ?");
+            values.push(vat.vatApplicable, vat.vatPercentage, vat.vatAmount, vat.totalAmount);
+        }
+        for (const [k, v] of Object.entries(supplier.columns)) { fields.push(`${k} = ?`); values.push(v); }
         let oldAttachmentUrl = null;
         if (attachmentUrl !== undefined) {
             fields.push("attachmentUrl = ?"); values.push(attachmentUrl);
@@ -122,13 +138,14 @@ export async function PUT(request, { params }) {
         }
 
         const [rows] = await dbTenant(`
-            SELECT e.*, et.name as expenseType_name 
+            SELECT e.*, et.name as expenseType_name, pt.name as expenseType_parentName
             FROM \`expenses\` e 
             LEFT JOIN \`expense_types\` et ON et.id = e.expenseTypeId 
+            LEFT JOIN \`expense_types\` pt ON pt.id = et.parentId 
             WHERE e.id = ?
         `, [id]);
         const expense = rows[0];
-        expense.expenseType = { name: expense.expenseType_name };
+        expense.expenseType = { name: expense.expenseType_name, parentName: expense.expenseType_parentName };
 
         if (status !== undefined && status !== existingStatus) {
             await logActivity("EXPENSES", id, "STATUS_CHANGE", `Expense ${expense.expenseCode} status changed from ${existingStatus} to ${status}`);

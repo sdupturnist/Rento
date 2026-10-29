@@ -105,6 +105,9 @@ export function ExpenseList() {
         deleteExpenseMutation(recordToDelete);
     };
 
+    // "Category > Sub-category" when the expense is filed under a sub-category.
+    const typeLabel = (record) => record.expenseType?.parentName ? `${record.expenseType.parentName} \u203a ${record.expenseType.name}` : (record.expenseType?.name || "-");
+
     if (permsLoading) {
         return <Card className="border-border"><CardHeader><CardTitle>Loading permissions...</CardTitle></CardHeader></Card>;
     }
@@ -173,7 +176,7 @@ export function ExpenseList() {
                                 <div className="flex items-start justify-between gap-2">
                                     <div className="min-w-0">
                                         <div className="font-semibold text-foreground text-sm truncate">
-                                            {record.expenseType?.name || "Miscellaneous"}
+                                            {record.expenseType?.name ? typeLabel(record) : "Miscellaneous"}
                                         </div>
                                         <div className="text-xs text-muted-foreground mt-0.5 font-mono">
                                             {record.expenseCode}
@@ -208,7 +211,7 @@ export function ExpenseList() {
                                         <span className="text-xs text-muted-foreground">Amount:</span>
                                         <span className="text-sm font-bold text-foreground flex items-center gap-0.5">
                                             <CurrencySymbol symbol={currencySymbol} />
-                                            {Number(record.amount || 0).toFixed(2)}
+                                            {Number(record.vatApplicable ? record.totalAmount : record.amount || 0).toFixed(2)}
                                         </span>
                                     </div>
                                 </div>
@@ -299,14 +302,15 @@ export function ExpenseList() {
                                             {record.expenseCode}
                                         </TableCell>
                                         <TableCell>{format(new Date(record.date), "dd/MM/yyyy")}</TableCell>
-                                        <TableCell>{record.expenseType?.name || "-"}</TableCell>
+                                        <TableCell>{typeLabel(record)}</TableCell>
                                         <TableCell>{record.project?.name || "-"}</TableCell>
                                         <TableCell>{record.vehicle?.vehicleCode || "-"}</TableCell>
                                         <TableCell>
                                             {record.amount ? (
                                                 <span className="inline-flex items-center gap-1">
                                                     <CurrencySymbol symbol={currencySymbol} />
-                                                    {Number(record.amount).toFixed(2)}
+                                                    {Number(record.vatApplicable ? record.totalAmount : record.amount).toFixed(2)}
+                                                    {!!record.vatApplicable && <span className="text-xs text-muted-foreground">incl. VAT {Number(record.vatAmount).toFixed(2)}</span>}
                                                 </span>
                                             ) : "-"}
                                         </TableCell>

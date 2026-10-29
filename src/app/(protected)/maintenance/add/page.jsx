@@ -1,3 +1,4 @@
+import { ensureVehiclePayoutColumns } from "@/app/lib/vehicle-payout-columns";
 import { dbTenant } from "@/app/lib/db";
 import { MaintenanceForm } from "@/app/Components/maintenance/MaintenanceForm";
 import { PageHeader } from "@/app/Components/ui/page-header";
@@ -19,8 +20,9 @@ export default async function AddMaintenancePage({ searchParams }) {
     const prefillMaintenanceTypeId = parseInt(resolvedSearchParams.maintenanceTypeId) || null;
 
     // Fetch active vehicles with vehicle type
+    await ensureVehiclePayoutColumns();
     const [vehicleRows] = await dbTenant(`
-        SELECT v.id, v.vehicleCode, v.regNo, v.ownership, vt.name as vehicleTypeName
+        SELECT v.id, v.vehicleCode, v.regNo, v.ownership, v.supplierId, vt.name as vehicleTypeName
         FROM \`vehicles\` v
         LEFT JOIN \`vehicle_types\` vt ON vt.id = v.typeId
         WHERE v.status IN ('ACTIVE', 'UNDER_MAINTENANCE')

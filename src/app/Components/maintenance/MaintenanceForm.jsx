@@ -15,6 +15,8 @@ import { toast } from "sonner";
 import { FormCard } from "@/app/Components/ui/form-card";
 import { StickyFooter } from "@/app/Components/ui/sticky-footer";
 import { MasterConfigNotice } from "@/app/Components/common/MasterConfigNotice";
+import { VatSupplierFields } from "@/app/Components/expenses/VatSupplierFields";
+import { useSettings } from "@/app/Components/providers/SettingsProvider";
 
 const maintenanceSchema = z.object({
     vehicleId: z.string().min(1, "Vehicle is required"),
@@ -23,6 +25,13 @@ const maintenanceSchema = z.object({
     startDate: z.date(),
     endDate: z.date().optional().nullable(),
     amount: z.string().optional(),
+    // Supplier & VAT (amount is the net, ex-VAT figure; the supplier can be any supplier, not only a vehicle owner)
+    supplierId: z.string().optional(),
+    supplierName: z.string().optional(),
+    supplierTrn: z.string().optional(),
+    vatApplicable: z.boolean().optional(),
+    vatPercentage: z.string().optional(),
+    vatAmount: z.string().optional(),
     status: z.enum(["SCHEDULED", "IN_PROGRESS", "COMPLETED"]).optional(),
 });
 
@@ -32,6 +41,8 @@ export function MaintenanceForm({ initialData, vehicles, maintenanceTypes, prefi
     const [loading, setLoading] = useState(false);
     const [selectedVehicle, setSelectedVehicle] = useState(null);
 
+    const { settings } = useSettings();
+    const vatEnabled = !!settings?.enableVat;
     const form = useForm({
         resolver: zodResolver(maintenanceSchema),
         defaultValues: {
@@ -41,6 +52,12 @@ export function MaintenanceForm({ initialData, vehicles, maintenanceTypes, prefi
             startDate: initialData?.startDate ? new Date(initialData.startDate) : undefined,
             endDate: initialData?.endDate ? new Date(initialData.endDate) : undefined,
             amount: initialData?.amount?.toString() || "",
+            supplierId: initialData?.supplierId?.toString() || "",
+            supplierName: initialData?.supplierName || "",
+            supplierTrn: initialData?.supplierTrn || "",
+            vatApplicable: !!initialData?.vatApplicable,
+            vatPercentage: initialData?.vatApplicable ? String(initialData.vatPercentage ?? "") : "",
+            vatAmount: initialData?.vatApplicable ? String(initialData.vatAmount ?? "") : "",
             // Only editing (initialData present) exposes the Status field in the UI.
             // Leaving this undefined on Add lets the server compute status from startDate
             // instead of silently forcing SCHEDULED regardless of the chosen date.
@@ -78,6 +95,11 @@ export function MaintenanceForm({ initialData, vehicles, maintenanceTypes, prefi
                 vehicleId: parseInt(data.vehicleId),
                 maintenanceTypeId: parseInt(data.maintenanceTypeId),
                 amount: data.amount ? parseFloat(data.amount) : null,
+                supplierId: data.supplierId ? parseInt(data.supplierId) : null,
+                supplierName: data.supplierName || null,
+                supplierTrn: data.supplierTrn || null,
+                vatApplicable: !!data.vatApplicable,
+                vatAmount: data.vatApplicable && data.vatAmount !== "" ? parseFloat(data.vatAmount) : undefined,
             };
             const url = initialData
                 ? `/api/maintenance/${initialData.id}`
@@ -185,7 +207,7 @@ export function MaintenanceForm({ initialData, vehicles, maintenanceTypes, prefi
 
                             <FormField control={form.control} name="amount" render={({ field }) => (<FormItem>
                                         <FormLabel>
-                                            Amount
+                                            {vatEnabled ? "Amount (excl. VAT)" : "Amount"}
                                             {selectedVehicle?.ownership === "OWN" && (<span className="text-red-500 ml-1">*</span>)}
                                         </FormLabel>
                                         <FormControl>
@@ -218,6 +240,13 @@ export function MaintenanceForm({ initialData, vehicles, maintenanceTypes, prefi
                         </div>
                     </FormCard>
                 </div>
+
+                <VatSupplierFields
+                    form={form}
+                    isEdit={!!initialData}
+                    // Own vehicle: the supplier is an outside workshop, typed in. Third-party vehicle: the owner or another supplier, picked.
+                    showSupplierPicker={selectedVehicle?.ownership === "THIRD_PARTY" || !!initialData?.supplierId}
+                    ownerSupplierId={selectedVehicle?.ownership === "THIRD_PARTY" ? selectedVehicle.supplierId : null}/>
 
                 <FormCard title="Details" description="Add description or remarks" icon={FileText}>
                     <FormField control={form.control} name="description" render={({ field }) => (<FormItem>

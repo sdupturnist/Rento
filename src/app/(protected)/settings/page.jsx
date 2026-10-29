@@ -31,6 +31,7 @@ import { SecuritySettings } from "@/app/Components/settings/SecuritySettings";
 import { MaintenanceSettings } from "@/app/Components/settings/MaintenanceSettings";
 import { MaintenanceTypesManager } from "@/app/Components/settings/MaintenanceTypesManager";
 import { ExpenseSettings } from "@/app/Components/settings/ExpenseSettings";
+import { ThirdPartySettings } from "@/app/Components/settings/ThirdPartySettings";
 import { ExpenseMasterConfig } from "@/app/Components/settings/ExpenseMasterConfig";
 import { MaterialSettings } from "@/app/Components/settings/MaterialSettings";
 import { LabourSettings } from "@/app/Components/settings/LabourSettings";
@@ -66,6 +67,7 @@ const NAV_GROUPS = [
             { value: "detour", label: "Detour Services" },
             { value: "maintenance", label: "Maintenance" },
             { value: "expense", label: "Expense" },
+            { value: "third-party", label: "Third-Party Payouts" },
         ],
     },
     {
@@ -280,6 +282,7 @@ function SettingsContent() {
                     {activeTab === "project" && <ProjectSettings onDirtyStateChange={setHasUnsavedChanges} />}
                     {activeTab === "maintenance" && <MaintenanceSettings onDirtyStateChange={setHasUnsavedChanges} />}
                     {activeTab === "expense" && <ExpenseSettings onDirtyStateChange={setHasUnsavedChanges} />}
+                    {activeTab === "third-party" && <ThirdPartySettings onDirtyStateChange={setHasUnsavedChanges} />}
                     {activeTab === "assignment" && <AssignmentSettings onDirtyStateChange={setHasUnsavedChanges} />}
                     {activeTab === "time-billing" && <TimeBillingSettings onDirtyStateChange={setHasUnsavedChanges} />}
                     {activeTab === "timesheet" && <TimesheetSettings onDirtyStateChange={setHasUnsavedChanges} />}

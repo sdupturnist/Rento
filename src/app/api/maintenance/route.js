@@ -6,6 +6,8 @@ import { generateMaintenanceCode, calculateMaintenanceStatus, validateMaintenanc
 import { logActivity } from "@/app/lib/logger";
 import { maintenanceInputError } from "@/app/lib/field-limits";
 import { parsePaging } from "@/app/lib/paging";
+import { ensureExpenseVatColumns } from "@/app/lib/expense-vat-columns";
+import { loadVatContext, buildVatColumns, buildSupplierColumns, vatInputError } from "@/app/lib/expense-vat";
 
 export async function GET(request) {
     try {
@@ -83,14 +85,18 @@ export async function POST(request) {
             return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
 
+        await ensureExpenseVatColumns();
         const body = await request.json();
         const { vehicleId, maintenanceTypeId, description, startDate, endDate, amount, status } = body;
 
         if (!vehicleId || !maintenanceTypeId || !startDate)
             return NextResponse.json({ message: "Vehicle, maintenance type, and start date are required" }, { status: 400 });
-        const inputError = maintenanceInputError({ description, startDate, endDate, amount });
+        const inputError = maintenanceInputError({ description, startDate, endDate, amount }) || vatInputError(body);
         if (inputError)
             return NextResponse.json({ message: inputError }, { status: 400 });
+        const supplier = await buildSupplierColumns(body);
+        if (supplier.error) return NextResponse.json({ message: supplier.error }, { status: 400 });
+        const vat = buildVatColumns({ amount: amount ? parseFloat(amount) : 0, body, ctx: await loadVatContext() });
 
         const [vehicleRows] = await dbTenant(`SELECT ownership FROM \`vehicles\` WHERE id = ? LIMIT 1`, [parseInt(vehicleId)]);
         const vehicle = vehicleRows?.[0];
@@ -132,13 +138,16 @@ export async function POST(request) {
             const maintenanceCode = await generateMaintenanceCode(tx);
             const [result] = await tx.execute(
                 `INSERT INTO \`maintenances\`
-                 (maintenanceCode, vehicleId, maintenanceTypeId, description, startDate, endDate, amount, status, createdAt, updatedAt)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())`,
+                 (maintenanceCode, vehicleId, maintenanceTypeId, description, startDate, endDate, amount, status,
+                  supplierId, supplierName, supplierTrn, vatApplicable, vatPercentage, vatAmount, totalAmount, createdAt, updatedAt)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())`,
                 [
                     maintenanceCode, parseInt(vehicleId), parseInt(maintenanceTypeId),
                     description || null, new Date(startDate),
                     endDate ? new Date(endDate) : null,
                     amount ? parseFloat(amount) : null, maintenanceStatus,
+                    supplier.columns.supplierId ?? null, supplier.columns.supplierName ?? null, supplier.columns.supplierTrn ?? null,
+                    vat.vatApplicable, vat.vatPercentage, vat.vatAmount, vat.totalAmount,
                 ]
             );
             const newId = result.insertId;

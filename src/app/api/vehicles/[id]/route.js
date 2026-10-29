@@ -12,6 +12,7 @@ import { revalidatePath } from "next/cache";
 import { deleteFilesByUrl } from "@/app/lib/storage";
 import { isSafeUploadUrl } from "@/app/lib/file-storage";
 import { zodErrorBody } from "@/app/lib/zod-response";
+import { ensureVehiclePayoutColumns, payoutTermsShape, payoutTermsValues } from "@/app/lib/vehicle-payout-columns";
 import { LEN, MAX_MONEY, maxText, moneyNumber, dateRangeError } from "@/app/lib/field-limits";
 import { findDuplicateByKey, normalizeDupKey } from "@/app/lib/duplicate-guards";
 
@@ -34,6 +35,7 @@ const vehicleSchema = z.object({
     thirdPartyAgreementName: maxText(LEN.varchar, "Agreement name").optional().nullable().or(z.literal("")),
     thirdPartyContractStart: z.string().optional().nullable(),
     thirdPartyContractEnd: z.string().optional().nullable(),
+    ...payoutTermsShape,
     baseRentType: z.enum(["HOURLY", "DAILY", "MONTHLY"]).default("DAILY"),
     baseRentAmount: moneyNumber("Base rent amount"),
     defaultRentCycle: z.enum(["HOURLY", "DAILY"]).default("DAILY"),
@@ -119,6 +121,7 @@ export async function PUT(request, props) {
         const id = parseInt(params.id);
         const body = await request.json();
         const data = vehicleSchema.parse(body);
+        await ensureVehiclePayoutColumns();
 
         // Get existing status to detect changes
         const [existingRows] = await dbTenant(`SELECT status, regNo FROM \`vehicles\` WHERE id = ? LIMIT 1`, [id]);
@@ -155,6 +158,8 @@ export async function PUT(request, props) {
                     thirdPartyContact = ?, thirdPartyEmail = ?,
                     thirdPartyAgreementName = ?,
                     thirdPartyContractStart = ?, thirdPartyContractEnd = ?,
+                    supplierId = ?, payoutMethod = ?, payoutRateType = ?,
+                    payoutRate = ?, payoutPercentage = ?, payoutMonthlyAmount = ?,
                     baseRentType = ?, baseRentAmount = ?, defaultRentCycle = ?,
                     fuelType = ?, capacity = ?, remarks = ?,
                     updatedAt = NOW()
@@ -172,6 +177,7 @@ export async function PUT(request, props) {
                     data.thirdPartyAgreementName || null,
                     data.thirdPartyContractStart ? new Date(data.thirdPartyContractStart) : null,
                     data.thirdPartyContractEnd ? new Date(data.thirdPartyContractEnd) : null,
+                    ...payoutTermsValues(data),
                     data.baseRentType, data.baseRentAmount, data.defaultRentCycle,
                     data.fuelType || null, data.capacity || null, data.remarks || null,
                     id,

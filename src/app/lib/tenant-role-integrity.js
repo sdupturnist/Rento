@@ -70,7 +70,15 @@ const REQUIRED_PERMISSIONS = [
     { module: "Assignment", action: "View" },
     { module: "Timesheet", action: "Regenerate" },
     { module: "Timesheet", action: "Approve" },
-    { module: "Timesheet", action: "Edit" }
+    { module: "Timesheet", action: "Edit" },
+    { module: "Suppliers", action: "View" },
+    { module: "Suppliers", action: "Add" },
+    { module: "Suppliers", action: "Edit" },
+    { module: "Suppliers", action: "Delete" },
+    { module: "Owner Payouts", action: "View" },
+    { module: "Owner Payouts", action: "Add" },
+    { module: "Owner Payouts", action: "Edit" },
+    { module: "Owner Payouts", action: "Delete" }
 ];
 
 async function ensureAllPermissionsExist() {

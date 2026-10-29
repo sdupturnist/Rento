@@ -15,6 +15,8 @@ import { toast } from "sonner";
 import { FormCard } from "@/app/Components/ui/form-card";
 import { StickyFooter } from "@/app/Components/ui/sticky-footer";
 import { MasterConfigNotice } from "@/app/Components/common/MasterConfigNotice";
+import { VatSupplierFields } from "@/app/Components/expenses/VatSupplierFields";
+import { useSettings } from "@/app/Components/providers/SettingsProvider";
 
 const expenseSchema = z.object({
     expenseTypeId: z.string().min(1, "Expense type is required"),
@@ -33,6 +35,14 @@ const expenseSchema = z.object({
 
     // Additional Details
     description: z.string().optional(),
+
+    // Supplier & VAT (amount above is always the net, ex-VAT figure)
+    supplierId: z.string().optional(),
+    supplierName: z.string().optional(),
+    supplierTrn: z.string().optional(),
+    vatApplicable: z.boolean().optional(),
+    vatPercentage: z.string().optional(),
+    vatAmount: z.string().optional(),
 });
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -61,8 +71,16 @@ export function ExpenseForm({ initialData, isEdit = false }) {
             projectId: initialData?.projectId?.toString() || "",
             assignmentId: initialData?.assignmentId?.toString() || "",
             description: initialData?.description || "",
+            supplierId: initialData?.supplierId?.toString() || "",
+            supplierName: initialData?.supplierName || "",
+            supplierTrn: initialData?.supplierTrn || "",
+            vatApplicable: !!initialData?.vatApplicable,
+            vatPercentage: initialData?.vatApplicable ? String(initialData.vatPercentage ?? "") : "",
+            vatAmount: initialData?.vatApplicable ? String(initialData.vatAmount ?? "") : "",
         },
     });
+    const { settings } = useSettings();
+    const vatEnabled = !!settings?.enableVat;
 
     const selectedProjectId = form.watch("projectId");
 
@@ -72,6 +90,23 @@ export function ExpenseForm({ initialData, isEdit = false }) {
         queryFn: () => fetch('/api/settings/master/expense').then(res => res.json()),
         staleTime: 5 * 60 * 1000,
     });
+
+    // Category > sub-category. The expense stores the leaf (the sub-category when one is chosen, else the category).
+    const leafId = form.watch("expenseTypeId");
+    const leaf = expenseTypes.find((t) => String(t.id) === leafId);
+    const [categoryId, setCategoryId] = useState(() => {
+        const t = expenseTypes.find((x) => String(x.id) === (initialData?.expenseTypeId?.toString() || ""));
+        return t?.parentId ? String(t.parentId) : initialData?.expenseTypeId?.toString() || "";
+    });
+    useEffect(() => {
+        // types load after first render: derive the category for an existing expense once they arrive
+        if (!categoryId && leaf) setCategoryId(leaf.parentId ? String(leaf.parentId) : String(leaf.id));
+    }, [leaf, categoryId]);
+    const topLevel = expenseTypes.filter((t) => !t.parentId);
+    const subOptions = expenseTypes.filter((t) => String(t.parentId) === categoryId && t.isActive);
+    const leafIsSub = !!leaf?.parentId;
+    const category = expenseTypes.find((t) => String(t.id) === categoryId);
+    const vatDefault = !!(leaf?.vatDefault || category?.vatDefault);
 
     const { data: vehiclesData } = useQuery({
         queryKey: ["vehicles"],
@@ -139,6 +174,11 @@ export function ExpenseForm({ initialData, isEdit = false }) {
                 assignmentId: data.assignmentId && data.assignmentId !== "NONE" ? parseInt(data.assignmentId) : null,
                 description: data.description,
                 attachmentUrl: attachmentUrl || null,
+                supplierId: data.supplierId ? parseInt(data.supplierId) : null,
+                supplierName: data.supplierName || null,
+                supplierTrn: data.supplierTrn || null,
+                vatApplicable: !!data.vatApplicable,
+                vatAmount: data.vatApplicable && data.vatAmount !== "" ? parseFloat(data.vatAmount) : undefined,
             });
 
             // For edit with new file: upload first (ID already known)
@@ -261,13 +301,16 @@ export function ExpenseForm({ initialData, isEdit = false }) {
                         <div className="grid gap-6">
                             <FormField control={form.control} name="expenseTypeId" render={({ field }) => (
                                 <FormItem>
-                                    <FormLabel>Expense Type <span className="text-red-500">*</span></FormLabel>
-                                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                                    <FormLabel>Expense Category <span className="text-red-500">*</span></FormLabel>
+                                    <Select
+                                        value={categoryId || undefined}
+                                        onValueChange={(v) => { setCategoryId(v); field.onChange(v); }}
+                                    >
                                         <FormControl>
-                                            <SelectTrigger><SelectValue placeholder="Select type" /></SelectTrigger>
+                                            <SelectTrigger><SelectValue placeholder="Select category" /></SelectTrigger>
                                         </FormControl>
                                         <SelectContent>
-                                            {expenseTypes.filter(t => t.isActive).map((type) => (
+                                            {topLevel.filter(t => t.isActive || String(t.id) === categoryId).map((type) => (
                                                 <SelectItem key={type.id} value={type.id.toString()}>{type.name}</SelectItem>
                                             ))}
                                         </SelectContent>
@@ -275,6 +318,22 @@ export function ExpenseForm({ initialData, isEdit = false }) {
                                     <FormMessage />
                                 </FormItem>
                             )} />
+
+                            {subOptions.length > 0 && (
+                                <FormItem>
+                                    <FormLabel>Sub-category (Optional)</FormLabel>
+                                    <Select
+                                        value={leafIsSub ? form.watch("expenseTypeId") : "NONE"}
+                                        onValueChange={(v) => form.setValue("expenseTypeId", v === "NONE" ? categoryId : v, { shouldDirty: true, shouldValidate: true })}
+                                    >
+                                        <SelectTrigger><SelectValue placeholder="Select sub-category" /></SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="NONE">None</SelectItem>
+                                            {subOptions.map((t) => <SelectItem key={t.id} value={t.id.toString()}>{t.name}</SelectItem>)}
+                                        </SelectContent>
+                                    </Select>
+                                </FormItem>
+                            )}
 
                             <div className="grid grid-cols-2 gap-6">
                                 <FormField control={form.control} name="date" render={({ field }) => (
@@ -289,7 +348,7 @@ export function ExpenseForm({ initialData, isEdit = false }) {
 
                                 <FormField control={form.control} name="amount" render={({ field }) => (
                                     <FormItem>
-                                        <FormLabel>Amount (AED) <span className="text-red-500">*</span></FormLabel>
+                                        <FormLabel>{vatEnabled ? "Amount (excl. VAT)" : "Amount (AED)"} <span className="text-red-500">*</span></FormLabel>
                                         <FormControl>
                                             <Input type="number" step="0.01" placeholder="0.00" {...field} />
                                         </FormControl>
@@ -426,6 +485,8 @@ export function ExpenseForm({ initialData, isEdit = false }) {
                 </div>
 
                 {/* Section 3: Additional Details */}
+                <VatSupplierFields form={form} vatDefault={vatDefault} isEdit={isEdit} />
+
                 <FormCard title="Additional Information" description="Provide descriptions or attachments" icon={FileText}>
                     <div className="grid gap-6 md:grid-cols-2">
                         <FormField control={form.control} name="description" render={({ field }) => (

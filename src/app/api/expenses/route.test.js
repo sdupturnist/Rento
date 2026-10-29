@@ -6,6 +6,8 @@ vi.mock("@/app/lib/auth", () => ({ getSession: vi.fn().mockResolvedValue({ userI
 vi.mock("@/app/lib/permissions", () => ({ verifySessionPermission: (...a) => verify(...a) }));
 vi.mock("@/app/lib/logger", () => ({ logActivity: vi.fn() }));
 vi.mock("@/app/lib/expense-utils", () => ({ generateExpenseCode: vi.fn() }));
+vi.mock("@/app/lib/expense-vat-columns", () => ({ ensureExpenseVatColumns: vi.fn() }));
+vi.mock("@/app/lib/expense-vat", async (importOriginal) => ({ ...(await importOriginal()), loadVatContext: async () => ({ enabled: false, rate: 5 }) }));
 
 import { POST } from "./route";
 

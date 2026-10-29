@@ -49,6 +49,9 @@ const PER_ENTITY_TYPES = new Set([
     "MATERIAL",
     "LABOUR",
     "DETOUR_TEMPLATE",
+    "SUPPLIER",
+    "OWNER_STATEMENT",
+    "OWNER_PAYOUT",
 ]);
 
 export function isPerEntityType(entityType) {

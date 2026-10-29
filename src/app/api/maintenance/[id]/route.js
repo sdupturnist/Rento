@@ -6,6 +6,8 @@ import { validateMaintenanceCost } from "@/app/lib/maintenance-utils";
 import { logActivity } from "@/app/lib/logger";
 import { maintenanceNeedsConflictCheck, maintenanceConflictWindow, findMaintenanceAssignmentConflict, maintenanceConflictMessage } from "@/app/lib/maintenance-conflicts";
 import { maintenanceInputError } from "@/app/lib/field-limits";
+import { ensureExpenseVatColumns } from "@/app/lib/expense-vat-columns";
+import { loadVatContext, buildVatColumns, buildSupplierColumns, vatInputError } from "@/app/lib/expense-vat";
 
 export async function GET(request, { params }) {
     try {
@@ -53,11 +55,12 @@ export async function PUT(request, { params }) {
         if (!canEdit)
             return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
+        await ensureExpenseVatColumns();
         const body = await request.json();
         const { maintenanceTypeId, description, startDate, endDate, amount, status } = body;
         const { id } = await params;
         const maintenanceId = parseInt(id);
-        const inputError = maintenanceInputError({ description, startDate, endDate, amount });
+        const inputError = maintenanceInputError({ description, startDate, endDate, amount }) || vatInputError(body);
         if (inputError)
             return NextResponse.json({ message: inputError }, { status: 400 });
 
@@ -72,6 +75,8 @@ export async function PUT(request, { params }) {
             return NextResponse.json({ message: "Maintenance not found" }, { status: 404 });
 
         const existing = existRows[0];
+        const supplier = await buildSupplierColumns(body);
+        if (supplier.error) return NextResponse.json({ message: supplier.error }, { status: 400 });
 
         // Validate cost
         const costValidation = validateMaintenanceCost(existing.ownership, amount);
@@ -109,6 +114,14 @@ export async function PUT(request, { params }) {
         fields.push("endDate = ?"); values.push(effectiveEndDate);
         if (amount !== undefined) { fields.push("amount = ?"); values.push(amount ? parseFloat(amount) : null); }
         if (status !== undefined) { fields.push("status = ?"); values.push(status); }
+        // Amount, VAT and supplier travel together: any of them changing recomputes the stored VAT and gross total.
+        const touchesVat = amount !== undefined || ["vatApplicable", "vatAmount"].some((k) => body[k] !== undefined);
+        if (touchesVat) {
+            const vat = buildVatColumns({ amount: amount !== undefined ? (amount ? parseFloat(amount) : 0) : undefined, body, existing, ctx: await loadVatContext() });
+            fields.push("vatApplicable = ?", "vatPercentage = ?", "vatAmount = ?", "totalAmount = ?");
+            values.push(vat.vatApplicable, vat.vatPercentage, vat.vatAmount, vat.totalAmount);
+        }
+        for (const [k, v] of Object.entries(supplier.columns)) { fields.push(`${k} = ?`); values.push(v); }
         fields.push("updatedAt = NOW()");
 
         await dbTenant(`UPDATE \`maintenances\` SET ${fields.join(", ")} WHERE id = ?`, [...values, maintenanceId]);

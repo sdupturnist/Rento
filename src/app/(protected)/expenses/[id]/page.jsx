@@ -161,8 +161,12 @@ export default function ExpenseDetailPage() {
                         <div className="grid gap-4 md:grid-cols-2">
                             <OverviewSection title="Expense Details">
                                 <InfoGrid>
-                                    <InfoField label="Type" value={expense.expenseType?.name || "N/A"} />
-                                    <InfoField label="Amount" value={<span className="inline-flex items-center gap-1"><CurrencySymbol symbol={currencySymbol} /> {Number(expense.amount).toFixed(2)}</span>} />
+                                    <InfoField label="Category" value={expense.expenseType?.parentName ? `${expense.expenseType.parentName} \u203a ${expense.expenseType.name}` : (expense.expenseType?.name || "N/A")} />
+                                    <InfoField label={expense.vatApplicable ? "Amount (excl. VAT)" : "Amount"} value={<span className="inline-flex items-center gap-1"><CurrencySymbol symbol={currencySymbol} /> {Number(expense.amount).toFixed(2)}</span>} />
+                                    {!!expense.vatApplicable && <InfoField label={`VAT (${Number(expense.vatPercentage)}%)`} value={<span className="inline-flex items-center gap-1"><CurrencySymbol symbol={currencySymbol} /> {Number(expense.vatAmount).toFixed(2)}</span>} />}
+                                    {!!expense.vatApplicable && <InfoField label="Total (incl. VAT)" value={<span className="inline-flex items-center gap-1 font-semibold"><CurrencySymbol symbol={currencySymbol} /> {Number(expense.totalAmount).toFixed(2)}</span>} />}
+                                    <InfoField label="Supplier" value={expense.supplierName || "-"} />
+                                    <InfoField label="Supplier TRN" value={expense.supplierTrn || "-"} />
                                     <InfoField label="Transaction Date" value={format(new Date(expense.date), 'PPPP')} />
                                     <InfoField label="Last Updated" value={format(new Date(expense.updatedAt), 'PPp')} />
                                 </InfoGrid>

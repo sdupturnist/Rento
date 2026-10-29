@@ -1,3 +1,4 @@
+import { ensureVehiclePayoutColumns } from "@/app/lib/vehicle-payout-columns";
 import { notFound } from "next/navigation";
 import { dbTenant, dbQuery } from "@/app/lib/db";
 import { MaintenanceForm } from "@/app/Components/maintenance/MaintenanceForm";
@@ -24,14 +25,15 @@ export default async function EditMaintenancePage({ params, }) {
         amount: maintenance.amount ? Number(maintenance.amount) : null,
     };
     // Fetch vehicles (we need the assigned vehicle even if it's not active anymore)
+    await ensureVehiclePayoutColumns();
     const [vehicleRows] = await dbTenant(`
-        SELECT v.id, v.vehicleCode, v.regNo, v.ownership, vt.name as vehicleType_name
+        SELECT v.id, v.vehicleCode, v.regNo, v.ownership, v.supplierId, vt.name as vehicleType_name
         FROM \`vehicles\` v
         LEFT JOIN \`vehicle_types\` vt ON vt.id = v.typeId
         ORDER BY v.vehicleCode ASC
     `, []);
     const vehicles = (vehicleRows || []).map(v => ({
-        id: v.id, vehicleCode: v.vehicleCode, regNo: v.regNo, ownership: v.ownership,
+        id: v.id, vehicleCode: v.vehicleCode, regNo: v.regNo, ownership: v.ownership, supplierId: v.supplierId,
         vehicleType: { name: v.vehicleType_name }
     }));
     // Fetch all maintenance types

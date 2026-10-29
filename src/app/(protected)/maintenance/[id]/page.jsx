@@ -113,12 +113,16 @@ export default async function MaintenanceDetailsPage({ params, }) {
 
                         <OverviewSection title="Cost & Vehicle Info">
                             <InfoGrid>
-                                <InfoField label="Amount" value={maintenanceView.amount ? (
+                                <InfoField label={maintenanceView.vatApplicable ? "Amount (excl. VAT)" : "Amount"} value={maintenanceView.amount ? (
                                     <span className="inline-flex items-center gap-1">
                                         <CurrencySymbol symbol={currencySymbol} />
                                         {Number(maintenanceView.amount).toFixed(2)}
                                     </span>
                                 ) : "-"}/>
+                                {!!maintenanceView.vatApplicable && <InfoField label={`VAT (${Number(maintenanceView.vatPercentage)}%)`} value={<span className="inline-flex items-center gap-1"><CurrencySymbol symbol={currencySymbol} />{Number(maintenanceView.vatAmount).toFixed(2)}</span>}/>}
+                                {!!maintenanceView.vatApplicable && <InfoField label="Total (incl. VAT)" value={<span className="inline-flex items-center gap-1 font-semibold"><CurrencySymbol symbol={currencySymbol} />{Number(maintenanceView.totalAmount).toFixed(2)}</span>}/>}
+                                <InfoField label="Supplier" value={maintenanceView.supplierName || "-"}/>
+                                <InfoField label="Supplier TRN" value={maintenanceView.supplierTrn || "-"}/>
                                 <InfoField label="Vehicle" value={<Link href={`/vehicles/${maintenanceView.vehicleId}`} className="font-medium hover:underline text-primary">
                                             {maintenanceView.vehicle.vehicleCode}
                                         </Link>}/>

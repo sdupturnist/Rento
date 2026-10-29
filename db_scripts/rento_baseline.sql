@@ -404,10 +404,14 @@ CREATE TABLE IF NOT EXISTS `expense_types` (
   `id` int NOT NULL AUTO_INCREMENT,
   `name` varchar(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `isActive` tinyint(1) NOT NULL DEFAULT '1',
+  `parentId` int DEFAULT NULL,
+  `vatDefault` tinyint(1) NOT NULL DEFAULT '0',
   `createdAt` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   `updatedAt` datetime(3) NOT NULL,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `ExpenseType_name_key` (`name`)
+  UNIQUE KEY `ExpenseType_name_key` (`name`),
+  KEY `ExpenseType_parentId_idx` (`parentId`),
+  CONSTRAINT `ExpenseType_parentId_fkey` FOREIGN KEY (`parentId`) REFERENCES `expense_types` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `expenses` (
@@ -426,6 +430,13 @@ CREATE TABLE IF NOT EXISTS `expenses` (
   `createdAt` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   `updatedAt` datetime(3) NOT NULL,
   `labourId` int DEFAULT NULL,
+  `supplierId` int DEFAULT NULL,
+  `supplierName` varchar(191) DEFAULT NULL,
+  `supplierTrn` varchar(64) DEFAULT NULL,
+  `vatApplicable` tinyint(1) NOT NULL DEFAULT '0',
+  `vatPercentage` decimal(5,2) NOT NULL DEFAULT '0.00',
+  `vatAmount` decimal(12,2) NOT NULL DEFAULT '0.00',
+  `totalAmount` decimal(12,2) NOT NULL DEFAULT '0.00',
   PRIMARY KEY (`id`),
   UNIQUE KEY `Expense_expenseCode_key` (`expenseCode`),
   KEY `Expense_vehicleId_idx` (`vehicleId`),
@@ -435,10 +446,12 @@ CREATE TABLE IF NOT EXISTS `expenses` (
   KEY `Expense_date_idx` (`date`),
   KEY `Expense_expenseTypeId_fkey` (`expenseTypeId`),
   KEY `expenses_labourId_fkey` (`labourId`),
+  KEY `expenses_supplier_idx` (`supplierId`),
   CONSTRAINT `Expense_assignmentId_fkey` FOREIGN KEY (`assignmentId`) REFERENCES `assignments` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `Expense_expenseTypeId_fkey` FOREIGN KEY (`expenseTypeId`) REFERENCES `expense_types` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `Expense_operatorId_fkey` FOREIGN KEY (`operatorId`) REFERENCES `operators` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `Expense_projectId_fkey` FOREIGN KEY (`projectId`) REFERENCES `projects` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `Expense_supplierId_fkey` FOREIGN KEY (`supplierId`) REFERENCES `suppliers` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `Expense_vehicleId_fkey` FOREIGN KEY (`vehicleId`) REFERENCES `vehicles` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `expenses_labourId_fkey` FOREIGN KEY (`labourId`) REFERENCES `labours` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -633,6 +646,13 @@ CREATE TABLE IF NOT EXISTS `maintenances` (
   `endDate` datetime(3) DEFAULT NULL,
   `amount` decimal(10,2) DEFAULT NULL,
   `status` enum('SCHEDULED','IN_PROGRESS','COMPLETED') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'SCHEDULED',
+  `supplierId` int DEFAULT NULL,
+  `supplierName` varchar(191) DEFAULT NULL,
+  `supplierTrn` varchar(64) DEFAULT NULL,
+  `vatApplicable` tinyint(1) NOT NULL DEFAULT '0',
+  `vatPercentage` decimal(5,2) NOT NULL DEFAULT '0.00',
+  `vatAmount` decimal(12,2) NOT NULL DEFAULT '0.00',
+  `totalAmount` decimal(12,2) NOT NULL DEFAULT '0.00',
   `createdAt` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   `updatedAt` datetime(3) NOT NULL,
   PRIMARY KEY (`id`),
@@ -642,7 +662,9 @@ CREATE TABLE IF NOT EXISTS `maintenances` (
   KEY `Maintenance_startDate_idx` (`startDate`),
   KEY `Maintenance_maintenanceTypeId_fkey` (`maintenanceTypeId`),
   KEY `Maintenance_endDate_idx` (`endDate`),
+  KEY `maintenances_supplier_idx` (`supplierId`),
   CONSTRAINT `Maintenance_maintenanceTypeId_fkey` FOREIGN KEY (`maintenanceTypeId`) REFERENCES `maintenance_types` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `Maintenance_supplierId_fkey` FOREIGN KEY (`supplierId`) REFERENCES `suppliers` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `Maintenance_vehicleId_fkey` FOREIGN KEY (`vehicleId`) REFERENCES `vehicles` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -1191,6 +1213,12 @@ CREATE TABLE IF NOT EXISTS `vehicles` (
   `thirdPartyAgreementUrl` varchar(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `thirdPartyContractStart` datetime(3) DEFAULT NULL,
   `thirdPartyContractEnd` datetime(3) DEFAULT NULL,
+  `supplierId` int DEFAULT NULL,
+  `payoutMethod` enum('FIXED_RATE','PERCENT_OF_BILLED','FIXED_MONTHLY') DEFAULT NULL,
+  `payoutRateType` enum('DAILY','HOURLY') DEFAULT NULL,
+  `payoutRate` decimal(12,2) DEFAULT NULL,
+  `payoutPercentage` decimal(6,2) DEFAULT NULL,
+  `payoutMonthlyAmount` decimal(12,2) DEFAULT NULL,
   `baseRentType` enum('DAILY','HOURLY','MONTHLY') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'DAILY',
   `baseRentAmount` decimal(10,2) NOT NULL DEFAULT '0.00',
   `defaultRentCycle` enum('DAILY','HOURLY','MONTHLY') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'DAILY',
@@ -1203,6 +1231,7 @@ CREATE TABLE IF NOT EXISTS `vehicles` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `Vehicle_vehicleCode_key` (`vehicleCode`),
   KEY `Vehicle_typeId_fkey` (`typeId`),
+  KEY `vehicles_supplier_idx` (`supplierId`),
   KEY `Vehicle_brandId_fkey` (`brandId`),
   KEY `Vehicle_modelId_fkey` (`modelId`),
   KEY `Vehicle_registrationAuthorityId_fkey` (`registrationAuthorityId`),
@@ -1211,6 +1240,7 @@ CREATE TABLE IF NOT EXISTS `vehicles` (
   CONSTRAINT `Vehicle_brandId_fkey` FOREIGN KEY (`brandId`) REFERENCES `vehicle_brands` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `Vehicle_modelId_fkey` FOREIGN KEY (`modelId`) REFERENCES `vehicle_models` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `Vehicle_registrationAuthorityId_fkey` FOREIGN KEY (`registrationAuthorityId`) REFERENCES `registration_authorities` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `Vehicle_supplierId_fkey` FOREIGN KEY (`supplierId`) REFERENCES `suppliers` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `Vehicle_typeId_fkey` FOREIGN KEY (`typeId`) REFERENCES `vehicle_types` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -1635,6 +1665,116 @@ PREPARE st FROM @s; EXECUTE st; DEALLOCATE PREPARE st;
 SET @s = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE `users` MODIFY COLUMN `avatarUrl` TEXT DEFAULT NULL', 'DO 0') FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'avatarUrl' AND DATA_TYPE = 'text');
 PREPARE st FROM @s; EXECUTE st; DEALLOCATE PREPARE st;
 
+
+CREATE TABLE IF NOT EXISTS `suppliers` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `supplierCode` varchar(191) NOT NULL,
+  `name` varchar(191) NOT NULL,
+  `company` varchar(191) DEFAULT NULL,
+  `trn` varchar(64) DEFAULT NULL,
+  `contact` varchar(191) DEFAULT NULL,
+  `email` varchar(191) DEFAULT NULL,
+  `address` text,
+  `bankName` varchar(191) DEFAULT NULL,
+  `bankAccount` varchar(191) DEFAULT NULL,
+  `iban` varchar(64) DEFAULT NULL,
+  `paymentTermsDays` int NOT NULL DEFAULT '30',
+  `isVehicleOwner` tinyint(1) NOT NULL DEFAULT '1',
+  `status` enum('ACTIVE','INACTIVE') NOT NULL DEFAULT 'ACTIVE',
+  `payoutMethod` enum('FIXED_RATE','PERCENT_OF_BILLED','FIXED_MONTHLY') DEFAULT NULL,
+  `payoutRateType` enum('DAILY','HOURLY') DEFAULT NULL,
+  `payoutRate` decimal(12,2) DEFAULT NULL,
+  `payoutPercentage` decimal(6,2) DEFAULT NULL,
+  `payoutMonthlyAmount` decimal(12,2) DEFAULT NULL,
+  `notes` text,
+  `createdAt` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updatedAt` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `suppliers_supplierCode_key` (`supplierCode`),
+  KEY `suppliers_tenant_status_idx` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS `third_party_settings` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `defaultMethod` enum('FIXED_RATE','PERCENT_OF_BILLED','FIXED_MONTHLY') NOT NULL DEFAULT 'FIXED_RATE',
+  `defaultRateType` enum('DAILY','HOURLY') NOT NULL DEFAULT 'DAILY',
+  `defaultRate` decimal(12,2) NOT NULL DEFAULT '0.00',
+  `defaultPercentage` decimal(6,2) NOT NULL DEFAULT '0.00',
+  `defaultMonthlyAmount` decimal(12,2) NOT NULL DEFAULT '0.00',
+  `updatedAt` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS `owner_statements` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `statementCode` varchar(191) NOT NULL,
+  `supplierId` int NOT NULL,
+  `periodStart` date NOT NULL,
+  `periodEnd` date NOT NULL,
+  `status` enum('DRAFT','APPROVED','CANCELLED') NOT NULL DEFAULT 'DRAFT',
+  `totalAmount` decimal(12,2) NOT NULL DEFAULT '0.00',
+  `paidAmount` decimal(12,2) NOT NULL DEFAULT '0.00',
+  `notes` text,
+  `approvedAt` datetime(3) DEFAULT NULL,
+  `approvedBy` int DEFAULT NULL,
+  `createdBy` int DEFAULT NULL,
+  `createdAt` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updatedAt` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `owner_statements_code_key` (`statementCode`),
+  KEY `owner_statements_supplier_idx` (`supplierId`,`status`),
+  CONSTRAINT `owner_statements_supplier_fkey` FOREIGN KEY (`supplierId`) REFERENCES `suppliers` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS `owner_statement_lines` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `statementId` int NOT NULL,
+  `vehicleId` int DEFAULT NULL,
+  `vehicleLabel` varchar(191) DEFAULT NULL,
+  `method` enum('FIXED_RATE','PERCENT_OF_BILLED','FIXED_MONTHLY') NOT NULL,
+  `rateType` enum('DAILY','HOURLY') DEFAULT NULL,
+  `rate` decimal(12,2) DEFAULT NULL,
+  `percentage` decimal(6,2) DEFAULT NULL,
+  `monthlyAmount` decimal(12,2) DEFAULT NULL,
+  `termsSource` varchar(20) DEFAULT NULL,
+  `days` int NOT NULL DEFAULT '0',
+  `hours` double NOT NULL DEFAULT '0',
+  `baseAmount` decimal(12,2) NOT NULL DEFAULT '0.00',
+  `amount` decimal(12,2) NOT NULL DEFAULT '0.00',
+  `note` varchar(255) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `owner_statement_lines_stmt_idx` (`statementId`),
+  CONSTRAINT `owner_statement_lines_stmt_fkey` FOREIGN KEY (`statementId`) REFERENCES `owner_statements` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `owner_statement_lines_vehicle_fkey` FOREIGN KEY (`vehicleId`) REFERENCES `vehicles` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS `owner_payouts` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `payoutCode` varchar(191) NOT NULL,
+  `supplierId` int NOT NULL,
+  `payoutDate` date NOT NULL,
+  `amount` decimal(12,2) NOT NULL,
+  `paymentMode` enum('CASH','BANK_TRANSFER','CHEQUE','ONLINE') NOT NULL DEFAULT 'BANK_TRANSFER',
+  `reference` varchar(191) DEFAULT NULL,
+  `notes` text,
+  `status` enum('POSTED','REVERSED') NOT NULL DEFAULT 'POSTED',
+  `reversedAt` datetime(3) DEFAULT NULL,
+  `reversalReason` varchar(255) DEFAULT NULL,
+  `createdBy` int DEFAULT NULL,
+  `createdAt` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updatedAt` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `owner_payouts_code_key` (`payoutCode`),
+  KEY `owner_payouts_supplier_idx` (`supplierId`,`status`),
+  CONSTRAINT `owner_payouts_supplier_fkey` FOREIGN KEY (`supplierId`) REFERENCES `suppliers` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS `owner_payout_allocations` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `payoutId` int NOT NULL,
+  `statementId` int NOT NULL,
+  `amount` decimal(12,2) NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `owner_payout_alloc_payout_idx` (`payoutId`),
+  KEY `owner_payout_alloc_stmt_idx` (`statementId`),
+  CONSTRAINT `owner_payout_alloc_payout_fkey` FOREIGN KEY (`payoutId`) REFERENCES `owner_payouts` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `owner_payout_alloc_stmt_fkey` FOREIGN KEY (`statementId`) REFERENCES `owner_statements` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Seed the default labour document types (only when the table is empty), as apply-labour-person-mode.js does.
 INSERT IGNORE INTO `labour_document_types` (`name`) VALUES ('Emirates ID'), ('VISA'), ('Passport'), ('Labour Card'), ('Workmen Compensation');

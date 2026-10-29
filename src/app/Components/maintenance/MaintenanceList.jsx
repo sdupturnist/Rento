@@ -284,7 +284,7 @@ export function MaintenanceList() {
                                         <span className="text-xs text-muted-foreground">Cost:</span>
                                         <span className="text-sm font-bold text-foreground flex items-center gap-0.5">
                                             <CurrencySymbol symbol={currencySymbol} />
-                                            {Number(record.amount || 0).toFixed(2)}
+                                            {Number(record.vatApplicable ? record.totalAmount : record.amount || 0).toFixed(2)}
                                         </span>
                                     </div>
                                 </div>
@@ -384,7 +384,8 @@ export function MaintenanceList() {
                                             {record.amount ? (
                                                 <span className="inline-flex items-center gap-1">
                                                     <CurrencySymbol symbol={currencySymbol} />
-                                                    {Number(record.amount).toFixed(2)}
+                                                    {Number(record.vatApplicable ? record.totalAmount : record.amount).toFixed(2)}
+                                                    {!!record.vatApplicable && <span className="text-xs text-muted-foreground">incl. VAT {Number(record.vatAmount).toFixed(2)}</span>}
                                                 </span>
                                             ) : "-"}
                                         </TableCell>

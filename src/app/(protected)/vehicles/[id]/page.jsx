@@ -15,6 +15,7 @@ import { CurrencySymbol } from "@/app/Components/ui/CurrencySymbol";
 import { getSession } from "@/app/lib/auth";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { Forbidden } from "@/app/Components/common/Forbidden";
+import { resolveTerms, describePayoutTerms } from "@/app/lib/owner-payout-calc";
 
 export default async function VehicleDetailsPage(props) {
     const session = await getSession();
@@ -46,6 +47,24 @@ export default async function VehicleDetailsPage(props) {
     
     if (!vRows || vRows.length === 0) notFound();
     const v = vRows[0];
+
+    // Owner (from Owners & Suppliers) and the payout terms that apply to this third-party vehicle. Payout rates are cost data,
+    // so they are only shown to users who can view suppliers; a database without the owner-payout tables simply shows nothing.
+    let owner = null;
+    let payoutText = null;
+    if (v.ownership === "THIRD_PARTY" && v.supplierId) {
+        try {
+            const [supRows] = await dbTenant("SELECT id, supplierCode, name, company, trn FROM `suppliers` WHERE id = ? LIMIT 1", [v.supplierId]);
+            owner = supRows[0] || null;
+            if (owner && (session ? await verifySessionPermission(session, "Suppliers", "View") : false)) {
+                const [[supplier]] = await dbTenant("SELECT * FROM `suppliers` WHERE id = ? LIMIT 1", [v.supplierId]);
+                const [[defaults]] = await dbTenant("SELECT * FROM `third_party_settings` ORDER BY id ASC LIMIT 1");
+                payoutText = describePayoutTerms(resolveTerms({ vehicle: v, supplier: supplier || {}, settings: defaults || {} }));
+            }
+        } catch (error) {
+            console.error("Vehicle page: owner payout details unavailable:", error?.message);
+        }
+    }
 
     const [docs] = await dbTenant(`
         SELECT vd.*, dt.name as documentTypeName
@@ -143,9 +162,17 @@ export default async function VehicleDetailsPage(props) {
                             {vehicle.ownership === "THIRD_PARTY" && (<>
                                 <InfoField label="Owner Name" value={vehicle.thirdPartyOwnerName || "-"} />
                                 <InfoField label="Company" value={vehicle.thirdPartyOwnerCompany || "-"} />
+                                <InfoField label="Contact" value={vehicle.thirdPartyContact || "-"} />
+                                <InfoField label="Email" value={vehicle.thirdPartyEmail || "-"} />
+                                <InfoField label="Agreement" value={vehicle.thirdPartyAgreementName || "-"} />
+                                <InfoField label="Contract Start" value={vehicle.thirdPartyContractStart
+                                    ? format(vehicle.thirdPartyContractStart, "dd/MM/yyyy")
+                                    : "-"} />
                                 <InfoField label="Contract End" value={vehicle.thirdPartyContractEnd
                                     ? format(vehicle.thirdPartyContractEnd, "dd/MM/yyyy")
                                     : "-"} />
+                                {owner && <InfoField label="Owner Record" value={`${owner.supplierCode} - ${owner.name}${owner.trn ? ` (TRN ${owner.trn})` : ""}`} />}
+                                {payoutText && <InfoField label="Payout Terms" value={payoutText} />}
                             </>)}
                         </InfoGrid>
                     </OverviewSection>

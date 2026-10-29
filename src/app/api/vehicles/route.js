@@ -12,6 +12,7 @@ import { zodErrorBody } from "@/app/lib/zod-response";
 import { findDuplicateByKey } from "@/app/lib/duplicate-guards";
 import { LEN, MAX_MONEY, maxText, moneyNumber, dateRangeError } from "@/app/lib/field-limits";
 import { escapeLike } from "@/app/lib/sql-like";
+import { ensureVehiclePayoutColumns, payoutTermsShape, payoutTermsValues } from "@/app/lib/vehicle-payout-columns";
 
 const vehicleSchema = z.object({
     // Required: leaving this optional let a request that omitted it (or whose selected rule
@@ -38,6 +39,7 @@ const vehicleSchema = z.object({
     thirdPartyAgreementName: maxText(LEN.varchar, "Agreement name").optional().nullable().or(z.literal("")),
     thirdPartyContractStart: z.string().optional().nullable(),
     thirdPartyContractEnd: z.string().optional().nullable(),
+    ...payoutTermsShape,
     // Rent
     baseRentType: z.enum(["HOURLY", "DAILY", "MONTHLY"]).default("DAILY"),
     baseRentAmount: moneyNumber("Base rent amount"),
@@ -191,6 +193,7 @@ export async function POST(req) {
 
         const body = await req.json();
         const data = vehicleSchema.parse(body);
+        await ensureVehiclePayoutColumns();
 
         // Duplicate regNo check
         if (data.regNo) {
@@ -210,8 +213,8 @@ export async function POST(req) {
 
             const [result] = await tx.execute(`
                 INSERT INTO \`vehicles\` 
-                (vehicleCode, typeId, brandId, modelId, manufacturingYear, regNo, registrationDate, registrationExpiry, registrationAuthorityId, countryOfRegistration, status, ownership, thirdPartyOwnerName, thirdPartyOwnerCompany, thirdPartyContact, thirdPartyEmail, thirdPartyAgreementName, thirdPartyContractStart, thirdPartyContractEnd, baseRentType, baseRentAmount, defaultRentCycle, fuelType, capacity, remarks, createdAt, updatedAt)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+                (vehicleCode, typeId, brandId, modelId, manufacturingYear, regNo, registrationDate, registrationExpiry, registrationAuthorityId, countryOfRegistration, status, ownership, thirdPartyOwnerName, thirdPartyOwnerCompany, thirdPartyContact, thirdPartyEmail, thirdPartyAgreementName, thirdPartyContractStart, thirdPartyContractEnd, supplierId, payoutMethod, payoutRateType, payoutRate, payoutPercentage, payoutMonthlyAmount, baseRentType, baseRentAmount, defaultRentCycle, fuelType, capacity, remarks, createdAt, updatedAt)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
             `, [
                 vehicleCode, data.typeId, nullable(data.brandId), nullable(data.modelId), data.manufacturingYear, nullable(data.regNo),
                 data.registrationDate ? new Date(data.registrationDate) : null,
@@ -221,6 +224,7 @@ export async function POST(req) {
                 nullable(data.thirdPartyAgreementName),
                 data.thirdPartyContractStart ? new Date(data.thirdPartyContractStart) : null,
                 data.thirdPartyContractEnd ? new Date(data.thirdPartyContractEnd) : null,
+                ...payoutTermsValues(data),
                 data.baseRentType, data.baseRentAmount, data.defaultRentCycle, nullable(data.fuelType), nullable(data.capacity), nullable(data.remarks)
             ]);
 

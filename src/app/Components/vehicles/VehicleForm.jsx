@@ -14,7 +14,8 @@ import { FormCard } from "@/app/Components/ui/form-card";
 import { StickyFooter } from "@/app/Components/ui/sticky-footer";
 import { useRouter } from "next/navigation";
 import { FormattedDatePicker } from "@/app/Components/ui/formatted-date-picker";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, useQuery } from "@tanstack/react-query";
+import { TermsFields } from "@/app/Components/owner-payouts/shared";
 import { useUploadCleanup } from "@/app/lib/hooks/useUploadCleanup";
 import { MasterConfigNotice } from "@/app/Components/common/MasterConfigNotice";
 const vehicleSchema = z.object({
@@ -40,6 +41,13 @@ const vehicleSchema = z.object({
     thirdPartyAgreementName: z.string().optional().nullable().or(z.literal("")),
     thirdPartyContractStart: z.date().optional().nullable(),
     thirdPartyContractEnd: z.date().optional().nullable(),
+    // Owner link + payout overrides ("" / null = inherit the owner / company default)
+    supplierId: z.union([z.string(), z.number()]).optional().nullable(),
+    payoutMethod: z.string().optional().nullable(),
+    payoutRateType: z.string().optional().nullable(),
+    payoutRate: z.union([z.string(), z.number()]).optional().nullable(),
+    payoutPercentage: z.union([z.string(), z.number()]).optional().nullable(),
+    payoutMonthlyAmount: z.union([z.string(), z.number()]).optional().nullable(),
     // Rent
     baseRentType: z.enum(["HOURLY", "DAILY", "MONTHLY"]),
     baseRentAmount: z.coerce.number().min(0, "Rent amount cannot be negative"),
@@ -95,6 +103,12 @@ export function VehicleForm({ initialData }) {
             thirdPartyAgreementName: initialData.thirdPartyAgreementName || "",
             thirdPartyContractStart: initialData.thirdPartyContractStart ? new Date(initialData.thirdPartyContractStart) : null,
             thirdPartyContractEnd: initialData.thirdPartyContractEnd ? new Date(initialData.thirdPartyContractEnd) : null,
+            supplierId: initialData.supplierId ?? "",
+            payoutMethod: initialData.payoutMethod ?? "",
+            payoutRateType: initialData.payoutRateType ?? "",
+            payoutRate: initialData.payoutRate ?? "",
+            payoutPercentage: initialData.payoutPercentage ?? "",
+            payoutMonthlyAmount: initialData.payoutMonthlyAmount ?? "",
             documents: initialData.documents?.map((d) => ({
                 documentTypeId: d.documentTypeId,
                 name: d.name || "",
@@ -110,6 +124,12 @@ export function VehicleForm({ initialData }) {
             status: "ACTIVE",
             ownership: "OWN",
             countryOfRegistration: "UAE",
+            supplierId: "",
+            payoutMethod: "",
+            payoutRateType: "",
+            payoutRate: "",
+            payoutPercentage: "",
+            payoutMonthlyAmount: "",
             baseRentType: "HOURLY",
             baseRentAmount: 0,
             defaultRentCycle: "HOURLY",
@@ -122,6 +142,17 @@ export function VehicleForm({ initialData }) {
         name: "documents",
     });
     const ownership = form.watch("ownership");
+    // Owners come from Owners & Suppliers; a 403 (no permission) simply hides the picker.
+    const { data: ownerData } = useQuery({
+        queryKey: ["suppliers", "active"],
+        queryFn: async () => { const r = await fetch("/api/suppliers?active=1&owners=1"); return r.ok ? r.json() : { suppliers: [] }; },
+        enabled: ownership === "THIRD_PARTY",
+    });
+    const owners = ownerData?.suppliers || [];
+    const payoutTerms = {
+        payoutMethod: form.watch("payoutMethod") ?? "", payoutRateType: form.watch("payoutRateType") ?? "", payoutRate: form.watch("payoutRate") ?? "",
+        payoutPercentage: form.watch("payoutPercentage") ?? "", payoutMonthlyAmount: form.watch("payoutMonthlyAmount") ?? "",
+    };
     const selectedBrandId = form.watch("brandId");
     useEffect(() => {
         const fetchData = async () => {
@@ -587,6 +618,24 @@ export function VehicleForm({ initialData }) {
                                     <FormMessage />
                                 </FormItem>)}/>
                         </div>
+                        {owners.length > 0 && (<div className="mt-6 space-y-4 border-t pt-4">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <FormField control={form.control} name="supplierId" render={({ field }) => (<FormItem><FormLabel>Owner (for payouts)</FormLabel>
+                                    <Select value={field.value ? String(field.value) : "none"} onValueChange={(v) => field.onChange(v === "none" ? "" : v)}>
+                                        <FormControl><SelectTrigger className="w-full"><SelectValue placeholder="Not linked"/></SelectTrigger></FormControl>
+                                        <SelectContent>
+                                            <SelectItem value="none">Not linked</SelectItem>
+                                            {owners.map((o) => <SelectItem key={o.id} value={String(o.id)}>{o.supplierCode} - {o.name}</SelectItem>)}
+                                        </SelectContent>
+                                    </Select>
+                                    <FormDescription>Link to an owner to include this vehicle in their payout statements.</FormDescription><FormMessage /></FormItem>)}/>
+                            </div>
+                            <div>
+                                <p className="text-sm font-medium mb-2">Payout override for this vehicle</p>
+                                <p className="text-xs text-muted-foreground mb-3">Leave on the default to use the owner's terms, then the company default (Settings &gt; Third-Party Payouts).</p>
+                                <TermsFields value={payoutTerms} inheritLabel="Use owner / company default" onChange={(patch) => Object.entries(patch).forEach(([k, v]) => form.setValue(k, v, { shouldDirty: true }))}/>
+                            </div>
+                        </div>)}
                     </FormCard>)}
 
                 {/* Rental Configuration */}
