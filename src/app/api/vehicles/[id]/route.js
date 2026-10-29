@@ -12,7 +12,7 @@ import { revalidatePath } from "next/cache";
 import { deleteFilesByUrl } from "@/app/lib/storage";
 import { isSafeUploadUrl } from "@/app/lib/file-storage";
 import { zodErrorBody } from "@/app/lib/zod-response";
-import { ensureVehiclePayoutColumns, payoutTermsShape, payoutTermsValues } from "@/app/lib/vehicle-payout-columns";
+import { ensureVehiclePayoutColumns, payoutTermsShape, payoutTermsValues, applyOwnerSnapshot } from "@/app/lib/vehicle-payout-columns";
 import { LEN, MAX_MONEY, maxText, moneyNumber, dateRangeError } from "@/app/lib/field-limits";
 import { findDuplicateByKey, normalizeDupKey } from "@/app/lib/duplicate-guards";
 
@@ -122,6 +122,7 @@ export async function PUT(request, props) {
         const body = await request.json();
         const data = vehicleSchema.parse(body);
         await ensureVehiclePayoutColumns();
+        await applyOwnerSnapshot(data);
 
         // Get existing status to detect changes
         const [existingRows] = await dbTenant(`SELECT status, regNo FROM \`vehicles\` WHERE id = ? LIMIT 1`, [id]);

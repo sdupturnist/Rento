@@ -21,10 +21,10 @@ const fmt = (n) => Number(n || 0).toLocaleString(undefined, { minimumFractionDig
 // VAT is computed from the amount until the user types a VAT amount by hand (then "Reset" restores the computed one);
 // a category's "VAT by default" pre-ticks the switch until the user touches it.
 // RHF fields it owns: supplierId, supplierName, supplierTrn, vatApplicable, vatPercentage, vatAmount.
-// Optional supplier-picker rules (used by the maintenance form): `showSupplierPicker` false = the supplier is typed (name + TRN)
-// because it is an outside party, e.g. a workshop servicing an own vehicle; `ownerSupplierId` = the selected third-party
-// vehicle's owner, pre-selected until the user picks someone else.
-export function VatSupplierFields({ form, vatDefault = false, isEdit = false, showSupplierPicker = true, ownerSupplierId = null }) {
+// Optional supplier-picker rules (used by the maintenance form): `onlySuppliers` = list only suppliers that are NOT vehicle owners
+// (an own vehicle is serviced by an outside workshop / vendor, never by another vehicle's owner); `ownerSupplierId` = the selected
+// third-party vehicle's owner, pre-selected until the user picks someone else (a third-party vehicle lists everyone).
+export function VatSupplierFields({ form, vatDefault = false, isEdit = false, onlySuppliers = false, ownerSupplierId = null }) {
     const { settings, currencySymbol } = useSettings();
     const vatEnabled = !!settings?.enableVat;
     const companyRate = Number(settings?.vatPercentage ?? 5);
@@ -35,6 +35,7 @@ export function VatSupplierFields({ form, vatDefault = false, isEdit = false, sh
         staleTime: 60 * 1000,
     });
     const suppliers = useMemo(() => data?.suppliers || [], [data]);
+    const pickable = useMemo(() => (onlySuppliers ? suppliers.filter((x) => !x.isVehicleOwner) : suppliers), [suppliers, onlySuppliers]);
 
     const amount = Number(form.watch("amount")) || 0;
     const applicable = !!form.watch("vatApplicable");
@@ -74,8 +75,8 @@ export function VatSupplierFields({ form, vatDefault = false, isEdit = false, sh
         // bounce an unknown value back to "None" (clearing the pre-selected owner). Waiting lets the options register first.
         const timer = setTimeout(() => {
             const current = form.getValues("supplierId");
-            if (showSupplierPicker) {
-                if (!ownerSupplierId || !suppliers.length) return;
+            if (ownerSupplierId) {
+                if (!suppliers.length) return;
                 if ((!current || autoFilled.current) && String(current) !== String(ownerSupplierId)) {
                     const s = suppliers.find((x) => x.id === Number(ownerSupplierId));
                     if (!s) return;
@@ -85,16 +86,19 @@ export function VatSupplierFields({ form, vatDefault = false, isEdit = false, sh
                     form.setValue("supplierTrn", s.trn || "", { shouldDirty: true });
                 }
             } else if (autoFilled.current) {
+                // switched away from a third-party vehicle: drop the owner that was only auto-filled
                 autoFilled.current = false;
                 form.setValue("supplierId", "", { shouldDirty: true });
                 form.setValue("supplierName", "", { shouldDirty: true });
                 form.setValue("supplierTrn", "", { shouldDirty: true });
-            } else if (current) {
-                form.setValue("supplierId", "", { shouldDirty: true }); // keep any typed name / TRN, drop only the link
+            } else if (onlySuppliers && current && suppliers.length) {
+                // an own vehicle cannot keep a vehicle owner picked earlier: drop the link, keep any typed name / TRN
+                const picked = suppliers.find((x) => x.id === Number(current));
+                if (picked?.isVehicleOwner) form.setValue("supplierId", "", { shouldDirty: true });
             }
         }, 60);
         return () => clearTimeout(timer);
-    }, [showSupplierPicker, ownerSupplierId, suppliers, form]);
+    }, [onlySuppliers, ownerSupplierId, suppliers, form]);
 
     const toggleVat = (on) => {
         touched.current = true;
@@ -122,7 +126,6 @@ export function VatSupplierFields({ form, vatDefault = false, isEdit = false, sh
     return (
         <FormCard title="Supplier & VAT" description="Who was paid, and the VAT on the bill" icon={Percent}>
             <div className="grid gap-6">
-                {showSupplierPicker && (
                 <FormField control={form.control} name="supplierId" render={({ field }) => (
                     <FormItem>
                         <FormLabel>{ownerSupplierId ? "Supplier / vehicle owner (Optional)" : "Supplier (Optional)"}</FormLabel>
@@ -130,14 +133,13 @@ export function VatSupplierFields({ form, vatDefault = false, isEdit = false, sh
                             <FormControl><SelectTrigger className="w-full"><SelectValue placeholder="Select supplier" /></SelectTrigger></FormControl>
                             <SelectContent>
                                 <SelectItem value={NONE}>None / one-off supplier (type below)</SelectItem>
-                                {suppliers.map((s) => <SelectItem key={s.id} value={String(s.id)}>{s.supplierCode} - {s.name}</SelectItem>)}
+                                {pickable.map((s) => <SelectItem key={s.id} value={String(s.id)}>{s.supplierCode} - {s.name}</SelectItem>)}
                             </SelectContent>
                         </Select>
-                        <FormDescription>{ownerSupplierId ? "The vehicle's owner is pre-selected; choose someone else if another supplier did the work." : "Any supplier from Owners & Suppliers: a workshop, a vendor or a vehicle owner."}</FormDescription>
+                        <FormDescription>{ownerSupplierId ? "The vehicle's owner is pre-selected; choose someone else if another supplier did the work." : onlySuppliers ? "A workshop or vendor from Owners & Suppliers, or leave it and type the name and TRN below." : "Any supplier from Owners & Suppliers: a workshop, a vendor or a vehicle owner."}</FormDescription>
                         <FormMessage />
                     </FormItem>
                 )} />
-                )}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                     <FormField control={form.control} name="supplierName" render={({ field }) => (
                         <FormItem>

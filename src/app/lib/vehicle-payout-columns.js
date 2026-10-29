@@ -63,3 +63,17 @@ export function payoutTermsValues(data) {
         data.payoutRate ?? null, data.payoutPercentage ?? null, data.payoutMonthlyAmount ?? null,
     ];
 }
+
+// A third-party vehicle is linked to its owner in Owners & Suppliers; the owner's name / company / contact / email are copied onto
+// the vehicle (the columns the vehicle page, quick view and imports already read), so they are maintained in one place only.
+// A vehicle with no owner link keeps whatever free-text owner details it already has.
+export async function applyOwnerSnapshot(data) {
+    if (data.ownership !== "THIRD_PARTY" || !data.supplierId) return;
+    const [rows] = await dbTenant("SELECT name, company, contact, email FROM `suppliers` WHERE id = ? LIMIT 1", [data.supplierId]);
+    const owner = rows?.[0];
+    if (!owner) return;
+    data.thirdPartyOwnerName = owner.name;
+    data.thirdPartyOwnerCompany = owner.company || null;
+    data.thirdPartyContact = owner.contact || null;
+    data.thirdPartyEmail = owner.email || null;
+}

@@ -12,7 +12,7 @@ import { zodErrorBody } from "@/app/lib/zod-response";
 import { findDuplicateByKey } from "@/app/lib/duplicate-guards";
 import { LEN, MAX_MONEY, maxText, moneyNumber, dateRangeError } from "@/app/lib/field-limits";
 import { escapeLike } from "@/app/lib/sql-like";
-import { ensureVehiclePayoutColumns, payoutTermsShape, payoutTermsValues } from "@/app/lib/vehicle-payout-columns";
+import { ensureVehiclePayoutColumns, payoutTermsShape, payoutTermsValues, applyOwnerSnapshot } from "@/app/lib/vehicle-payout-columns";
 
 const vehicleSchema = z.object({
     // Required: leaving this optional let a request that omitted it (or whose selected rule
@@ -194,6 +194,7 @@ export async function POST(req) {
         const body = await req.json();
         const data = vehicleSchema.parse(body);
         await ensureVehiclePayoutColumns();
+        await applyOwnerSnapshot(data);
 
         // Duplicate regNo check
         if (data.regNo) {

@@ -15,7 +15,9 @@ import { StickyFooter } from "@/app/Components/ui/sticky-footer";
 import { useRouter } from "next/navigation";
 import { FormattedDatePicker } from "@/app/Components/ui/formatted-date-picker";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
+import Link from "next/link";
 import { TermsFields } from "@/app/Components/owner-payouts/shared";
+import { Switch } from "@/app/Components/ui/switch";
 import { useUploadCleanup } from "@/app/lib/hooks/useUploadCleanup";
 import { MasterConfigNotice } from "@/app/Components/common/MasterConfigNotice";
 const vehicleSchema = z.object({
@@ -142,16 +144,28 @@ export function VehicleForm({ initialData }) {
         name: "documents",
     });
     const ownership = form.watch("ownership");
-    // Owners come from Owners & Suppliers; a 403 (no permission) simply hides the picker.
+    // Owners come from Owners & Suppliers; a 403 (no permission / plan without payouts) simply hides the picker.
     const { data: ownerData } = useQuery({
         queryKey: ["suppliers", "active"],
-        queryFn: async () => { const r = await fetch("/api/suppliers?active=1&owners=1"); return r.ok ? r.json() : { suppliers: [] }; },
+        queryFn: async () => { const r = await fetch("/api/suppliers/lookup?owners=1"); return r.ok ? r.json() : { suppliers: [] }; },
         enabled: ownership === "THIRD_PARTY",
     });
     const owners = ownerData?.suppliers || [];
+    // Optional per-vehicle override: the payout terms and contract details for this one vehicle. Off = the owner's terms apply.
+    const hasOverrideInitial = !!(initialData && (initialData.payoutMethod || initialData.payoutRateType || initialData.payoutRate || initialData.payoutPercentage
+        || initialData.payoutMonthlyAmount || initialData.thirdPartyAgreementName || initialData.thirdPartyContractStart || initialData.thirdPartyContractEnd));
+    const [overrideOn, setOverrideOn] = useState(hasOverrideInitial);
     const payoutTerms = {
         payoutMethod: form.watch("payoutMethod") ?? "", payoutRateType: form.watch("payoutRateType") ?? "", payoutRate: form.watch("payoutRate") ?? "",
         payoutPercentage: form.watch("payoutPercentage") ?? "", payoutMonthlyAmount: form.watch("payoutMonthlyAmount") ?? "",
+    };
+    const toggleOverride = (on) => {
+        setOverrideOn(on);
+        if (!on) {
+            // Turning the override off drops it: back to the owner's terms and no contract details for this vehicle.
+            ["payoutMethod", "payoutRateType", "payoutRate", "payoutPercentage", "payoutMonthlyAmount", "thirdPartyAgreementName"].forEach((k) => form.setValue(k, "", { shouldDirty: true }));
+            ["thirdPartyContractStart", "thirdPartyContractEnd"].forEach((k) => form.setValue(k, null, { shouldDirty: true }));
+        }
     };
     const selectedBrandId = form.watch("brandId");
     useEffect(() => {
@@ -239,6 +253,11 @@ export function VehicleForm({ initialData }) {
         }
     }, [selectedBrandId, models]);
     const onSubmit = async (data) => {
+        if (data.ownership === "THIRD_PARTY" && owners.length > 0 && !data.supplierId) {
+            form.setError("supplierId", { message: "Select the third-party owner" });
+            toast.error("Select the third-party owner");
+            return;
+        }
         if (!initialData && !data.prefixRuleId) {
             form.setError("prefixRuleId", { message: "Please select a vehicle ID prefix" });
             toast.error("Please select a vehicle ID prefix");
@@ -599,42 +618,49 @@ export function VehicleForm({ initialData }) {
                     </div>
                 </FormCard>
 
-                {/* Third Party Section (Conditional) */}
-                {ownership === "THIRD_PARTY" && (<FormCard title="Third Party Details" description="Owner and contract info." icon={FileText} className="border-orange-200 dark:border-orange-500/30 bg-orange-50/30 dark:bg-orange-500/10">
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                            <FormField control={form.control} name="thirdPartyOwnerName" render={({ field }) => (<FormItem><FormLabel>Owner Name</FormLabel><FormControl><Input {...field} value={field.value ?? ""}/></FormControl><FormMessage /></FormItem>)}/>
-                            <FormField control={form.control} name="thirdPartyOwnerCompany" render={({ field }) => (<FormItem><FormLabel>Owner Company</FormLabel><FormControl><Input {...field} value={field.value ?? ""}/></FormControl><FormMessage /></FormItem>)}/>
-                            <FormField control={form.control} name="thirdPartyContact" render={({ field }) => (<FormItem><FormLabel>Contact Number</FormLabel><FormControl><Input {...field} value={field.value ?? ""}/></FormControl><FormMessage /></FormItem>)}/>
-                            <FormField control={form.control} name="thirdPartyEmail" render={({ field }) => (<FormItem><FormLabel>Email</FormLabel><FormControl><Input {...field} value={field.value ?? ""}/></FormControl><FormMessage /></FormItem>)}/>
-                            <FormField control={form.control} name="thirdPartyAgreementName" render={({ field }) => (<FormItem><FormLabel>Agreement Name</FormLabel><FormControl><Input {...field} value={field.value ?? ""}/></FormControl><FormMessage /></FormItem>)}/>
-                            <FormField control={form.control} name="thirdPartyContractStart" render={({ field }) => (<FormItem className="flex flex-col">
-                                    <FormLabel>Contract Start</FormLabel>
-                                    <FormattedDatePicker value={field.value || undefined} onChange={field.onChange}/>
-                                    <FormMessage />
-                                </FormItem>)}/>
-                            <FormField control={form.control} name="thirdPartyContractEnd" render={({ field }) => (<FormItem className="flex flex-col">
-                                    <FormLabel>Contract End</FormLabel>
-                                    <FormattedDatePicker value={field.value || undefined} onChange={field.onChange}/>
-                                    <FormMessage />
-                                </FormItem>)}/>
-                        </div>
-                        {owners.length > 0 && (<div className="mt-6 space-y-4 border-t pt-4">
+                {/* Third Party Section (Conditional): only WHO the owner is. Contact details and payout terms live in Owners & Suppliers. */}
+                {ownership === "THIRD_PARTY" && (<FormCard title="Third Party Owner" description="Choose the owner of this vehicle." icon={FileText} className="border-orange-200 bg-orange-50/30">
+                        {owners.length > 0 ? (
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                <FormField control={form.control} name="supplierId" render={({ field }) => (<FormItem><FormLabel>Owner (for payouts)</FormLabel>
-                                    <Select value={field.value ? String(field.value) : "none"} onValueChange={(v) => field.onChange(v === "none" ? "" : v)}>
-                                        <FormControl><SelectTrigger className="w-full"><SelectValue placeholder="Not linked"/></SelectTrigger></FormControl>
+                                <FormField control={form.control} name="supplierId" render={({ field }) => (<FormItem><FormLabel>Owner <span className="text-red-500">*</span></FormLabel>
+                                    <Select value={field.value ? String(field.value) : undefined} onValueChange={(v) => field.onChange(v)}>
+                                        <FormControl><SelectTrigger className="w-full"><SelectValue placeholder="Select the third-party owner"/></SelectTrigger></FormControl>
                                         <SelectContent>
-                                            <SelectItem value="none">Not linked</SelectItem>
-                                            {owners.map((o) => <SelectItem key={o.id} value={String(o.id)}>{o.supplierCode} - {o.name}</SelectItem>)}
+                                            {owners.map((o) => <SelectItem key={o.id} value={String(o.id)}>{o.supplierCode} - {o.name}{o.company ? ` (${o.company})` : ""}</SelectItem>)}
                                         </SelectContent>
                                     </Select>
-                                    <FormDescription>Link to an owner to include this vehicle in their payout statements.</FormDescription><FormMessage /></FormItem>)}/>
+                                    <FormDescription>Contact details and payout terms are managed in Owners &amp; Suppliers.</FormDescription><FormMessage /></FormItem>)}/>
+                                {!form.watch("supplierId") && (form.watch("thirdPartyOwnerName") || form.watch("thirdPartyOwnerCompany")) && (
+                                    <p className="text-sm text-muted-foreground self-end pb-1">Currently recorded as <b>{form.watch("thirdPartyOwnerName") || form.watch("thirdPartyOwnerCompany")}</b>, not linked to an owner record. Pick the owner to link it.</p>
+                                )}
                             </div>
-                            <div>
-                                <p className="text-sm font-medium mb-2">Payout override for this vehicle</p>
-                                <p className="text-xs text-muted-foreground mb-3">Leave on the default to use the owner's terms, then the company default (Settings &gt; Third-Party Payouts).</p>
+                        ) : (
+                            <p className="text-sm text-muted-foreground">No owners yet. <Link href="/suppliers" className="underline font-medium">Add the owner in Owners &amp; Suppliers</Link>, then come back and select it here.</p>
+                        )}
+                        {owners.length > 0 && (<div className="mt-6 space-y-4 border-t pt-4">
+                            <div className="flex items-center justify-between rounded-lg border p-3 bg-white/60 dark:bg-slate-900/40">
+                                <div>
+                                    <p className="text-sm font-medium">Override for this vehicle (optional)</p>
+                                    <p className="text-xs text-muted-foreground">Set different payout terms or add contract details for this vehicle only. Off = the owner's terms apply.</p>
+                                </div>
+                                <Switch checked={overrideOn} onCheckedChange={toggleOverride} />
+                            </div>
+                            {overrideOn && (<div className="space-y-6">
                                 <TermsFields value={payoutTerms} inheritLabel="Use owner / company default" onChange={(patch) => Object.entries(patch).forEach(([k, v]) => form.setValue(k, v, { shouldDirty: true }))}/>
-                            </div>
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                                    <FormField control={form.control} name="thirdPartyAgreementName" render={({ field }) => (<FormItem><FormLabel>Agreement Name</FormLabel><FormControl><Input {...field} value={field.value ?? ""}/></FormControl><FormMessage /></FormItem>)}/>
+                                    <FormField control={form.control} name="thirdPartyContractStart" render={({ field }) => (<FormItem className="flex flex-col">
+                                            <FormLabel>Contract Start</FormLabel>
+                                            <FormattedDatePicker value={field.value || undefined} onChange={field.onChange}/>
+                                            <FormMessage />
+                                        </FormItem>)}/>
+                                    <FormField control={form.control} name="thirdPartyContractEnd" render={({ field }) => (<FormItem className="flex flex-col">
+                                            <FormLabel>Contract End</FormLabel>
+                                            <FormattedDatePicker value={field.value || undefined} onChange={field.onChange}/>
+                                            <FormMessage />
+                                        </FormItem>)}/>
+                                </div>
+                            </div>)}
                         </div>)}
                     </FormCard>)}
 

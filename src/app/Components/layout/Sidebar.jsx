@@ -9,6 +9,7 @@ import { SheetClose } from "@/app/Components/ui/sheet";
 export const navItems = [
     { name: "Dashboard", href: "/", icon: LayoutDashboard },
     { name: "Vehicles", href: "/vehicles", icon: Truck },
+    { name: "Suppliers", label: "Owners & Suppliers", href: "/suppliers", icon: Handshake },
     { name: "Operators", href: "/operators", icon: Users },
     { name: "Materials", href: "/materials", icon: Package },
     { name: "Labours", href: "/labours", icon: HardHat },
@@ -22,7 +23,6 @@ export const navItems = [
     { name: "Invoices", href: "/invoices", icon: FileText },
     { name: "Expenses", href: "/expenses", icon: Receipt },
     { name: "Maintenance", href: "/maintenance", icon: Wrench },
-    { name: "Suppliers", label: "Owners & Suppliers", href: "/suppliers", icon: Handshake },
     { name: "Owner Payouts", href: "/owner-payouts", icon: Wallet },
     { name: "Reports", href: "/reports", icon: BarChart3 },
     { name: "Users & Roles", href: "/users", icon: Users },

@@ -244,8 +244,8 @@ export function MaintenanceForm({ initialData, vehicles, maintenanceTypes, prefi
                 <VatSupplierFields
                     form={form}
                     isEdit={!!initialData}
-                    // Own vehicle: the supplier is an outside workshop, typed in. Third-party vehicle: the owner or another supplier, picked.
-                    showSupplierPicker={selectedVehicle?.ownership === "THIRD_PARTY" || !!initialData?.supplierId}
+                    // Own vehicle: pick from the suppliers (workshops, vendors), not vehicle owners. Third-party vehicle: everyone, owner pre-selected.
+                    onlySuppliers={selectedVehicle?.ownership !== "THIRD_PARTY"}
                     ownerSupplierId={selectedVehicle?.ownership === "THIRD_PARTY" ? selectedVehicle.supplierId : null}/>
 
                 <FormCard title="Details" description="Add description or remarks" icon={FileText}>
