@@ -615,7 +615,8 @@ export async function generateTimesheetPDF(timesheet, viewModeOverride = null, i
         columnStyles: { 0: { cellWidth: 28 } }
     });
     // FOOTER SIGNATURES
-    const finalY = doc.lastAutoTable.finalY + 24;
+    let finalY = doc.lastAutoTable.finalY + 24;
+    if (finalY > 270) { doc.addPage(); finalY = 30; }
     doc.setFontSize(10);
     doc.text("Authorized Signature:", 14, finalY);
     doc.line(60, finalY, 110, finalY);
@@ -813,14 +814,13 @@ export async function generateTimesheetPDFBuffer(timesheet, includeVehicleDetail
         styles: { fontSize: 9 },
         columnStyles: { 0: { cellWidth: 28 } }
     });
-    const finalY = doc.lastAutoTable.finalY + 24;
-    if (finalY < 270) {
-        doc.setFontSize(10);
-        doc.text("Authorized Signature:", 14, finalY);
-        doc.line(50, finalY, 100, finalY);
-        doc.text("Customer Signature:", 120, finalY);
-        doc.line(155, finalY, 200, finalY);
-    }
+    let finalY = doc.lastAutoTable.finalY + 24;
+    if (finalY > 270) { doc.addPage(); finalY = 30; }
+    doc.setFontSize(10);
+    doc.text("Authorized Signature:", 14, finalY);
+    doc.line(60, finalY, 110, finalY);
+    doc.text("Customer Signature:", 120, finalY);
+    doc.line(170, finalY, 200, finalY);
     const buffer = Buffer.from(doc.output("arraybuffer"));
     return buffer;
 }
