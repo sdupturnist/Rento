@@ -2,6 +2,7 @@ import { verifySession } from "@/app/lib/auth";
 import { dbTenant, dbQuery } from "@/app/lib/db";
 import { fetchInvoiceItems } from "@/app/lib/invoice-helpers";
 import { ensureInvoiceColumns, ensureInvoiceTimesheetsTable } from "@/app/lib/invoice-schema";
+import { getInvoiceAttachments } from "@/app/lib/invoice-attachments";
 import { notFound, redirect } from "next/navigation";
 import { InvoiceDetailClient } from "@/app/Components/invoices/InvoiceDetailClient";
 import { InvoiceReadOnlyDetails } from "@/app/Components/invoices/InvoiceReadOnlyDetails";
@@ -67,8 +68,11 @@ export default async function InvoiceViewPage({ params }) {
         hasDetourBlocks = detourCheck?.[0]?.count > 0;
     }
 
+    const attachments = await getInvoiceAttachments(iRow);
+
     const invoice = {
         ...iRow,
+        attachments,
         hasDetourBlocks,
         customer: {
             id: iRow.customer_id,

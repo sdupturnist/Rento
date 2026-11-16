@@ -18,6 +18,7 @@ import { ProjectLink } from "@/app/Components/projects/ProjectLink";
 import { ReplaceVehicleModal } from "@/app/Components/assignments/ReplaceVehicleModal";
 import { ChangeOperatorModal } from "@/app/Components/assignments/ChangeOperatorModal";
 import { getSession } from "@/app/lib/auth";
+import { ensureAssignmentQuoteColumn } from "@/app/lib/assignment-quote";
 import { verifySessionPermission } from "@/app/lib/permissions";
 import { Forbidden } from "@/app/Components/common/Forbidden";
 import { TimesheetCoverageRing } from "@/app/Components/common/TimesheetCoverageRing";
@@ -38,13 +39,16 @@ export default async function AssignmentViewPage({ params }) {
     const canDelete = session ? await verifySessionPermission(session, "Assignment", "Delete") : false;
 
     const id = parseInt((await params).id);
+    await ensureAssignmentQuoteColumn();
     const [aRows] = await dbTenant(`
         SELECT a.*,
                c.companyName as customer_companyName,
-               p.name as project_name
+               p.name as project_name,
+               q.quoteNumber as quote_quoteNumber, q.revision as quote_revision, q.status as quote_status
         FROM \`assignments\` a
         LEFT JOIN \`customers\` c ON c.id = a.customerId
         LEFT JOIN \`projects\` p ON p.id = a.projectId
+        LEFT JOIN \`quotes\` q ON q.id = a.quoteId
         WHERE a.id = ? LIMIT 1
     `, [id]);
     if (!aRows || aRows.length === 0) {
@@ -133,6 +137,7 @@ export default async function AssignmentViewPage({ params }) {
         ...aRow,
         customer: aRow.customerId ? { id: aRow.customerId, companyName: aRow.customer_companyName, contacts: contacts || [] } : null,
         project: aRow.projectId ? { id: aRow.projectId, name: aRow.project_name } : null,
+        quote: aRow.quoteId ? { id: aRow.quoteId, quoteNumber: aRow.quote_quoteNumber, revision: aRow.quote_revision, status: aRow.quote_status } : null,
         blocks: blocksWithAttachments,
         attachments: attachments || [],
     };
@@ -211,6 +216,11 @@ export default async function AssignmentViewPage({ params }) {
                                 <ProjectLink projectId={assignment.project.id}>{assignment.project.name}</ProjectLink>
                             ) : ("-")} />
                             <InfoField label="Billing Cycle" value={<Badge variant="outline">{assignment.billingCycle}</Badge>} />
+                            <InfoField label="Quotation" value={assignment.quote ? (
+                                <Link href={`/quotes/${assignment.quote.id}`} className="text-primary hover:underline font-medium">
+                                    {assignment.quote.quoteNumber}{assignment.quote.revision > 1 ? ` (Rev ${assignment.quote.revision})` : ""}
+                                </Link>
+                            ) : ("-")} />
                         </InfoGrid>
                     </OverviewSection>
 

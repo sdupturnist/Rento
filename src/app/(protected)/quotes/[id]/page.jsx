@@ -3,6 +3,7 @@ import { dbTenant } from "@/app/lib/db";
 import { fetchQuoteItems } from "@/app/lib/quote-item-helpers";
 import { ensureQuoteSchema } from "@/app/lib/quote-schema";
 import { deriveEffectiveStatus } from "@/app/lib/quote-helpers";
+import { assignmentsByQuoteNumbers } from "@/app/lib/assignment-quote";
 import { notFound, redirect } from "next/navigation";
 import { QuoteDetailClient } from "@/app/Components/quotes/QuoteDetailClient";
 import { ActivityLogList } from "@/app/Components/common/ActivityLogList";
@@ -44,6 +45,9 @@ export default async function QuoteViewPage({ params }) {
         [qRow.quoteNumber]
     );
 
+    const linkedAssignments = (await assignmentsByQuoteNumbers([qRow.quoteNumber])).get(qRow.quoteNumber) || [];
+    const canViewAssignments = await verifySessionPermission(session, "Assignment", "List View");
+
     const quote = {
         ...qRow,
         effectiveStatus: deriveEffectiveStatus(qRow),
@@ -59,13 +63,17 @@ export default async function QuoteViewPage({ params }) {
         project: qRow.projectId ? { id: qRow.projectId, name: qRow.project_name } : null,
         items: items || [],
         revisions: revisionRows || [],
+        assignments: linkedAssignments.map((a) => ({
+            id: a.id, assignmentCode: a.assignmentCode, status: a.status,
+            startDate: a.startDate, endDate: a.endDate, quoteRevision: a.quoteRevision,
+        })),
     };
 
     const companySettings = (await dbTenant("SELECT * FROM `company_settings` LIMIT 1"))[0][0] || { companyName: "My Company" };
     const branding = (await dbTenant("SELECT * FROM `branding_settings` LIMIT 1"))[0][0] || { appName: "RentO" };
 
     return (<div className="flex-1 space-y-4 pt-6">
-            <QuoteDetailClient quote={quote} companySettings={companySettings} branding={branding} canEdit={canEdit}/>
+            <QuoteDetailClient quote={quote} companySettings={companySettings} branding={branding} canEdit={canEdit} canViewAssignments={canViewAssignments}/>
 
             <div className="space-y-6 print:space-y-0">
                 <div className="w-full print:hidden space-y-4">

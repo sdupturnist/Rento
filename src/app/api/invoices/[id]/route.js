@@ -10,6 +10,7 @@ import { deleteFilesByUrl } from "@/app/lib/storage";
 import { AppError, publicErrorMessage } from "@/app/lib/errors";
 import { roundMoney, computeInvoiceTotals, validateInvoiceAdjustment, findUnchangedLineTotals, invoiceLockedMessage } from "@/app/lib/invoice-totals";
 import { attachmentUrlError } from "@/app/lib/upload-url";
+import { getInvoiceAttachments, normalizeAttachmentsInput, replaceInvoiceAttachments, removedAttachmentPaths, legacyBodyToAttachments } from "@/app/lib/invoice-attachments";
 
 export async function GET(request, { params }) {
     const { id: paramId } = await params;
@@ -67,8 +68,11 @@ export async function GET(request, { params }) {
             hasDetourBlocks = detourCheck?.[0]?.count > 0;
         }
 
+        const attachments = await getInvoiceAttachments(invoice);
+
         return NextResponse.json({
             ...invoice,
+            attachments,
             hasDetourBlocks,
             customer: invoice.customerId ? {
                 id: invoice.customerId,
@@ -120,6 +124,8 @@ export async function DELETE(request, { params }) {
         const invoice = rows[0];
         const lockedMsg = invoiceLockedMessage(invoice, "deleted");
         if (lockedMsg) return NextResponse.json({ error: lockedMsg }, { status: 409 });
+        // Read before the delete: invoice_attachments rows go with it (ON DELETE CASCADE).
+        const storedAttachments = await getInvoiceAttachments(invoice);
 
         // Every linked timesheet needs unlocking, not just the primary one on
         // invoice.timesheetId — falls back to the single legacy id for an invoice created
@@ -149,7 +155,7 @@ export async function DELETE(request, { params }) {
             }
         });
 
-        const invoiceFileUrls = [invoice.attachmentPath, invoice.lpoAttachmentPath].filter(Boolean);
+        const invoiceFileUrls = [...new Set([invoice.attachmentPath, invoice.lpoAttachmentPath, ...storedAttachments.map((a) => a.filePath)].filter(Boolean))];
         if (invoiceFileUrls.length > 0) {
             await deleteFilesByUrl(invoiceFileUrls);
         }
@@ -189,41 +195,46 @@ export async function PATCH(request, { params }) {
 
         // Attachment update
         if (action === "update-attachment") {
-            const { attachmentPath, attachmentName, isSignedTimesheet, signatureDate, lpoNumber, lpoAttachmentPath, lpoAttachmentName } = body;
-            const finalAttachmentPath = attachmentPath ?? invoice.attachmentPath;
+            const { lpoNumber, lpoAttachmentPath, lpoAttachmentName } = body;
+            const previousAttachments = await getInvoiceAttachments(invoice);
+            // Older single-file shape -> list; a request with neither leaves the files as they are.
+            // In this action the old shape always meant "null = keep the stored file" (it used ??).
+            const legacyBody = body.attachmentPath == null ? { ...body, attachmentPath: undefined } : body;
+            const requested = Array.isArray(body.attachments)
+                ? body.attachments
+                : (legacyBodyToAttachments(legacyBody, previousAttachments) ?? previousAttachments);
+            const { list, error: listErr } = normalizeAttachmentsInput(requested, previousAttachments);
+            if (listErr) return NextResponse.json({ error: listErr }, { status: 400 });
             const finalLpoAttachmentPath = lpoAttachmentPath ?? invoice.lpoAttachmentPath;
-            const attachErr = attachmentUrlError(attachmentPath, invoice.attachmentPath, "Attachment")
-                || attachmentUrlError(lpoAttachmentPath, invoice.lpoAttachmentPath, "LPO attachment");
-            if (attachErr) return NextResponse.json({ error: attachErr }, { status: 400 });
-            await dbTenant(`
-                UPDATE \`invoices\` SET
-                    attachmentPath = ?, attachmentName = ?,
-                    isSignedTimesheet = ?, signatureDate = ?,
-                    lpoNumber = ?, lpoAttachmentPath = ?, lpoAttachmentName = ?,
-                    updatedAt = NOW()
-                WHERE id = ?
-            `, [
-                finalAttachmentPath,
-                attachmentName ?? invoice.attachmentName,
-                isSignedTimesheet != null ? (isSignedTimesheet ? 1 : 0) : (invoice.isSignedTimesheet ?? 0),
-                signatureDate || invoice.signatureDate || null,
-                lpoNumber ?? invoice.lpoNumber,
-                finalLpoAttachmentPath,
-                lpoAttachmentName ?? invoice.lpoAttachmentName,
-                id,
-            ]);
+            const lpoErr = attachmentUrlError(lpoAttachmentPath, invoice.lpoAttachmentPath, "LPO attachment");
+            if (lpoErr) return NextResponse.json({ error: lpoErr }, { status: 400 });
+
+            await withTenantTransaction(async (tx) => {
+                const exec = (sql, p) => tx.execute(sql, p);
+                await exec(`
+                    UPDATE \`invoices\` SET lpoNumber = ?, lpoAttachmentPath = ?, lpoAttachmentName = ?, updatedAt = NOW()
+                    WHERE id = ?
+                `, [lpoNumber ?? invoice.lpoNumber, finalLpoAttachmentPath, lpoAttachmentName ?? invoice.lpoAttachmentName, id]);
+                await replaceInvoiceAttachments(exec, id, list, {
+                    previousAttachments,
+                    keepSigned: {
+                        isSignedTimesheet: body.isSignedTimesheet !== undefined ? body.isSignedTimesheet : invoice.isSignedTimesheet,
+                        signatureDate: body.signatureDate !== undefined ? body.signatureDate : invoice.signatureDate,
+                    },
+                });
+            });
 
             const replacedUrls = [
-                invoice.attachmentPath && invoice.attachmentPath !== finalAttachmentPath ? invoice.attachmentPath : null,
+                ...removedAttachmentPaths(previousAttachments, list),
                 invoice.lpoAttachmentPath && invoice.lpoAttachmentPath !== finalLpoAttachmentPath ? invoice.lpoAttachmentPath : null,
             ].filter(Boolean);
             if (replacedUrls.length > 0) {
                 await deleteFilesByUrl(replacedUrls);
             }
 
-            await logActivity("INVOICE", id, "UPDATE", `Invoice ${invoice.invoiceNumber} attachment updated.`);
+            await logActivity("INVOICE", id, "UPDATE", `Invoice ${invoice.invoiceNumber} attachments updated (${list.length} file${list.length === 1 ? "" : "s"}, ${list.filter((a) => a.isSignedTimesheet).length} signed timesheet${list.filter((a) => a.isSignedTimesheet).length === 1 ? "" : "s"}).`);
             const [updRows] = await dbTenant("SELECT * FROM `invoices` WHERE id = ? LIMIT 1", [id]);
-            return NextResponse.json(updRows[0]);
+            return NextResponse.json({ ...updRows[0], attachments: await getInvoiceAttachments(updRows[0]) });
         }
 
         // PDF display preferences (Show Operator / Group Detour Service)
@@ -311,6 +322,21 @@ export async function PUT(request, { params }) {
         const attachErr = attachmentUrlError(attachmentPath, invoice.attachmentPath, "Attachment")
             || attachmentUrlError(lpoAttachmentPath, invoice.lpoAttachmentPath, "LPO attachment");
         if (attachErr) return NextResponse.json({ error: attachErr }, { status: 400 });
+
+        // Multi-file attachments (each with its own signed-timesheet flag). When sent, they
+        // replace the set and drive the legacy single-file columns.
+        // The older single-file shape (attachmentPath...) is converted, so it writes through the
+        // table too; a body with neither leaves the files untouched.
+        const previousAttachments = await getInvoiceAttachments(invoice);
+        const requestedAttachments = Array.isArray(body.attachments)
+            ? body.attachments
+            : legacyBodyToAttachments(body, previousAttachments);
+        let attachmentList = null;
+        if (requestedAttachments) {
+            const { list, error: listErr } = normalizeAttachmentsInput(requestedAttachments, previousAttachments);
+            if (listErr) return NextResponse.json({ error: listErr }, { status: 400 });
+            attachmentList = list;
+        }
 
         // Fetch company settings to verify VAT configuration
         const [settingsRows] = await dbTenant("SELECT enableVat, vatPercentage FROM `company_settings` LIMIT 1");
@@ -446,12 +472,24 @@ export async function PUT(request, { params }) {
                 id
             ]);
 
+            if (attachmentList) {
+                await replaceInvoiceAttachments((sql, p) => tx.execute(sql, p), id, attachmentList, {
+                    previousAttachments,
+                    keepSigned: {
+                        isSignedTimesheet: isSignedTimesheet !== undefined ? isSignedTimesheet : invoice.isSignedTimesheet,
+                        signatureDate: signatureDate !== undefined ? signatureDate : invoice.signatureDate,
+                    },
+                });
+            }
+
             const [updatedRows] = await tx.execute("SELECT * FROM `invoices` WHERE id = ? LIMIT 1", [id]);
             return updatedRows[0];
         });
 
         const replacedUrls = [
-            invoice.attachmentPath && invoice.attachmentPath !== updatedInvoice.attachmentPath ? invoice.attachmentPath : null,
+            ...(attachmentList
+                ? removedAttachmentPaths(previousAttachments, attachmentList)
+                : [invoice.attachmentPath && invoice.attachmentPath !== updatedInvoice.attachmentPath ? invoice.attachmentPath : null]),
             invoice.lpoAttachmentPath && invoice.lpoAttachmentPath !== updatedInvoice.lpoAttachmentPath ? invoice.lpoAttachmentPath : null,
         ].filter(Boolean);
         if (replacedUrls.length > 0) {

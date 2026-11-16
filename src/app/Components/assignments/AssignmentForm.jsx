@@ -22,6 +22,8 @@ import { usePermissions } from "@/app/Components/auth/PermissionsProvider";
 import { shiftInterval, intervalsOverlap, isValidShiftDuration, isValidShiftTimeString, computeShiftStartAt, formatShiftLabel } from "@/app/lib/shift-utils";
 import { useUploadCleanup } from "@/app/lib/hooks/useUploadCleanup";
 import { MasterConfigNotice } from "@/app/Components/common/MasterConfigNotice";
+import Link from "next/link";
+import { format } from "date-fns";
 import { CustomerLink } from "@/app/Components/customers/CustomerLink";
 import { ProjectLink } from "@/app/Components/projects/ProjectLink";
 import { VehicleLink } from "@/app/Components/vehicles/VehicleLink";
@@ -98,6 +100,7 @@ const blockSchema = z.object({
 const assignmentSchema = z.object({
     customerId: z.coerce.number().nullable().optional(),
     projectId: z.coerce.number().nullable().optional(),
+    quoteId: z.coerce.number().nullable().optional(),
     isInternal: z.coerce.boolean().default(false),
     startDate: z.coerce.date({ message: "Start date required" }),
     endDate: z.coerce.date({ message: "End date required" }),
@@ -198,6 +201,9 @@ export function AssignmentForm({ initialData, canSplit = false }) {
 
     const [customers, setCustomers] = useState([]);
     const [projects, setProjects] = useState([]);
+    // Quotations for the selected customer + project (optional link).
+    const [quoteOptions, setQuoteOptions] = useState([]);
+    const [quoteOptionsLoading, setQuoteOptionsLoading] = useState(false);
     const [vehicles, setVehicles] = useState([]);
     const [operators, setOperators] = useState([]);
     const [materials, setMaterials] = useState([]);
@@ -231,6 +237,7 @@ export function AssignmentForm({ initialData, canSplit = false }) {
         defaultValues: initialData ? {
             customerId: initialData.customerId ?? undefined,
             projectId: initialData.projectId ?? undefined,
+            quoteId: initialData.quoteId ?? null,
             isInternal: initialData.isInternal ?? false,
             startDate: new Date(initialData.startDate),
             endDate: new Date(initialData.endDate),
@@ -281,6 +288,7 @@ export function AssignmentForm({ initialData, canSplit = false }) {
             })),
             attachments: initialData.attachments || [],
         } : {
+            quoteId: null,
             isInternal: false,
             billingCycle: "HOURLY",
             status: "ACTIVE",
@@ -418,6 +426,45 @@ export function AssignmentForm({ initialData, canSplit = false }) {
         };
         loadProjects();
     }, [watchCustomerId, form]);
+
+    // Load the customer's quotations for this project (plus customer-wide ones with no project).
+    // The assignment's current link is always included so editing never drops it silently; a
+    // selection that is not valid for the new customer/project is cleared.
+    const watchQuoteId = form.watch("quoteId");
+    useEffect(() => {
+        let cancelled = false;
+        if (watchIsInternal || !watchCustomerId) {
+            setQuoteOptions([]);
+            if (form.getValues("quoteId")) form.setValue("quoteId", null);
+            return;
+        }
+        const qs = new URLSearchParams({ customerId: String(watchCustomerId) });
+        if (watchProjectId) qs.set("projectId", String(watchProjectId));
+        if (initialData?.quoteId) qs.set("includeId", String(initialData.quoteId));
+        setQuoteOptionsLoading(true);
+        fetch(`/api/assignments/quote-options?${qs}`)
+            .then((res) => (res.ok ? res.json() : []))
+            .then((list) => {
+                if (cancelled) return;
+                const options = Array.isArray(list) ? list : [];
+                // The stored link only stays valid while customer + project are unchanged.
+                const scopeUnchanged = initialData
+                    && Number(initialData.customerId) === Number(watchCustomerId)
+                    && Number(initialData.projectId) === Number(watchProjectId);
+                const visible = options.filter((q) => {
+                    if (q.id === initialData?.quoteId && !scopeUnchanged) {
+                        return q.projectId == null || Number(q.projectId) === Number(watchProjectId);
+                    }
+                    return true;
+                });
+                setQuoteOptions(visible);
+                const current = form.getValues("quoteId");
+                if (current && !visible.some((q) => q.id === current)) form.setValue("quoteId", null);
+            })
+            .catch(() => { if (!cancelled) setQuoteOptions([]); })
+            .finally(() => { if (!cancelled) setQuoteOptionsLoading(false); });
+        return () => { cancelled = true; };
+    }, [watchCustomerId, watchProjectId, watchIsInternal, initialData, form]);
 
     useEffect(() => {
         if (!initialData && watchProjectId) {
@@ -806,6 +853,7 @@ export function AssignmentForm({ initialData, canSplit = false }) {
                                         if (val) {
                                             form.setValue("customerId", undefined);
                                             form.setValue("projectId", undefined);
+                                            form.setValue("quoteId", null);
                                             setProjects([]);
                                         }
                                     }} />
@@ -877,25 +925,69 @@ export function AssignmentForm({ initialData, canSplit = false }) {
                                 )} />
                             )}
 
-                            <FormField control={form.control} name="startDate" render={({ field }) => (
-                                <FormItem className="flex flex-col">
-                                    <FormLabel>Start Date <span className="text-red-500">*</span></FormLabel>
-                                    <FormControl>
-                                        <FormattedDatePicker value={field.value} onChange={field.onChange} placeholder="Pick start date" />
-                                    </FormControl>
-                                    <FormMessage />
-                                </FormItem>
-                            )} />
+                            {!watchIsInternal && (
+                                <FormField control={form.control} name="quoteId" render={({ field }) => (
+                                    <FormItem className="md:col-span-2">
+                                        <FormLabel>Quotation <span className="text-xs font-normal text-muted-foreground">(optional)</span></FormLabel>
+                                        <Select
+                                            onValueChange={v => field.onChange(v === "__none" ? null : parseInt(v))}
+                                            value={field.value ? field.value.toString() : "__none"}
+                                            disabled={!watchCustomerId || quoteOptionsLoading}
+                                        >
+                                            <FormControl>
+                                                <SelectTrigger>
+                                                    <SelectValue placeholder={!watchCustomerId ? "Select a customer first" : "No quotation"} />
+                                                </SelectTrigger>
+                                            </FormControl>
+                                            <SelectContent>
+                                                <SelectItem value="__none">No quotation</SelectItem>
+                                                {quoteOptions.map(q => (
+                                                    <SelectItem key={q.id} value={q.id.toString()}>
+                                                        {q.quoteNumber}{q.revision > 1 ? ` (Rev ${q.revision})` : ""}
+                                                        {` · ${format(new Date(q.date), "dd MMM yyyy")}`}
+                                                        {` · ${q.status}`}
+                                                        {q.projectId ? "" : " · All projects"}
+                                                        {q.subject ? ` · ${q.subject}` : ""}
+                                                        {q.assignmentCount > 0 ? ` · ${q.assignmentCount} assignment${q.assignmentCount === 1 ? "" : "s"}` : ""}
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                        <p className="text-xs text-muted-foreground mt-1.5">
+                                            {watchCustomerId && !quoteOptionsLoading && quoteOptions.length === 0
+                                                ? "This customer has no quotations for this project."
+                                                : "Link this assignment to the quotation it was booked from."}
+                                            {watchQuoteId ? (
+                                                <> {" "}<Link href={`/quotes/${watchQuoteId}`} target="_blank" className="text-primary hover:underline">View quotation</Link></>
+                                            ) : null}
+                                        </p>
+                                        <FormMessage />
+                                    </FormItem>
+                                )} />
+                            )}
 
-                            <FormField control={form.control} name="endDate" render={({ field }) => (
-                                <FormItem className="flex flex-col">
-                                    <FormLabel>End Date <span className="text-red-500">*</span></FormLabel>
-                                    <FormControl>
-                                        <FormattedDatePicker value={field.value} onChange={field.onChange} placeholder="Pick end date" minDate={watchStartDate} />
-                                    </FormControl>
-                                    <FormMessage />
-                                </FormItem>
-                            )} />
+                            {/* Start + End always side by side */}
+                            <div className="md:col-span-2 grid grid-cols-2 gap-4 md:gap-6 items-start">
+                                <FormField control={form.control} name="startDate" render={({ field }) => (
+                                    <FormItem className="flex flex-col">
+                                        <FormLabel>Start Date <span className="text-red-500">*</span></FormLabel>
+                                        <FormControl>
+                                            <FormattedDatePicker value={field.value} onChange={field.onChange} placeholder="Pick start date" />
+                                        </FormControl>
+                                        <FormMessage />
+                                    </FormItem>
+                                )} />
+
+                                <FormField control={form.control} name="endDate" render={({ field }) => (
+                                    <FormItem className="flex flex-col">
+                                        <FormLabel>End Date <span className="text-red-500">*</span></FormLabel>
+                                        <FormControl>
+                                            <FormattedDatePicker value={field.value} onChange={field.onChange} placeholder="Pick end date" minDate={watchStartDate} />
+                                        </FormControl>
+                                        <FormMessage />
+                                    </FormItem>
+                                )} />
+                            </div>
 
                             <FormField control={form.control} name="billingCycle" render={({ field }) => (
                                 <FormItem>
@@ -1306,21 +1398,23 @@ function MaterialBlockFields({ blockIndex, form, materials, watchStartDate: prop
                     </FormItem>
                 )} />
 
-                <FormField control={form.control} name={`blocks.${blockIndex}.startDate`} render={({ field }) => (
-                    <FormItem className="flex flex-col">
-                        <FormLabel>Start Date <span className="text-red-500">*</span></FormLabel>
-                        <FormControl><FormattedDatePicker value={field.value} onChange={field.onChange} placeholder="Start date" minDate={watchStart} maxDate={watchEnd} /></FormControl>
-                        <FormMessage />
-                    </FormItem>
-                )} />
+                <div className="md:col-span-2 grid grid-cols-2 gap-4 items-start">
+                    <FormField control={form.control} name={`blocks.${blockIndex}.startDate`} render={({ field }) => (
+                        <FormItem className="flex flex-col">
+                            <FormLabel>Start Date <span className="text-red-500">*</span></FormLabel>
+                            <FormControl><FormattedDatePicker value={field.value} onChange={field.onChange} placeholder="Start date" minDate={watchStart} maxDate={watchEnd} /></FormControl>
+                            <FormMessage />
+                        </FormItem>
+                    )} />
 
-                <FormField control={form.control} name={`blocks.${blockIndex}.endDate`} render={({ field }) => (
-                    <FormItem className="flex flex-col">
-                        <FormLabel>End Date <span className="text-red-500">*</span></FormLabel>
-                        <FormControl><FormattedDatePicker value={field.value} onChange={field.onChange} placeholder="End date" minDate={blockStart || watchStart} maxDate={watchEnd} /></FormControl>
-                        <FormMessage />
-                    </FormItem>
-                )} />
+                    <FormField control={form.control} name={`blocks.${blockIndex}.endDate`} render={({ field }) => (
+                        <FormItem className="flex flex-col">
+                            <FormLabel>End Date <span className="text-red-500">*</span></FormLabel>
+                            <FormControl><FormattedDatePicker value={field.value} onChange={field.onChange} placeholder="End date" minDate={blockStart || watchStart} maxDate={watchEnd} /></FormControl>
+                            <FormMessage />
+                        </FormItem>
+                    )} />
+                </div>
             </div>
             <p className="text-xs text-muted-foreground">Material time logs are auto-generated (quantity-based, no hours tracking).</p>
         </div>
@@ -1438,21 +1532,23 @@ function LabourBlockFields({ blockIndex, form, labours, labourSettings, watchSta
                     </FormItem>
                 )} />
 
-                <FormField control={form.control} name={`blocks.${blockIndex}.startDate`} render={({ field }) => (
-                    <FormItem className="flex flex-col">
-                        <FormLabel>Start Date <span className="text-red-500">*</span></FormLabel>
-                        <FormControl><FormattedDatePicker value={field.value} onChange={field.onChange} placeholder="Start date" minDate={watchStart} maxDate={watchEnd} /></FormControl>
-                        <FormMessage />
-                    </FormItem>
-                )} />
+                <div className="md:col-span-2 grid grid-cols-2 gap-4 items-start">
+                    <FormField control={form.control} name={`blocks.${blockIndex}.startDate`} render={({ field }) => (
+                        <FormItem className="flex flex-col">
+                            <FormLabel>Start Date <span className="text-red-500">*</span></FormLabel>
+                            <FormControl><FormattedDatePicker value={field.value} onChange={field.onChange} placeholder="Start date" minDate={watchStart} maxDate={watchEnd} /></FormControl>
+                            <FormMessage />
+                        </FormItem>
+                    )} />
 
-                <FormField control={form.control} name={`blocks.${blockIndex}.endDate`} render={({ field }) => (
-                    <FormItem className="flex flex-col">
-                        <FormLabel>End Date <span className="text-red-500">*</span></FormLabel>
-                        <FormControl><FormattedDatePicker value={field.value} onChange={field.onChange} placeholder="End date" minDate={blockStart || watchStart} maxDate={watchEnd} /></FormControl>
-                        <FormMessage />
-                    </FormItem>
-                )} />
+                    <FormField control={form.control} name={`blocks.${blockIndex}.endDate`} render={({ field }) => (
+                        <FormItem className="flex flex-col">
+                            <FormLabel>End Date <span className="text-red-500">*</span></FormLabel>
+                            <FormControl><FormattedDatePicker value={field.value} onChange={field.onChange} placeholder="End date" minDate={blockStart || watchStart} maxDate={watchEnd} /></FormControl>
+                            <FormMessage />
+                        </FormItem>
+                    )} />
+                </div>
             </div>
             <p className="text-xs text-muted-foreground">Labour time logs are auto-generated (quantity-based, no hours tracking).</p>
         </div>
@@ -1590,21 +1686,23 @@ function DetourBlockFields({ blockIndex, form, detourTemplates, vehicles, operat
                     </FormItem>
                 )} />
 
-                <FormField control={form.control} name={`blocks.${blockIndex}.startDate`} render={({ field }) => (
-                    <FormItem className="flex flex-col">
-                        <FormLabel>Start Date <span className="text-red-500">*</span></FormLabel>
-                        <FormControl><FormattedDatePicker value={field.value} onChange={field.onChange} placeholder="Start date" minDate={watchStart} maxDate={watchEnd} /></FormControl>
-                        <FormMessage />
-                    </FormItem>
-                )} />
+                <div className="md:col-span-2 grid grid-cols-2 gap-4 items-start">
+                    <FormField control={form.control} name={`blocks.${blockIndex}.startDate`} render={({ field }) => (
+                        <FormItem className="flex flex-col">
+                            <FormLabel>Start Date <span className="text-red-500">*</span></FormLabel>
+                            <FormControl><FormattedDatePicker value={field.value} onChange={field.onChange} placeholder="Start date" minDate={watchStart} maxDate={watchEnd} /></FormControl>
+                            <FormMessage />
+                        </FormItem>
+                    )} />
 
-                <FormField control={form.control} name={`blocks.${blockIndex}.endDate`} render={({ field }) => (
-                    <FormItem className="flex flex-col">
-                        <FormLabel>End Date <span className="text-red-500">*</span></FormLabel>
-                        <FormControl><FormattedDatePicker value={field.value} onChange={field.onChange} placeholder="End date" minDate={form.watch(`blocks.${blockIndex}.startDate`) || watchStart} maxDate={watchEnd} /></FormControl>
-                        <FormMessage />
-                    </FormItem>
-                )} />
+                    <FormField control={form.control} name={`blocks.${blockIndex}.endDate`} render={({ field }) => (
+                        <FormItem className="flex flex-col">
+                            <FormLabel>End Date <span className="text-red-500">*</span></FormLabel>
+                            <FormControl><FormattedDatePicker value={field.value} onChange={field.onChange} placeholder="End date" minDate={form.watch(`blocks.${blockIndex}.startDate`) || watchStart} maxDate={watchEnd} /></FormControl>
+                            <FormMessage />
+                        </FormItem>
+                    )} />
+                </div>
 
                 <ShiftFields blockIndex={blockIndex} form={form} />
                 <BillingCycleField blockIndex={blockIndex} form={form} watchBillingCycle={watchBillingCycle} />
@@ -1833,20 +1931,23 @@ function BlockDateFields({ blockIndex, form, watchStart, watchEnd, onCheckAvaila
 
     return (
         <>
-            <FormField control={form.control} name={`blocks.${blockIndex}.startDate`} render={({ field }) => (
-                <FormItem className="flex flex-col">
-                    <FormLabel>Block Start Date <span className="text-red-500">*</span></FormLabel>
-                    <FormControl><FormattedDatePicker value={field.value} onChange={d => { field.onChange(d); onCheckAvailability(); }} placeholder="Start date" minDate={watchStart} maxDate={watchEnd} /></FormControl>
-                    <FormMessage />
-                </FormItem>
-            )} />
-            <FormField control={form.control} name={`blocks.${blockIndex}.endDate`} render={({ field }) => (
-                <FormItem className="flex flex-col">
-                    <FormLabel>Block End Date <span className="text-red-500">*</span></FormLabel>
-                    <FormControl><FormattedDatePicker value={field.value} onChange={d => { field.onChange(d); onCheckAvailability(); }} placeholder="End date" minDate={blockStart || watchStart} maxDate={watchEnd} /></FormControl>
-                    <FormMessage />
-                </FormItem>
-            )} />
+            {/* Start + End always side by side */}
+            <div className="md:col-span-2 grid grid-cols-2 gap-4 items-start">
+                <FormField control={form.control} name={`blocks.${blockIndex}.startDate`} render={({ field }) => (
+                    <FormItem className="flex flex-col">
+                        <FormLabel>Block Start Date <span className="text-red-500">*</span></FormLabel>
+                        <FormControl><FormattedDatePicker value={field.value} onChange={d => { field.onChange(d); onCheckAvailability(); }} placeholder="Start date" minDate={watchStart} maxDate={watchEnd} /></FormControl>
+                        <FormMessage />
+                    </FormItem>
+                )} />
+                <FormField control={form.control} name={`blocks.${blockIndex}.endDate`} render={({ field }) => (
+                    <FormItem className="flex flex-col">
+                        <FormLabel>Block End Date <span className="text-red-500">*</span></FormLabel>
+                        <FormControl><FormattedDatePicker value={field.value} onChange={d => { field.onChange(d); onCheckAvailability(); }} placeholder="End date" minDate={blockStart || watchStart} maxDate={watchEnd} /></FormControl>
+                        <FormMessage />
+                    </FormItem>
+                )} />
+            </div>
         </>
     );
 }

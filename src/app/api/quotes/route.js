@@ -9,6 +9,7 @@ import { reserveSequentialCode } from "@/app/lib/sequential-code";
 import { insertQuoteItems } from "@/app/lib/quote-item-helpers";
 import { publicErrorMessage } from "@/app/lib/errors";
 import { escapeLike } from "@/app/lib/sql-like";
+import { assignmentsByQuoteNumbers } from "@/app/lib/assignment-quote";
 
 function withEffectiveStatus(quote) {
     return { ...quote, effectiveStatus: deriveEffectiveStatus(quote) };
@@ -65,8 +66,11 @@ export async function GET(request) {
             whereParams
         );
 
+        // "Assignment created?" per quote (counted across all revisions of the same quote number).
+        const linked = await assignmentsByQuoteNumbers(quotes.map((q) => q.quoteNumber));
         const formatted = quotes.map((q) => withEffectiveStatus({
             ...q,
+            assignments: (linked.get(q.quoteNumber) || []).map((a) => ({ id: a.id, assignmentCode: a.assignmentCode, status: a.status })),
             customer: q.customer_companyName ? { companyName: q.customer_companyName, email: q.customer_email } : null,
             project: q.project_name ? { name: q.project_name } : null,
         }));

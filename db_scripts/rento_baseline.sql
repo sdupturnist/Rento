@@ -147,6 +147,7 @@ CREATE TABLE IF NOT EXISTS `assignments` (
   `billingCycle` enum('DAILY','HOURLY','MONTHLY') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'DAILY',
   `customerId` int DEFAULT NULL,
   `projectId` int DEFAULT NULL,
+  `quoteId` int DEFAULT NULL,
   `createdAt` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   `updatedAt` datetime(3) NOT NULL,
   `assignmentCode` varchar(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
@@ -156,9 +157,11 @@ CREATE TABLE IF NOT EXISTS `assignments` (
   UNIQUE KEY `Assignment_assignmentCode_key` (`assignmentCode`),
   KEY `Assignment_customerId_fkey` (`customerId`),
   KEY `Assignment_projectId_fkey` (`projectId`),
+  KEY `assignments_quoteId_idx` (`quoteId`),
   KEY `assignments_dates_idx` (`startDate`,`endDate`),
   CONSTRAINT `Assignment_customerId_fkey` FOREIGN KEY (`customerId`) REFERENCES `customers` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
-  CONSTRAINT `Assignment_projectId_fkey` FOREIGN KEY (`projectId`) REFERENCES `projects` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
+  CONSTRAINT `Assignment_projectId_fkey` FOREIGN KEY (`projectId`) REFERENCES `projects` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `assignments_quoteId_fkey` FOREIGN KEY (`quoteId`) REFERENCES `quotes` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `branding_settings` (
@@ -519,6 +522,20 @@ CREATE TABLE IF NOT EXISTS `invoice_timesheets` (
   CONSTRAINT `invoice_timesheets_invoiceId_fkey` FOREIGN KEY (`invoiceId`) REFERENCES `invoices` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `invoice_timesheets_timesheetId_fkey` FOREIGN KEY (`timesheetId`) REFERENCES `timesheets` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS `invoice_attachments` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `invoiceId` int NOT NULL,
+  `filePath` varchar(500) NOT NULL,
+  `fileName` varchar(255) DEFAULT NULL,
+  `isSignedTimesheet` tinyint(1) NOT NULL DEFAULT '0',
+  `signatureDate` datetime DEFAULT NULL,
+  `sortOrder` int NOT NULL DEFAULT '0',
+  `createdAt` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  KEY `invoice_attachments_invoiceId_idx` (`invoiceId`),
+  CONSTRAINT `invoice_attachments_invoiceId_fkey` FOREIGN KEY (`invoiceId`) REFERENCES `invoices` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS `invoices` (
   `id` int NOT NULL AUTO_INCREMENT,

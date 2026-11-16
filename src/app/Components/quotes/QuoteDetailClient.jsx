@@ -3,14 +3,15 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/app/Components/ui/button";
 import { Checkbox } from "@/app/Components/ui/checkbox";
-import { ArrowLeft, Edit, History } from "lucide-react";
+import { ArrowLeft, Edit, History, CalendarCheck } from "lucide-react";
+import { format } from "date-fns";
 import { QuoteTemplate } from "@/app/Components/quotes/QuoteTemplate";
 import { QuoteActions } from "@/app/Components/quotes/QuoteActions";
 import { QuoteSendButton } from "@/app/Components/quotes/QuoteSendButton";
 import { QuoteStatusBadge } from "@/app/Components/quotes/QuoteStatusBadge";
 import { buildQuoteDisplayItems, hasOperatorItems, hasDetourChildren, hasHourlyItems, hasNarrationItems } from "@/app/lib/quote-display";
 
-export function QuoteDetailClient({ quote, companySettings, branding, canEdit }) {
+export function QuoteDetailClient({ quote, companySettings, branding, canEdit, canViewAssignments = true }) {
     const [showOperator, setShowOperator] = useState(!!quote.showOperatorInPdf);
     const [groupDetour, setGroupDetour] = useState(!!quote.groupDetourInPdf);
     const [showInDays, setShowInDays] = useState(!!quote.showInDaysInPdf);
@@ -77,6 +78,8 @@ export function QuoteDetailClient({ quote, companySettings, branding, canEdit })
 
         <RevisionHistory revisions={quote.revisions} currentId={quote.id} />
 
+        <LinkedAssignments assignments={quote.assignments} canView={canViewAssignments} />
+
         {showPdfOptions && (
             <div className="flex flex-wrap items-center gap-4 print:hidden">
                 {showOperatorToggle && (
@@ -116,6 +119,34 @@ export function QuoteDetailClient({ quote, companySettings, branding, canEdit })
             </div>
         </div>
     </>);
+}
+
+/**
+ * Assignments booked from this quote (any revision of the same quote number), linked from the
+ * assignment form's optional Quotation field.
+ */
+function LinkedAssignments({ assignments, canView }) {
+    const list = assignments || [];
+    return (
+        <div className="flex flex-wrap items-center gap-2 print:hidden">
+            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                <CalendarCheck className="h-3.5 w-3.5" /> Assignment:
+            </span>
+            {list.length === 0 ? (
+                <span className="text-xs px-2.5 py-1 rounded-full border border-dashed border-border text-muted-foreground">
+                    Not created yet
+                </span>
+            ) : list.map((a) => {
+                const label = `${a.assignmentCode} · ${a.status}${a.startDate ? ` · ${format(new Date(a.startDate), "dd MMM yyyy")}${a.endDate ? ` – ${format(new Date(a.endDate), "dd MMM yyyy")}` : ""}` : ""}${a.quoteRevision > 1 ? ` · Rev ${a.quoteRevision}` : ""}`;
+                const cls = "text-xs px-2.5 py-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400";
+                return canView ? (
+                    <Link key={a.id} href={`/assignments/${a.id}`} className={`${cls} hover:bg-emerald-500/20 transition-colors`}>{label}</Link>
+                ) : (
+                    <span key={a.id} className={cls}>{label}</span>
+                );
+            })}
+        </div>
+    );
 }
 
 /**

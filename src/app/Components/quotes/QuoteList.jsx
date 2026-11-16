@@ -18,6 +18,19 @@ import { useSettings } from "@/app/Components/providers/SettingsProvider";
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import { canDeleteQuoteStatus } from "@/app/lib/quote-status";
 
+function AssignmentState({ quote }) {
+    const list = quote.assignments || [];
+    if (list.length === 0) {
+        return <span className="inline-flex items-center rounded-full border border-dashed border-border px-2 py-0.5 text-xs text-muted-foreground">Not created</span>;
+    }
+    return (
+        <span className="inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-400"
+            title={list.map((a) => `${a.assignmentCode} (${a.status})`).join(", ")}>
+            Created{list.length > 1 ? ` (${list.length})` : ""}
+        </span>
+    );
+}
+
 export function QuoteList() {
     const queryClient = useQueryClient();
     const [searchTerm, setSearchTerm] = useState("");
@@ -131,6 +144,7 @@ export function QuoteList() {
                                     <QuoteStatusBadge status={quote.effectiveStatus} />
                                 </div>
                                 <div className="space-y-1.5 text-xs text-muted-foreground">
+                                    <div className="flex items-center gap-2"><span>Assignment:</span> <AssignmentState quote={quote} /></div>
                                     {quote.project?.name && (
                                         <div><span className="text-muted-foreground">Project:</span> <span className="font-medium text-foreground">{quote.project.name}</span></div>
                                     )}
@@ -182,14 +196,15 @@ export function QuoteList() {
                                 <TableHead className="h-10">Valid Until</TableHead>
                                 <TableHead className="h-10 text-right">Amount</TableHead>
                                 <TableHead className="h-10">Status</TableHead>
+                                <TableHead className="h-10">Assignment</TableHead>
                                 <TableHead className="h-10 text-right">Actions</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
                             {loading ? (
-                                <TableRow><TableCell colSpan={8} className="h-24 text-center">Loading...</TableCell></TableRow>
+                                <TableRow><TableCell colSpan={9} className="h-24 text-center">Loading...</TableCell></TableRow>
                             ) : quotes.length === 0 ? (
-                                <TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">No quotes found.</TableCell></TableRow>
+                                <TableRow><TableCell colSpan={9} className="text-center py-8 text-muted-foreground">No quotes found.</TableCell></TableRow>
                             ) : (quotes.map((quote) => (
                                 <TableRow key={quote.id} className="group hover:bg-muted/40 border-border transition-colors">
                                     <TableCell className="font-medium">
@@ -208,6 +223,7 @@ export function QuoteList() {
                                         </span>
                                     </TableCell>
                                     <TableCell><QuoteStatusBadge status={quote.effectiveStatus} /></TableCell>
+                                    <TableCell><AssignmentState quote={quote} /></TableCell>
                                     <TableCell className="text-right">
                                         <div className="flex justify-end gap-1">
                                             {canView && (<Button variant="ghost" size="icon" asChild><Link href={`/quotes/${quote.id}`}><Eye className="h-4 w-4"/></Link></Button>)}

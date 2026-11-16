@@ -62,12 +62,27 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
     const [currentLpoPath, setCurrentLpoPath] = useState(null);
     const [currentLpoName, setCurrentLpoName] = useState(null);
 
-    // Signed Timesheet file state
-    const [attachmentFile, setAttachmentFile] = useState(null);
-    const [currentAttachmentPath, setCurrentAttachmentPath] = useState(null);
-    const [currentAttachmentName, setCurrentAttachmentName] = useState(null);
-    const [isSignedTimesheet, setIsSignedTimesheet] = useState(false);
-    const [signatureDate, setSignatureDate] = useState(null);
+    // Timesheet attachments: several files, each with its own "signed timesheet" flag + date.
+    // { key, filePath (stored url, null until uploaded), fileName, file (pending File), isSignedTimesheet, signatureDate }
+    const [attachments, setAttachments] = useState([]);
+    const updateAttachment = (key, patch) =>
+        setAttachments((prev) => prev.map((a) => (a.key === key ? { ...a, ...patch } : a)));
+    const removeAttachment = (key) => setAttachments((prev) => prev.filter((a) => a.key !== key));
+    const addAttachmentFiles = (fileList) => {
+        const files = Array.from(fileList || []);
+        if (files.length === 0) return;
+        setAttachments((prev) => [
+            ...prev,
+            ...files.map((file, i) => ({
+                key: `new-${Date.now()}-${i}-${file.name}`,
+                filePath: null,
+                fileName: file.name,
+                file,
+                isSignedTimesheet: false,
+                signatureDate: null,
+            })),
+        ]);
+    };
 
     // OT/holiday multipliers frozen on the selected timesheet(s) — fed to the shared total formula.
     const [multipliers, setMultipliers] = useState({
@@ -250,10 +265,17 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
         if (mode === "edit" && initialData) {
             setCurrentLpoPath(initialData.lpoAttachmentPath || null);
             setCurrentLpoName(initialData.lpoAttachmentName || null);
-            setCurrentAttachmentPath(initialData.attachmentPath || null);
-            setCurrentAttachmentName(initialData.attachmentName || null);
-            setIsSignedTimesheet(!!initialData.isSignedTimesheet);
-            setSignatureDate(initialData.signatureDate ? new Date(initialData.signatureDate) : null);
+            const initialAttachments = Array.isArray(initialData.attachments)
+                ? initialData.attachments
+                : (initialData.attachmentPath ? [{ filePath: initialData.attachmentPath, fileName: initialData.attachmentName, isSignedTimesheet: initialData.isSignedTimesheet, signatureDate: initialData.signatureDate }] : []);
+            setAttachments(initialAttachments.map((a, i) => ({
+                key: `saved-${a.id ?? i}-${a.filePath}`,
+                filePath: a.filePath,
+                fileName: a.fileName || null,
+                file: null,
+                isSignedTimesheet: !!a.isSignedTimesheet,
+                signatureDate: a.signatureDate ? new Date(a.signatureDate) : null,
+            })));
         }
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
@@ -316,8 +338,6 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
         mutationFn: async (values) => {
             let lpoPath = currentLpoPath;
             let lpoName = currentLpoName;
-            let signedPath = currentAttachmentPath;
-            let signedName = currentAttachmentName;
 
             const uploadTo = async (file, folder) => {
                 const fd = new FormData();
@@ -335,11 +355,23 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
                     lpoPath = await uploadTo(lpoFile, `invoice/${initialData.id}/lpo`);
                     lpoName = lpoFile.name;
                 }
-                if (attachmentFile) {
-                    signedPath = await uploadTo(attachmentFile, `invoice/${initialData.id}/signed`);
-                    signedName = attachmentFile.name;
-                }
             }
+
+            // Uploads any pending files into the invoice's folder; returns the API list shape.
+            const resolveAttachments = async (invoiceId) => {
+                const out = [];
+                for (const a of attachments) {
+                    const filePath = a.file ? await uploadTo(a.file, `invoice/${invoiceId}/signed`) : a.filePath;
+                    if (!filePath) continue;
+                    out.push({
+                        filePath,
+                        fileName: a.fileName || (a.file ? a.file.name : null),
+                        isSignedTimesheet: a.isSignedTimesheet ? 1 : 0,
+                        signatureDate: a.isSignedTimesheet && a.signatureDate ? a.signatureDate.toISOString() : null,
+                    });
+                }
+                return out;
+            };
 
             const bodyPayload = {
                 timesheetIds: values.timesheetIds.map(Number),
@@ -351,10 +383,12 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
                 lpoAttachmentName: lpoName,
                 adjustmentAmount: Number(values.adjustmentAmount || 0),
                 adjustmentNote: values.adjustmentNote || null,
-                attachmentPath: signedPath,
-                attachmentName: signedName,
-                isSignedTimesheet: isSignedTimesheet ? 1 : 0,
-                signatureDate: signatureDate ? signatureDate.toISOString() : null,
+                // Edit: the full attachment list (replaces the stored set). Create: files are
+                // attached after the invoice exists (follow-up PATCH below); the explicit nulls
+                // stop the API copying the timesheet's own scan onto the new invoice.
+                ...(mode === "edit"
+                    ? { attachments: await resolveAttachments(initialData.id) }
+                    : { attachmentPath: null, attachmentName: null, isSignedTimesheet: 0, signatureDate: null }),
                 terms: values.terms || null,
                 items: items.map(item => ({
                     description: item.description,
@@ -390,30 +424,28 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
 
             // Create mode: the invoice id only exists after creation, so upload now
             // (into its real folder) and attach the paths with a follow-up PATCH.
-            if (mode !== "edit" && (lpoFile || attachmentFile)) {
+            if (mode !== "edit" && (lpoFile || attachments.length > 0)) {
                 const invoiceId = data.invoiceId;
                 if (lpoFile) {
                     lpoPath = await uploadTo(lpoFile, `invoice/${invoiceId}/lpo`);
                     lpoName = lpoFile.name;
                 }
-                if (attachmentFile) {
-                    signedPath = await uploadTo(attachmentFile, `invoice/${invoiceId}/signed`);
-                    signedName = attachmentFile.name;
-                }
-                await fetch(`/api/invoices/${invoiceId}`, {
+                const attachmentList = await resolveAttachments(invoiceId);
+                const attachRes = await fetch(`/api/invoices/${invoiceId}`, {
                     method: "PATCH",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
                         action: "update-attachment",
                         lpoAttachmentPath: lpoPath,
                         lpoAttachmentName: lpoName,
-                        attachmentPath: signedPath,
-                        attachmentName: signedName,
-                        isSignedTimesheet: isSignedTimesheet ? 1 : 0,
-                        signatureDate: signatureDate ? signatureDate.toISOString() : null,
+                        attachments: attachmentList,
                         lpoNumber: values.lpoNumber || null,
                     }),
                 });
+                if (!attachRes.ok) {
+                    const err = await attachRes.json().catch(() => ({}));
+                    toast.error("Invoice created, but attachments were not saved", { description: err.error || "Edit the invoice to attach them again." });
+                }
             }
 
             return data;
@@ -918,75 +950,67 @@ export function InvoiceForm({ mode = "create", initialData = null, defaultTimesh
                         </div>
                     </FormCard>
 
-                    {/* Signed Timesheet */}
-                    <FormCard title="Signed Timesheet" description="Attach a signed client timesheet for confirmation." icon={FileCheck}>
-                        <div className="space-y-4">
-                            <FormItem>
-                                <FormLabel>Timesheet Document</FormLabel>
-                                <div className="flex flex-col gap-2">
-                                    {(currentAttachmentPath || attachmentFile) && (
-                                        <div className="flex items-center gap-2 text-sm border rounded-md p-2 bg-muted/40">
-                                            <Paperclip className="h-4 w-4 text-green-500 shrink-0" />
-                                            <span className="truncate flex-1 text-muted-foreground">
-                                                {attachmentFile ? attachmentFile.name : currentAttachmentName || currentAttachmentPath?.split("/").pop()}
-                                            </span>
-                                            {currentAttachmentPath && !attachmentFile && (
-                                                <a href={currentAttachmentPath} target="_blank" rel="noopener noreferrer">
-                                                    <ExternalLink className="h-4 w-4 text-muted-foreground hover:text-primary" />
-                                                </a>
-                                            )}
-                                            <Button type="button" variant="ghost" size="icon" className="h-6 w-6 shrink-0"
-                                                onClick={() => { setCurrentAttachmentPath(null); setCurrentAttachmentName(null); setAttachmentFile(null); }}>
-                                                <X className="h-3 w-3" />
-                                            </Button>
-                                        </div>
-                                    )}
-                                    {!currentAttachmentPath && !attachmentFile && (
-                                        <Button type="button" variant="outline" className="w-full"
-                                            onClick={() => attachmentFileInputRef.current?.click()}>
-                                            <Upload className="mr-2 h-4 w-4" /> Upload Signed Timesheet
+                    {/* Timesheet attachments (several; each can be marked as a signed timesheet) */}
+                    <FormCard title="Timesheet Attachments" description="Attach one or more client timesheets. Mark each signed copy." icon={FileCheck}>
+                        <div className="space-y-3">
+                            {attachments.length === 0 && (
+                                <p className="text-sm text-muted-foreground italic">No files attached.</p>
+                            )}
+                            {attachments.map((a) => (
+                                <div key={a.key} className="border rounded-md p-3 bg-muted/40 space-y-3">
+                                    <div className="flex items-center gap-2 text-sm">
+                                        <Paperclip className={`h-4 w-4 shrink-0 ${a.isSignedTimesheet ? "text-green-500" : "text-muted-foreground"}`} />
+                                        <span className="truncate flex-1 text-muted-foreground" title={a.fileName || a.filePath || ""}>
+                                            {a.fileName || a.filePath?.split("/").pop()}
+                                            {a.file && <span className="ml-2 text-xs italic">(uploads on save)</span>}
+                                        </span>
+                                        {a.filePath && !a.file && (
+                                            <a href={a.filePath} target="_blank" rel="noopener noreferrer" aria-label="Open file">
+                                                <ExternalLink className="h-4 w-4 text-muted-foreground hover:text-primary" />
+                                            </a>
+                                        )}
+                                        <Button type="button" variant="ghost" size="icon" className="h-6 w-6 shrink-0" aria-label="Remove file"
+                                            onClick={() => removeAttachment(a.key)}>
+                                            <X className="h-3 w-3" />
                                         </Button>
-                                    )}
-                                    {(currentAttachmentPath || attachmentFile) && (
-                                        <Button type="button" variant="outline" size="sm" className="w-fit"
-                                            onClick={() => attachmentFileInputRef.current?.click()}>
-                                            <Upload className="mr-2 h-3 w-3" /> Replace File
-                                        </Button>
-                                    )}
-                                    <input
-                                        ref={attachmentFileInputRef}
-                                        type="file"
-                                        className="hidden"
-                                        accept=".pdf,.jpg,.jpeg,.png"
-                                        onChange={(e) => { setAttachmentFile(e.target.files?.[0] || null); e.target.value = ""; }}
-                                    />
-                                </div>
-                                <FormDescription>Upload signed document, up to 10 MB.</FormDescription>
-                            </FormItem>
-
-                            <div className="flex items-center gap-4 flex-wrap pt-2">
-                                <div className="flex items-center gap-2">
-                                    <Checkbox
-                                        id="isSignedTimesheet"
-                                        checked={isSignedTimesheet}
-                                        onCheckedChange={setIsSignedTimesheet}
-                                    />
-                                    <Label htmlFor="isSignedTimesheet" className="text-sm font-normal cursor-pointer select-none">
-                                        This is a signed timesheet
-                                    </Label>
-                                </div>
-
-                                {isSignedTimesheet && (
-                                    <div className="flex items-center gap-2">
-                                        <Label className="text-sm text-muted-foreground whitespace-nowrap">Signature Date</Label>
-                                        <FormattedDatePicker
-                                            value={signatureDate}
-                                            onChange={setSignatureDate}
-                                            placeholder="Select date"
-                                        />
                                     </div>
-                                )}
-                            </div>
+                                    <div className="flex items-center gap-4 flex-wrap">
+                                        <div className="flex items-center gap-2">
+                                            <Checkbox
+                                                id={`signed-${a.key}`}
+                                                checked={a.isSignedTimesheet}
+                                                onCheckedChange={(v) => updateAttachment(a.key, { isSignedTimesheet: !!v, ...(v ? {} : { signatureDate: null }) })}
+                                            />
+                                            <Label htmlFor={`signed-${a.key}`} className="text-sm font-normal cursor-pointer select-none">
+                                                This is a signed timesheet
+                                            </Label>
+                                        </div>
+                                        {a.isSignedTimesheet && (
+                                            <div className="flex items-center gap-2">
+                                                <Label className="text-sm text-muted-foreground whitespace-nowrap">Signature Date</Label>
+                                                <FormattedDatePicker
+                                                    value={a.signatureDate}
+                                                    onChange={(d) => updateAttachment(a.key, { signatureDate: d })}
+                                                    placeholder="Select date"
+                                                />
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            ))}
+                            <Button type="button" variant="outline" className="w-full"
+                                onClick={() => attachmentFileInputRef.current?.click()}>
+                                <Upload className="mr-2 h-4 w-4" /> {attachments.length > 0 ? "Add More Files" : "Upload Timesheets"}
+                            </Button>
+                            <input
+                                ref={attachmentFileInputRef}
+                                type="file"
+                                multiple
+                                className="hidden"
+                                accept=".pdf,.jpg,.jpeg,.png"
+                                onChange={(e) => { addAttachmentFiles(e.target.files); e.target.value = ""; }}
+                            />
+                            <p className="text-sm text-muted-foreground">PDF or image, up to 10 MB each. You can select several files at once.</p>
                         </div>
                     </FormCard>
                 </div>

@@ -24,6 +24,7 @@ import { zodErrorBody } from "@/app/lib/zod-response";
 import { endsBeforeStartDay } from "@/app/lib/field-limits";
 import { parsePaging } from "@/app/lib/paging";
 import { escapeLike } from "@/app/lib/sql-like";
+import { ensureAssignmentQuoteColumn, assignmentQuoteError, normalizeQuoteId } from "@/app/lib/assignment-quote";
 
 const attachmentSchema = z.object({
     name: z.string().min(1),
@@ -92,6 +93,8 @@ const blockSchema = z.object({
 const createAssignmentSchema = z.object({
     customerId: z.coerce.number().nullable().optional(),
     projectId: z.coerce.number().nullable().optional(),
+    // Optional quotation this assignment was booked from (validated against customer/project below).
+    quoteId: z.coerce.number().nullable().optional(),
     isInternal: z.coerce.boolean().default(false),
     startDate: z.coerce.date(),
     endDate: z.coerce.date(),
@@ -316,9 +319,13 @@ export async function POST(request) {
 
 
         await ensureAssignmentBlockShiftColumns();
+        await ensureAssignmentQuoteColumn();
 
         const body = await request.json();
         const parsed = createAssignmentSchema.parse(body);
+        parsed.quoteId = parsed.isInternal ? null : normalizeQuoteId(parsed.quoteId);
+        const quoteErr = await assignmentQuoteError({ quoteId: parsed.quoteId, customerId: parsed.customerId, projectId: parsed.projectId, isInternal: parsed.isInternal });
+        if (quoteErr) return NextResponse.json({ message: quoteErr }, { status: 400 });
 
         await assertPlannedOvertimeFits(parsed.blocks, parsed.projectId);
 
@@ -385,12 +392,13 @@ export async function POST(request) {
 
             const [asgResult] = await tx.execute(`
                 INSERT INTO \`assignments\`
-                (assignmentCode, customerId, projectId, isInternal, startDate, endDate, billingCycle, status, enableAutoTimeLogs, createdAt, updatedAt)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+                (assignmentCode, customerId, projectId, quoteId, isInternal, startDate, endDate, billingCycle, status, enableAutoTimeLogs, createdAt, updatedAt)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
             `, [
                 code,
                 parsed.customerId ?? null,
                 parsed.projectId ?? null,
+                parsed.quoteId ?? null,
                 parsed.isInternal ? 1 : 0,
                 parsed.startDate,
                 parsed.endDate,

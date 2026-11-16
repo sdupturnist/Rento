@@ -11,7 +11,10 @@ export function InvoiceReadOnlyDetails({ invoice }) {
 
     const hasLpo = invoice.lpoNumber || invoice.lpoAttachmentPath;
     const hasAdjustment = Number(invoice.adjustmentAmount) !== 0 || invoice.adjustmentNote;
-    const hasAttachment = invoice.attachmentPath || invoice.isSignedTimesheet;
+    const attachments = Array.isArray(invoice.attachments)
+        ? invoice.attachments
+        : (invoice.attachmentPath ? [{ filePath: invoice.attachmentPath, fileName: invoice.attachmentName, isSignedTimesheet: invoice.isSignedTimesheet, signatureDate: invoice.signatureDate }] : []);
+    const hasAttachment = attachments.length > 0 || invoice.isSignedTimesheet;
 
     if (!hasLpo && !hasAdjustment && !hasAttachment && !invoice.notes) {
         return null;
@@ -103,41 +106,38 @@ export function InvoiceReadOnlyDetails({ invoice }) {
                     <CardHeader className="pb-2">
                         <CardTitle className="text-sm font-semibold flex items-center gap-2 text-foreground">
                             <FileCheck className="h-4 w-4 text-muted-foreground" />
-                            Signed Timesheet
+                            Timesheet Attachments{attachments.length > 1 ? ` (${attachments.length})` : ""}
                         </CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-3">
-                        {invoice.attachmentPath && (
-                            <div className="space-y-1">
-                                <span className="text-xs text-muted-foreground block">Document File</span>
+                        {attachments.length === 0 && invoice.isSignedTimesheet ? (
+                            <div className="flex items-center gap-2">
+                                <div className="h-2 w-2 rounded-full bg-green-500" />
+                                <span className="text-xs text-muted-foreground">Signed and verified by client</span>
+                            </div>
+                        ) : null}
+                        {attachments.map((a, idx) => (
+                            <div key={a.id ?? `${idx}-${a.filePath}`} className={`space-y-1.5 ${idx > 0 ? "pt-3 border-t" : ""}`}>
                                 <a
-                                    href={invoice.attachmentPath}
+                                    href={a.filePath}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 text-primary hover:underline text-sm font-medium mt-0.5"
+                                    className="inline-flex items-center gap-1 text-primary hover:underline text-sm font-medium max-w-full"
                                 >
                                     <Paperclip className="h-3.5 w-3.5 shrink-0" />
-                                    {invoice.attachmentName || "View Signed Timesheet"}
-                                    <ExternalLink className="h-3.5 w-3.5" />
+                                    <span className="truncate">{a.fileName || a.filePath?.split("/").pop() || "View file"}</span>
+                                    <ExternalLink className="h-3.5 w-3.5 shrink-0" />
                                 </a>
-                            </div>
-                        )}
-                        <div className="flex flex-col gap-1.5 pt-1">
-                            <div className="flex items-center gap-2">
-                                <div className={`h-2 w-2 rounded-full ${invoice.isSignedTimesheet ? 'bg-green-500' : 'bg-muted-foreground/30'}`} />
-                                <span className="text-xs text-muted-foreground">
-                                    {invoice.isSignedTimesheet ? "Signed and verified by client" : "Not marked as signed"}
-                                </span>
-                            </div>
-                            {invoice.isSignedTimesheet && invoice.signatureDate && (
-                                <div className="space-y-1">
-                                    <span className="text-xs text-muted-foreground block">Signature Date</span>
-                                    <span className="text-xs font-medium text-foreground">
-                                        {format(new Date(invoice.signatureDate), "MMM d, yyyy")}
+                                <div className="flex items-center gap-2">
+                                    <div className={`h-2 w-2 rounded-full ${a.isSignedTimesheet ? 'bg-green-500' : 'bg-muted-foreground/30'}`} />
+                                    <span className="text-xs text-muted-foreground">
+                                        {a.isSignedTimesheet
+                                            ? `Signed timesheet${a.signatureDate ? ` · signed ${format(new Date(a.signatureDate), "MMM d, yyyy")}` : ""}`
+                                            : "Not marked as signed"}
                                     </span>
                                 </div>
-                            )}
-                        </div>
+                            </div>
+                        ))}
                     </CardContent>
                 </Card>
             ) : (

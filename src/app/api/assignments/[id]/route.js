@@ -15,6 +15,7 @@ import { deleteFilesByUrl } from "@/app/lib/storage";
 import { isSafeUploadUrl } from "@/app/lib/file-storage";
 import { zodErrorBody } from "@/app/lib/zod-response";
 import { endsBeforeStartDay } from "@/app/lib/field-limits";
+import { ensureAssignmentQuoteColumn, assignmentQuoteError, normalizeQuoteId } from "@/app/lib/assignment-quote";
 
 const attachmentSchema = z.object({
     id: z.coerce.number().optional(),
@@ -79,6 +80,8 @@ const assignmentBlockSchema = z.object({
 const updateAssignmentSchema = z.object({
     customerId: z.coerce.number().nullable().optional(),
     projectId: z.coerce.number().nullable().optional(),
+    // Optional linked quotation; omitted (undefined) keeps the stored link.
+    quoteId: z.coerce.number().nullable().optional(),
     isInternal: z.coerce.boolean().default(false),
     startDate: z.string().transform((val) => new Date(val)),
     endDate: z.string().transform((val) => new Date(val)),
@@ -112,11 +115,14 @@ export async function GET(request, { params }) {
 
     const id = parseInt((await params).id);
     if (isNaN(id)) return NextResponse.json({ message: "Invalid ID" }, { status: 400 });
+    await ensureAssignmentQuoteColumn();
     const [aRows] = await dbTenant(`
-        SELECT a.*, c.companyName as customer_companyName, p.name as project_name
+        SELECT a.*, c.companyName as customer_companyName, p.name as project_name,
+               q.quoteNumber as quote_quoteNumber, q.revision as quote_revision
         FROM \`assignments\` a
         LEFT JOIN \`customers\` c ON c.id = a.customerId
         LEFT JOIN \`projects\` p ON p.id = a.projectId
+        LEFT JOIN \`quotes\` q ON q.id = a.quoteId
         WHERE a.id = ? LIMIT 1
     `, [id]);
 
@@ -185,6 +191,7 @@ export async function GET(request, { params }) {
         ...aRow,
         customer: aRow.customerId ? { id: aRow.customerId, companyName: aRow.customer_companyName } : null,
         project: aRow.projectId ? { id: aRow.projectId, name: aRow.project_name } : null,
+        quote: aRow.quoteId ? { id: aRow.quoteId, quoteNumber: aRow.quote_quoteNumber, revision: aRow.quote_revision } : null,
         blocks: enrichedBlocks,
         attachments: attachments || [],
     });
@@ -204,6 +211,7 @@ export async function PUT(request, { params }) {
         const canSplit = true;
 
         await ensureAssignmentBlockShiftColumns();
+        await ensureAssignmentQuoteColumn();
 
         const body = await request.json();
         const parsed = updateAssignmentSchema.parse(body);
@@ -251,6 +259,16 @@ export async function PUT(request, { params }) {
         if (!existRows || existRows.length === 0)
             return NextResponse.json({ message: "Assignment not found" }, { status: 404 });
         const existingAssignment = existRows[0];
+
+        // Linked quotation: undefined = keep, null/0 = unlink, id = validate against customer/project.
+        data.quoteId = data.isInternal
+            ? null
+            : (parsed.quoteId === undefined ? (existingAssignment.quoteId ?? null) : normalizeQuoteId(parsed.quoteId));
+        const quoteErr = await assignmentQuoteError({
+            quoteId: data.quoteId, customerId: data.customerId, projectId: data.projectId,
+            isInternal: data.isInternal,
+        });
+        if (quoteErr) return NextResponse.json({ message: quoteErr }, { status: 400 });
 
         // A COMPLETED assignment is frozen: only a reopen (this save moving it out of COMPLETED, or
         // the status-only PATCH) is accepted — content edits would silently change closed work.
@@ -508,12 +526,12 @@ export async function PUT(request, { params }) {
             await tx.execute(`DELETE FROM \`assignment_attachments\` WHERE assignmentId = ?`, [id]);
             await tx.execute(`
                 UPDATE \`assignments\` SET
-                customerId = ?, projectId = ?, isInternal = ?,
+                customerId = ?, projectId = ?, quoteId = ?, isInternal = ?,
                 startDate = ?, endDate = ?, billingCycle = ?,
                 status = ?, enableAutoTimeLogs = ?, updatedAt = NOW()
                 WHERE id = ?
             `, [
-                data.customerId ?? null, data.projectId ?? null, data.isInternal ? 1 : 0,
+                data.customerId ?? null, data.projectId ?? null, data.quoteId ?? null, data.isInternal ? 1 : 0,
                 data.startDate, data.endDate, data.billingCycle,
                 data.status, data.enableAutoTimeLogs ? 1 : 0, id,
             ]);

@@ -5,6 +5,7 @@ import { verifySessionPermission } from "@/app/lib/permissions";
 import { Forbidden } from "@/app/Components/common/Forbidden";
 import { dbTenant } from "@/app/lib/db";
 import { ensureInvoiceColumns, ensureInvoiceTimesheetsTable } from "@/app/lib/invoice-schema";
+import { getInvoiceAttachments } from "@/app/lib/invoice-attachments";
 import { notFound, redirect } from "next/navigation";
 
 export default async function InvoiceEditPage({ params }) {
@@ -60,8 +61,11 @@ export default async function InvoiceEditPage({ params }) {
         : (iRow.timesheetId ? [{ id: iRow.timesheetId, timesheetCode: iRow.timesheetCode, periodStart: iRow.periodStart, periodEnd: iRow.periodEnd }] : [])
     ).map((t) => ({ ...t, customer: customerForDisplay, project: projectForDisplay }));
 
+    const attachments = await getInvoiceAttachments(iRow);
+
     const invoice = {
         ...iRow,
+        attachments,
         customer: { id: iRow.customer_id, companyName: iRow.customer_companyName, email: iRow.customer_email },
         project: projectForDisplay,
         // Kept for every existing reader of the singular shape (always the primary/first
