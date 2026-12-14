@@ -98,7 +98,7 @@ export async function fetchTimesheetLines(timesheetId) {
 export function buildDTLQuery({ isInternal, customerId, projectId, periodStart, periodEnd, assignmentIds }) {
     let sql = `
         SELECT l.*,
-            v.baseRentAmount, v.baseRentType, v.defaultRentCycle, v.regNo as vehicle_regNo,
+            v.baseRentAmount, v.baseRentType, v.defaultRentCycle, v.regNo as vehicle_regNo, v.ownership as vehicle_ownership,
             o.hourlyRate, o.name as operator_name,
             mat.costPerDay as material_costPerDay, mat.name as material_name,
             lab.costPerDay as labour_costPerDay, lab.hourlyRate as labour_hourlyRate, lab.labourType as labour_type_name,
@@ -352,6 +352,16 @@ export function aggregateLogsIntoLines(logs, { fullDayHours, overtimeStartsAfter
                         weekendTreatedAs: log.isHoliday ? "HOLIDAY" : weekendTreatedAs,
                         otLimit: otStarts,
                     })));
+                } else if (log.vehicle_ownership === "THIRD_PARTY") {
+                    // Third-party vehicle with no operator in the system: it comes with the
+                    // owner's own driver, so its hours are split like an operator's
+                    // (normal up to the OT limit, the rest overtime; weekend/holiday per settings).
+                    // Display split only: the vehicle amount below is still worked hours x rate.
+                    ({ regularHours: logRegular, overtimeHours: logOvertime, holidayHours: logHoliday } = splitOperatorHours(worked, {
+                        isWeekend: !!(log.isHoliday || log.isWeekend),
+                        weekendTreatedAs: log.isHoliday ? "HOLIDAY" : weekendTreatedAs,
+                        otLimit: otStarts,
+                    }));
                 } else {
                     // VEHICLE: weekday and weekend behave identically — no overtime, just worked hours x rate
                     if (log.isHoliday) logHoliday = worked;

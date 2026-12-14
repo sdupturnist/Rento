@@ -247,6 +247,25 @@ describe("timesheet helpers - aggregateLogsIntoLines", () => {
         expect(vehicle.billedHours).toBe(8);
     });
 
+    it("should split a THIRD_PARTY vehicle without operator into normal + OT, amount unchanged", () => {
+        const base = {
+            blockType: "VEHICLE", date: "2026-12-11", vehicleId: 9, operatorId: null,
+            workedHours: 15, isHoliday: false, isWeekend: false,
+            baseRentAmount: 800, baseRentType: "DAILY", block_billingCycle: "DAILY", vehicle_regNo: "TP-1",
+        };
+        const [tp] = aggregateLogsIntoLines([{ ...base, vehicle_ownership: "THIRD_PARTY" }], defaultSettings);
+        const [own] = aggregateLogsIntoLines([{ ...base, vehicle_ownership: "OWN" }], defaultSettings);
+
+        expect(tp.regularHours).toBe(10);
+        expect(tp.overtimeHours).toBe(5);
+        expect(tp.holidayHours).toBe(0);
+        expect(own.regularHours).toBe(15);
+        expect(own.overtimeHours).toBe(0);
+        // Billing is unchanged by the split.
+        expect(tp.calculatedAmount).toBe(own.calculatedAmount);
+        expect(tp.billedHours).toBe(own.billedHours);
+    });
+
     it("should leave billedHours null for OPERATOR/MATERIAL/LABOUR lines, which never diverge from actual", () => {
         const logs = [
             { blockType: "OPERATOR", date: "2026-06-08", operatorId: 101, workedHours: 6, hourlyRate: 50, operator_name: "John Doe" },
