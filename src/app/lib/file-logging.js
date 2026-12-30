@@ -15,12 +15,16 @@
  * NFS / EFS) ordering and atomicity depend on the underlying filesystem.
  * For serverless deployments, file logging should not be used.
  *
- * S3 MIRROR: when STORAGE_DRIVER=s3, every append also re-uploads the whole
- * (small, daily-rotated) log file to S3 under the same relative key, so logs
- * survive host/container replacement and stay visible to `audit-reader.js`'s
- * S3 fallback even if the local disk is later wiped. This is a full-file PUT,
- * not an append — S3 has no append primitive — so it's fire-and-forget and
- * never blocks or fails the local write.
+ * S3 MIRROR: when STORAGE_DRIVER=s3, the log file is also copied to S3 under the
+ * same relative key, so logs survive host/container replacement and stay visible
+ * to `audit-reader.js`'s S3 fallback even if the local disk is later wiped. S3 has
+ * no append, so each copy is a full-file PUT (and a new object version on a
+ * versioned bucket). Copies are therefore throttled per file: the first line
+ * uploads right away, later lines share one upload per MIRROR_INTERVAL_MS. The
+ * mirror can lag by about that long. Lines still waiting when the process
+ * restarts reach S3 only if that file gets another line, or when log-sync.js
+ * archives the day (LOG_S3_SYNC=true); until then they exist on local disk only.
+ * Fire-and-forget: never blocks or fails the local write.
  */
 
 import fs from "fs/promises";
@@ -29,6 +33,12 @@ import { getUploadRootDir } from "@/app/lib/file-storage";
 import { getStorage } from "@/app/lib/storage";
 
 const MAX_LINE_BYTES = 4000;
+const MIRROR_INTERVAL_MS = 5 * 60 * 1000;
+const MIRROR_UPLOAD_TIMEOUT_MS = 60 * 1000;
+
+// filePath -> { dirty }. On globalThis because Next can bundle this module separately per route,
+// and each copy would otherwise throttle (and upload) on its own.
+const mirrorEntries = (globalThis.__rentoLogMirrorEntries ??= new Map());
 
 function safeStringify(payload) {
     try {
@@ -95,18 +105,46 @@ function keyFromLocalPath(filePath) {
     return path.relative(getUploadRootDir(), filePath).split(path.sep).join("/");
 }
 
-// Best-effort mirror of the freshly-written local log file to S3. Never
-// awaited by the caller and never throws — a mirror failure must not slow
-// down or break the request that triggered the log write.
+// Best-effort copy of the local log file to S3. Never throws.
 async function mirrorToRemote(filePath) {
-    if ((process.env.STORAGE_DRIVER || "local").trim().toLowerCase() !== "s3") return;
     try {
         const adapter = await getStorage();
         const buffer = await fs.readFile(filePath);
-        await adapter.save({ key: keyFromLocalPath(filePath), buffer, contentType: "application/x-ndjson" });
+        await adapter.save({
+            key: keyFromLocalPath(filePath),
+            buffer,
+            contentType: "application/x-ndjson",
+            abortSignal: AbortSignal.timeout(MIRROR_UPLOAD_TIMEOUT_MS),
+        });
     } catch (err) {
+        // A finished day already archived and removed locally by log-sync.js.
+        if (err?.code === "ENOENT") return;
         console.error("[file-logging] S3 mirror failed:", err?.message || err, "path=", filePath);
     }
+}
+
+// The interval starts after the upload ends, so a file never has two uploads in flight and an
+// older copy can't overwrite a newer one.
+async function runMirror(filePath, entry) {
+    entry.dirty = false;
+    await mirrorToRemote(filePath);
+    const timer = setTimeout(() => {
+        if (entry.dirty) runMirror(filePath, entry);
+        else mirrorEntries.delete(filePath);
+    }, MIRROR_INTERVAL_MS);
+    timer.unref?.();
+}
+
+function scheduleMirror(filePath) {
+    if ((process.env.STORAGE_DRIVER || "local").trim().toLowerCase() !== "s3") return;
+    const existing = mirrorEntries.get(filePath);
+    if (existing) {
+        existing.dirty = true;
+        return;
+    }
+    const entry = { dirty: false };
+    mirrorEntries.set(filePath, entry);
+    runMirror(filePath, entry);
 }
 
 /**
@@ -124,7 +162,7 @@ export async function appendLogLine(filePath, payload) {
         const line = trimToBudget(safeStringify(enriched)) + "\n";
         // mode 0o600: only the process user can read; logs are sensitive.
         await fs.appendFile(filePath, line, { encoding: "utf8", mode: 0o600 });
-        mirrorToRemote(filePath);
+        scheduleMirror(filePath);
     } catch (err) {
         console.error("[file-logging] append failed:", err?.message || err, "path=", filePath);
     }

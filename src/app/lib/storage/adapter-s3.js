@@ -34,7 +34,7 @@ function toObjectKey(key) {
 }
 
 export const s3Adapter = {
-    async save({ key, buffer, contentType }) {
+    async save({ key, buffer, contentType, abortSignal }) {
         const { mod, client } = await getClient();
         await client.send(
             new mod.PutObjectCommand({
@@ -42,7 +42,8 @@ export const s3Adapter = {
                 Key: toObjectKey(key),
                 Body: buffer,
                 ContentType: contentType || undefined,
-            })
+            }),
+            { abortSignal }
         );
     },
 
